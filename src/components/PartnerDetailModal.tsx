@@ -1,0 +1,498 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  Star,
+  UserCheck,
+  X,
+} from "lucide-react";
+import { useAuth } from "../contexts/AuthContext";
+import {
+  PartnerAvailabilitySlotRecord,
+  PartnerProfileRecord,
+} from "../lib/partners";
+import {
+  ReviewRecord,
+  submitAutomatedBookingRequest,
+  subscribePartnerOpenSlots,
+  subscribePartnerPublishedReviews,
+} from "../lib/marketplace";
+import { audio } from "../utils/audio";
+
+export interface PartnerBookingDraft {
+  selectedSlotId?: string;
+  customDate?: string;
+  customTime?: string;
+  selectedActivity?: string;
+  selectedHub?: string;
+  durationMinutes?: 30 | 60 | 120;
+  womenOnlyRequested?: boolean;
+  seekerNote?: string;
+}
+
+interface PartnerDetailModalProps {
+  partner: PartnerProfileRecord | null;
+  initialDraft?: PartnerBookingDraft | null;
+  onClose: () => void;
+  onRequireAuth: (draft?: PartnerBookingDraft) => void;
+  onRequestSubmitted?: (requestId: string) => void;
+}
+
+function getTodayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export default function PartnerDetailModal({
+  partner,
+  initialDraft,
+  onClose,
+  onRequireAuth,
+  onRequestSubmitted,
+}: PartnerDetailModalProps) {
+  const { firebaseUser, userProfile } = useAuth();
+
+  const [openSlots, setOpenSlots] = useState<PartnerAvailabilitySlotRecord[]>([]);
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [selectedSlotId, setSelectedSlotId] = useState<string>("");
+  const [customDate, setCustomDate] = useState<string>(getTodayIso());
+  const [customTime, setCustomTime] = useState<string>("18:00");
+
+  const [selectedActivity, setSelectedActivity] = useState<string>("");
+  const [selectedHub, setSelectedHub] = useState<string>("");
+  const [durationMinutes, setDurationMinutes] = useState<30 | 60 | 120>(60);
+  const [womenOnlyRequested, setWomenOnlyRequested] = useState(false);
+  const [seekerNote, setSeekerNote] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submittedRequestId, setSubmittedRequestId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!partner) return;
+    setSelectedActivity(
+      initialDraft?.selectedActivity || partner.activities[0] || "Curated Experience"
+    );
+    setSelectedHub(
+      initialDraft?.selectedHub && partner.hubs.includes(initialDraft.selectedHub)
+        ? initialDraft.selectedHub
+        : partner.hubs[0] || partner.city
+    );
+    setDurationMinutes(initialDraft?.durationMinutes || 60);
+    setWomenOnlyRequested(Boolean(initialDraft?.womenOnlyRequested));
+    setCustomDate(initialDraft?.customDate || getTodayIso());
+    setCustomTime(initialDraft?.customTime || "18:00");
+    setSeekerNote(initialDraft?.seekerNote || "");
+    setErrorMsg(null);
+    setSubmittedRequestId(null);
+    setSelectedSlotId(initialDraft?.selectedSlotId || "");
+
+    const unsubSlots = subscribePartnerOpenSlots(partner.partnerId, (slots) => {
+      setOpenSlots(slots);
+      if (slots.length > 0) {
+        setSelectedSlotId((prev) =>
+          prev && slots.some((s) => s.slotId === prev) ? prev : slots[0].slotId
+        );
+      }
+    });
+    const unsubReviews = subscribePartnerPublishedReviews(
+      partner.partnerId,
+      (rows) => setReviews(rows)
+    );
+    return () => {
+      unsubSlots();
+      unsubReviews();
+    };
+  }, [partner, initialDraft]);
+
+  const activeSlot = useMemo(
+    () => openSlots.find((s) => s.slotId === selectedSlotId) || null,
+    [openSlots, selectedSlotId]
+  );
+
+  if (!partner) return null;
+
+  const selectedPrice =
+    durationMinutes === 30
+      ? partner.pricing30mInr
+      : durationMinutes === 60
+      ? partner.pricing1hInr
+      : partner.pricing2hInr;
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (!firebaseUser || !userProfile) {
+      onRequireAuth({
+        selectedSlotId,
+        customDate,
+        customTime,
+        selectedActivity,
+        selectedHub,
+        durationMinutes,
+        womenOnlyRequested,
+        seekerNote,
+      });
+      return;
+    }
+    if (womenOnlyRequested && userProfile.gender !== "female") {
+      setErrorMsg("Women-Only sessions are exclusively for female Seekers.");
+      return;
+    }
+    if (womenOnlyRequested && !partner.womenOnlyEligible) {
+      setErrorMsg("Selected partner is an Open Cohort partner, not Women-Only.");
+      return;
+    }
+
+    const reqDate = activeSlot ? activeSlot.date : customDate;
+    const reqTime = activeSlot ? activeSlot.startTime : customTime;
+
+    setSubmitting(true);
+    audio.playClick();
+    try {
+      const created = await submitAutomatedBookingRequest({
+        seekerUid: firebaseUser.uid,
+        seekerName: userProfile.name,
+        partner,
+        slot: activeSlot,
+        requestedDate: reqDate,
+        requestedStartTime: reqTime,
+        categoryId: partner.categoryIds[0] || "rackets",
+        activityTitle: selectedActivity || partner.activities[0] || "Hangout Session",
+        location: `${selectedHub}, ${partner.city}`,
+        durationMinutes,
+        proposedPriceInr: selectedPrice,
+        womenOnlyRequested,
+        seekerNote,
+      });
+
+      audio.playSuccess();
+      setSubmittedRequestId(created.requestId);
+      onRequestSubmitted?.(created.requestId);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Could not submit booking request.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-[#011C92]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div className="bg-white border border-[#0A2EB8]/20 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
+        {/* Header */}
+        <div className="bg-[#011C92] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-12 h-12 rounded-2xl bg-white/15 overflow-hidden flex items-center justify-center shrink-0">
+              {partner.avatarUrl ? (
+                <img
+                  src={partner.avatarUrl}
+                  alt={partner.displayName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <UserCheck className="w-6 h-6 text-[#FFC83D]" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h3 className="font-display text-lg sm:text-xl font-bold truncate">
+                  {partner.displayName}
+                </h3>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#19C37D] text-[#0B1230] shrink-0">
+                  Verified
+                </span>
+              </div>
+              <p className="text-xs text-white/80 truncate">
+                {partner.city} · ★ {partner.ratingAvg.toFixed(1)} ({partner.reviewCount} reviews) · {partner.completedCount} hangouts
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0"
+            aria-label="Close partner details"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+          {submittedRequestId ? (
+            <div className="p-6 rounded-2xl bg-[#19C37D]/15 border border-[#19C37D] text-center space-y-3">
+              <CheckCircle2 className="w-10 h-10 text-[#19C37D] mx-auto" />
+              <h4 className="font-display text-xl font-bold text-[#0B1230]">
+                Booking Request Sent Automatically!
+              </h4>
+              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed max-w-md mx-auto">
+                Request <strong className="font-mono text-[#0B1230]">{submittedRequestId}</strong> has been sent directly to{" "}
+                <strong>{partner.displayName}</strong>
+                {activeSlot
+                  ? ` and locked slot ${activeSlot.date} (${activeSlot.startTime} IST) to prevent double-booking.`
+                  : "."}{" "}
+                You&apos;ll get an instant in-app notification in your Seeker Workspace as soon as they accept or propose an alternative time.
+              </p>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-6 py-2.5 rounded-full bg-[#0A2EB8] text-white font-bold text-xs cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Bio & Skills */}
+              <div className="space-y-3">
+                {partner.bio && (
+                  <p className="text-sm text-[#475569] leading-relaxed">
+                    {partner.bio}
+                  </p>
+                )}
+
+                {partner.skills.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {partner.skills.map((s) => (
+                      <span
+                        key={s}
+                        className="px-2.5 py-1 rounded-md bg-[#F3F7FF] border border-[#0A2EB8]/15 text-[11px] font-semibold text-[#011C92]"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Request Form */}
+              <form onSubmit={handleSubmit} className="space-y-4 border-t border-[#0B1230]/10 pt-4">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0A2EB8]">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Select Activity, Hub &amp; Live Availability</span>
+                </div>
+
+                {errorMsg && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-950 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-xs font-bold block mb-1">Activity</span>
+                    <select
+                      value={selectedActivity}
+                      onChange={(e) => setSelectedActivity(e.target.value)}
+                      className="w-full"
+                    >
+                      {partner.activities.map((a) => (
+                        <option key={a} value={a}>
+                          {a}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-xs font-bold block mb-1">Public Meetup Hub</span>
+                    <select
+                      value={selectedHub}
+                      onChange={(e) => setSelectedHub(e.target.value)}
+                      className="w-full"
+                    >
+                      {partner.hubs.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {/* Duration & Live Partner Pricing */}
+                <div>
+                  <span className="text-xs font-bold block mb-1.5">Duration &amp; Rate</span>
+                  <div className="grid grid-cols-3 gap-2.5 tabular-nums">
+                    {[
+                      { mins: 30 as const, label: "30 min", price: partner.pricing30mInr },
+                      { mins: 60 as const, label: "1 hr", price: partner.pricing1hInr },
+                      { mins: 120 as const, label: "2 hrs", price: partner.pricing2hInr },
+                    ].map((opt) => (
+                      <button
+                        key={opt.mins}
+                        type="button"
+                        onClick={() => {
+                          audio.playClick();
+                          setDurationMinutes(opt.mins);
+                        }}
+                        className={`p-3 rounded-xl border text-center cursor-pointer transition-colors ${
+                          durationMinutes === opt.mins
+                            ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
+                            : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/15"
+                        }`}
+                      >
+                        <div className="text-xs font-bold">{opt.label}</div>
+                        <div className="text-sm font-extrabold mt-0.5">₹{opt.price}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Live Availability Slot Selector */}
+                <div className="space-y-2">
+                  <span className="text-xs font-bold block">
+                    {openSlots.length > 0
+                      ? `Open Availability Slots (${openSlots.length})`
+                      : "Preferred Date & Time (Partner reviews in-app)"}
+                  </span>
+
+                  {openSlots.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
+                      {openSlots.map((slot) => {
+                        const active = selectedSlotId === slot.slotId;
+                        return (
+                          <button
+                            key={slot.slotId}
+                            type="button"
+                            onClick={() => {
+                              audio.playClick();
+                              setSelectedSlotId(slot.slotId);
+                            }}
+                            className={`p-2.5 rounded-xl border text-left text-xs cursor-pointer flex items-center justify-between ${
+                              active
+                                ? "bg-[#011C92] text-white border-[#011C92]"
+                                : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/15"
+                            }`}
+                          >
+                            <div>
+                              <p className="font-bold tabular-nums">
+                                {slot.date} · {slot.dayOfWeek || ""}
+                              </p>
+                              <p className="text-[11px] opacity-85 tabular-nums">
+                                {slot.startTime} – {slot.endTime} IST
+                              </p>
+                            </div>
+                            <Calendar className="w-3.5 h-3.5 shrink-0" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3">
+                      <input
+                        type="date"
+                        min={getTodayIso()}
+                        value={customDate}
+                        onChange={(e) => setCustomDate(e.target.value)}
+                        className="w-full"
+                      />
+                      <input
+                        type="time"
+                        value={customTime}
+                        onChange={(e) => setCustomTime(e.target.value)}
+                        className="w-full"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {partner.womenOnlyEligible && (
+                  <label className="flex items-center gap-2 p-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={womenOnlyRequested}
+                      onChange={(e) => setWomenOnlyRequested(e.target.checked)}
+                      className="w-4 h-4 accent-[#0A2EB8]"
+                    />
+                    <span>Request Women-Only Hangout Cohort (Female Seekers only)</span>
+                  </label>
+                )}
+
+                <label className="block">
+                  <span className="text-xs font-bold block mb-1">
+                    Note for {partner.displayName} (Optional)
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={seekerNote}
+                    onChange={(e) => setSeekerNote(e.target.value)}
+                    placeholder="Share skill level, pacing goal, or preferred café landmark..."
+                    className="w-full"
+                  />
+                </label>
+
+                <div className="space-y-1.5">
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-3.5 px-6 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer shadow-sm disabled:opacity-60"
+                  >
+                    {submitting
+                      ? "Locking Slot & Sending Request..."
+                      : firebaseUser && userProfile
+                      ? `Send Booking Request · ₹${selectedPrice}`
+                      : `Book ${partner.displayName} · ₹${selectedPrice} →`}
+                  </button>
+                  {(!firebaseUser || !userProfile) && (
+                    <p className="text-[11px] text-center text-[#475569]">
+                      Next: quick member onboarding &amp; KYC setup to confirm your request with {partner.displayName}.
+                    </p>
+                  )}
+                </div>
+              </form>
+
+              {/* Published Reviews */}
+              <div className="border-t border-[#0B1230]/10 pt-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+                    Published Seeker Reviews ({reviews.length})
+                  </h4>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#19C37D]">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Verified completed hangouts
+                  </span>
+                </div>
+                {reviews.length === 0 ? (
+                  <p className="text-xs text-[#475569]">
+                    No reviews submitted yet. Reviews unlock automatically after a completed hangout.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {reviews.slice(0, 4).map((rev) => (
+                      <div
+                        key={rev.reviewId}
+                        className="p-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/10 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[#0B1230]">{rev.seekerName}</span>
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8]">
+                            <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
+                            {rev.rating.toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="text-[#475569]">{rev.comment}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

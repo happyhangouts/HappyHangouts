@@ -329,8 +329,8 @@ export const STORY_EPISODES: StoryEpisode[] = [
   {
     id: "safety-shield",
     number: "03",
-    title: "Is It Actually Safe? The 4-Pillar Shield in Plain Words",
-    shortTitle: "4-Pillar Safety",
+    title: "Is It Actually Safe? How Meetup Verification Works",
+    shortTitle: "Safety & KYC",
     badge: "Ironclad Security",
     icon: "🛡️",
     speakerId: "muba",

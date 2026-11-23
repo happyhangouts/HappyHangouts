@@ -1,111 +1,107 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Calendar,
   Check,
   CheckCircle2,
-  Clock,
   Key,
   MapPin,
   MessageCircle,
   ShieldCheck,
-  TrendingUp,
   UserCheck,
   X,
 } from "lucide-react";
-import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from "firebase/firestore";
-import {
-  FIELD_LIMITS,
-  OperationType,
-  clampString,
-  db,
-  handleFirestoreError,
-  normalizeDocId,
-} from "../lib/firebase";
-import { ActivityCategoryId, useAuth } from "../contexts/AuthContext";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { OperationType, db, handleFirestoreError } from "../lib/firebase";
+import { useAuth } from "../contexts/AuthContext";
 import {
   BookingRecord,
   PartnerRecord,
   subscribePartnerBookings,
   updateBookingStatus,
 } from "../lib/bookings";
+import {
+  PartnerAvailabilitySlotRecord,
+  PartnerPrivateDetailsRecord,
+  PartnerProfileRecord,
+  subscribeMyPartnerProfile,
+  subscribePartnerAvailability,
+  subscribePartnerPrivateDetails,
+} from "../lib/partners";
+import PartnerOnboardingTab from "./PartnerOnboardingTab";
+import PartnerAvailabilityTab from "./PartnerAvailabilityTab";
+import PartnerBookingRequestsPanel from "./PartnerBookingRequestsPanel";
+import NotificationsCenter from "./NotificationsCenter";
+import {
+  BookingRequestRecord,
+  subscribePartnerBookingRequests,
+} from "../lib/marketplace";
+import { NotificationRecord, subscribeMyNotifications } from "../lib/notifications";
 import { audio } from "../utils/audio";
 
 interface PartnerPortalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenAuth: () => void;
+  embedded?: boolean;
 }
 
-const WEEKLY_SLOTS = [
-  "Weekday mornings — Running buddy",
-  "Weekday evenings — Pickleball or badminton",
-  "Saturday morning — Weekend hike",
-  "Saturday evening — Chess or board games at a café",
-  "Sunday morning — Photo walk",
-];
+type PartnerPortalTab =
+  | "requests"
+  | "schedule"
+  | "availability"
+  | "earnings"
+  | "profile";
 
 export default function PartnerPortal({
   isOpen,
   onClose,
   onOpenAuth,
+  embedded = false,
 }: PartnerPortalProps) {
   const { firebaseUser, userProfile, isAdmin } = useAuth();
 
-  const [tab, setTab] = useState<"requests" | "schedule" | "earnings" | "profile">("requests");
-  const [partnerDoc, setPartnerDoc] = useState<PartnerRecord | null>(null);
+  const [tab, setTab] = useState<PartnerPortalTab>("requests");
+  const [partnerProfile, setPartnerProfile] =
+    useState<PartnerProfileRecord | null>(null);
+  const [privateDetails, setPrivateDetails] =
+    useState<PartnerPrivateDetailsRecord | null>(null);
+  const [availabilitySlots, setAvailabilitySlots] = useState<
+    PartnerAvailabilitySlotRecord[]
+  >([]);
+  const [legacyPartnerDoc, setLegacyPartnerDoc] =
+    useState<PartnerRecord | null>(null);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [bookingRequests, setBookingRequests] = useState<BookingRequestRecord[]>([]);
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [profileLoaded, setProfileLoaded] = useState(false);
 
   // Check-in PIN verifier
   const [pinInput, setPinInput] = useState("");
   const [pinNotice, setPinNotice] = useState<string | null>(null);
 
-  // Partner Profile Settings
-  const [hub, setHub] = useState("");
-  const [experienceTitle, setExperienceTitle] = useState("");
-  const [bio, setBio] = useState("");
-  const [upiHandle, setUpiHandle] = useState("");
-  const [availableSlots, setAvailableSlots] = useState<string[]>([
-    "Weekday evenings — Pickleball or badminton",
-  ]);
-  const [activityCategory, setActivityCategory] = useState<ActivityCategoryId>("rackets");
-  const [isActive, setIsActive] = useState(true);
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [profileNotice, setProfileNotice] = useState<string | null>(null);
-
-  // Subscribe to Partner record owned by this user
   useEffect(() => {
-    if (!isOpen || !firebaseUser) return;
+    if ((!embedded && !isOpen) || !firebaseUser) return;
 
-    const q = query(
-      collection(db, "partners"),
-      where("ownerUid", "==", firebaseUser.uid)
-    );
-    const unsubPartner = onSnapshot(
-      q,
+    const unsubProfile = subscribeMyPartnerProfile(firebaseUser.uid, (prof) => {
+      setPartnerProfile(prof);
+      setProfileLoaded(true);
+      if (!prof) {
+        setTab("profile");
+      }
+    });
+
+    const unsubSlots = subscribePartnerAvailability(firebaseUser.uid, (slots) => {
+      setAvailabilitySlots(slots);
+    });
+
+    const unsubLegacy = onSnapshot(
+      query(collection(db, "partners"), where("ownerUid", "==", firebaseUser.uid)),
       (snap) => {
-        if (!snap.empty) {
-          const p = snap.docs[0].data() as PartnerRecord;
-          setPartnerDoc(p);
-          setHub(p.hub);
-          setExperienceTitle(p.experienceTitle);
-          setBio(p.bio || "");
-          setUpiHandle(p.upiHandleMasked || "");
-          setAvailableSlots(p.availableSlots || []);
-          setActivityCategory(p.activityCategory);
-          setIsActive(p.active);
-        } else {
-          setPartnerDoc(null);
-        }
+        setLegacyPartnerDoc(
+          snap.empty ? null : (snap.docs[0].data() as PartnerRecord)
+        );
       },
       (err) => handleFirestoreError(err, OperationType.LIST, "partners")
     );
@@ -114,33 +110,77 @@ export default function PartnerPortal({
       setBookings(rows);
     });
 
+    const unsubRequests = subscribePartnerBookingRequests(firebaseUser.uid, (rows) => {
+      setBookingRequests(rows);
+    });
+
+    const unsubNotifs = subscribeMyNotifications(firebaseUser.uid, (rows) => {
+      setNotifications(rows);
+    });
+
     return () => {
-      unsubPartner();
+      unsubProfile();
+      unsubSlots();
+      unsubLegacy();
       unsubBookings();
+      unsubRequests();
+      unsubNotifs();
     };
-  }, [isOpen, firebaseUser]);
+  }, [embedded, isOpen, firebaseUser]);
+
+  // Subscribe to strictly isolated private KYC subcollection once partnerProfile exists
+  useEffect(() => {
+    if ((!embedded && !isOpen) || !firebaseUser || !partnerProfile?.partnerId) {
+      setPrivateDetails(null);
+      return;
+    }
+    const unsubPrivate = subscribePartnerPrivateDetails(
+      partnerProfile.partnerId,
+      (details) => {
+        setPrivateDetails(details);
+      }
+    );
+    return () => unsubPrivate();
+  }, [embedded, isOpen, firebaseUser, partnerProfile?.partnerId]);
 
   const metrics = useMemo(() => {
-    const pending = bookings.filter((b) => b.status === "pending");
-    const activeRoster = bookings.filter((b) =>
-      ["accepted", "checked_in"].includes(b.status)
+    const pendingRequestsCount = bookingRequests.filter(
+      (r) => r.status === "REQUESTED"
+    ).length;
+    const pending = bookings.filter((b) =>
+      ["pending", "REQUESTED"].includes(b.status)
     );
-    const completed = bookings.filter((b) => b.status === "completed");
-    const earnedInr = completed.reduce((acc, b) => acc + (b.partnerPayoutInr || 0), 0);
+    const activeRoster = bookings.filter((b) =>
+      ["accepted", "checked_in", "CONFIRMED", "PARTNER_ACCEPTED"].includes(b.status)
+    );
+    const completed = bookings.filter((b) =>
+      ["completed", "COMPLETED"].includes(b.status)
+    );
+    const earnedInr = completed.reduce(
+      (acc, b) => acc + (b.partnerPayoutInr || 0),
+      0
+    );
     const projectedInr = [...activeRoster, ...completed].reduce(
       (acc, b) => acc + (b.partnerPayoutInr || 0),
       0
     );
+    const openSlotsCount = availabilitySlots.filter(
+      (s) => s.status === "AVAILABLE"
+    ).length;
+
     return {
+      pendingRequestsCount,
+      incomingTotal: pendingRequestsCount + pending.length,
       pending,
       activeRoster,
       completed,
       earnedInr,
       projectedInr,
+      openSlotsCount,
     };
-  }, [bookings]);
+  }, [bookings, bookingRequests, availabilitySlots]);
 
-  if (!isOpen) return null;
+  if (!embedded && !isOpen) return null;
 
   const handleVerifyHappyKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,90 +190,44 @@ export default function PartnerPortal({
     const match = bookings.find(
       (b) =>
         b.happyKeyPin.toUpperCase() === clean &&
-        ["accepted", "checked_in"].includes(b.status)
+        ["accepted", "checked_in", "CONFIRMED"].includes(b.status)
     );
     if (!match) {
-      setPinNotice("No accepted booking matched that Happy Key PIN.");
+      setPinNotice("No confirmed/accepted booking matched that Happy Key PIN.");
       return;
     }
     audio.playConnect();
-    const nextStatus = match.status === "accepted" ? "checked_in" : "completed";
+    const nextStatus =
+      match.status === "accepted" || match.status === "CONFIRMED"
+        ? "checked_in"
+        : "completed";
     await updateBookingStatus(match.bookingId, nextStatus);
     setPinInput("");
     setPinNotice(
       nextStatus === "checked_in"
         ? `Seeker ${match.seekerName} checked in! Verify once finished to mark completed.`
-        : `Session completed! Partner payout ₹${match.partnerPayoutInr} queued to ${upiHandle || "your UPI"}.`
+        : `Session completed! Partner payout ₹${match.partnerPayoutInr} queued to ${
+            privateDetails?.upiId || legacyPartnerDoc?.upiHandleMasked || "your UPI"
+          }.`
     );
   };
 
-  const handleSavePartnerSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firebaseUser || !userProfile) return;
-    setSavingProfile(true);
-    setProfileNotice(null);
-    audio.playClick();
+  const verificationLabel = partnerProfile
+    ? partnerProfile.verificationStatus.toUpperCase()
+    : legacyPartnerDoc?.kycStatus?.toUpperCase() || "NOT APPLIED";
 
-    const partnerId = partnerDoc?.partnerId || normalizeDocId(`partner_${firebaseUser.uid}`);
-    try {
-      if (partnerDoc) {
-        await updateDoc(doc(db, "partners", partnerId), {
-          hub: clampString(hub || userProfile.preferredHub, FIELD_LIMITS.HUB_MAX),
-          experienceTitle: clampString(
-            experienceTitle || `${userProfile.city} Experience`,
-            FIELD_LIMITS.EXPERIENCE_MAX
-          ),
-          bio: clampString(bio, FIELD_LIMITS.BIO_MAX),
-          availableSlots:
-            availableSlots.length > 0 ? availableSlots.slice(0, 5) : [WEEKLY_SLOTS[0]],
-          active: isActive,
-          upiHandleMasked: clampString(upiHandle, FIELD_LIMITS.UPI_MAX),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(doc(db, "partners", partnerId), {
-          partnerId,
-          ownerUid: firebaseUser.uid,
-          displayName: userProfile.name,
-          gender: userProfile.gender,
-          city: userProfile.city,
-          hub: clampString(hub || userProfile.preferredHub, FIELD_LIMITS.HUB_MAX),
-          activityCategory,
-          experienceTitle: clampString(
-            experienceTitle || `${userProfile.city} Curated Hangout`,
-            FIELD_LIMITS.EXPERIENCE_MAX
-          ),
-          bio: clampString(bio, FIELD_LIMITS.BIO_MAX),
-          rating: 5.0,
-          totalSessions: 0,
-          womenOnlyEligible: userProfile.gender === "female",
-          kycStatus: "pending",
-          active: false,
-          availableSlots:
-            availableSlots.length > 0 ? availableSlots.slice(0, 5) : [WEEKLY_SLOTS[0]],
-          upiHandleMasked: clampString(upiHandle, FIELD_LIMITS.UPI_MAX),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      audio.playSuccess();
-      setProfileNotice("Partner profile, availability slots & UPI settings saved.");
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, `partners/${partnerId}`);
-    } finally {
-      setSavingProfile(false);
-    }
-  };
-
-  const toggleSlot = (slot: string) => {
-    audio.playClick();
-    setAvailableSlots((prev) =>
-      prev.includes(slot) ? prev.filter((s) => s !== slot) : [...prev, slot].slice(0, 5)
-    );
-  };
+  const hasUploadedDocs = (privateDetails?.verificationDocPaths?.length || 0) > 0;
+  const effectiveUpi =
+    privateDetails?.upiId || legacyPartnerDoc?.upiHandleMasked || "";
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-xs flex flex-col overflow-hidden">
+    <div
+      className={
+        embedded
+          ? "min-h-screen bg-[#F3F7FF] text-[#0B1230] flex flex-col"
+          : "fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-xs flex flex-col overflow-hidden"
+      }
+    >
       <div className="flex-1 bg-[#F3F7FF] text-[#0B1230] flex flex-col overflow-hidden">
         {/* Top Partner Bar */}
         <header className="bg-white border-b border-[#0A2EB8]/15 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
@@ -242,13 +236,15 @@ export default function PartnerPortal({
               <UserCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-serif text-lg sm:text-2xl font-bold text-[#0B1230] truncate">
+              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#0B1230] truncate">
                 Hangout Partner Portal
               </h2>
-              <p className="text-xs text-[#0B1230]/65 truncate">
-                {partnerDoc
-                  ? `${partnerDoc.displayName} · ${partnerDoc.city} (${partnerDoc.hub}) · KYC: ${partnerDoc.kycStatus}`
-                  : "Manage incoming requests, Happy Key check-ins, 80% UPI payouts & weekly slots"}
+              <p className="text-xs text-[#475569] truncate">
+                {partnerProfile
+                  ? `${partnerProfile.displayName} · ${partnerProfile.city} (${
+                      partnerProfile.hubs[0] || "NCR"
+                    }) · Status: ${verificationLabel}`
+                  : "Apply as a Hangout Partner, upload verification docs & manage your availability"}
               </p>
             </div>
           </div>
@@ -262,18 +258,18 @@ export default function PartnerPortal({
             className="px-4 py-2 rounded-lg bg-[#011C92] text-white hover:bg-[#0A2EB8] text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <X className="w-4 h-4" />
-            <span>Close Portal</span>
+            <span>{embedded ? "Back to Marketplace" : "Close Portal"}</span>
           </button>
         </header>
 
-        {!firebaseUser || !userProfile ? (
+        {!firebaseUser ? (
           <div className="flex-1 flex items-center justify-center p-6">
             <div className="max-w-md w-full bg-white border border-[#0A2EB8]/20 rounded-3xl p-7 shadow-lg text-center space-y-4">
-              <h3 className="font-serif text-2xl font-bold text-[#0B1230]">
+              <h3 className="font-display text-2xl font-bold text-[#0B1230]">
                 Sign In or Apply as a Hangout Partner
               </h3>
-              <p className="text-sm text-[#0B1230]/75 leading-relaxed">
-                Sign in with your verified account (or complete your Hangout Partner signup profile) to view incoming seeker requests, manage your weekly slots, verify Happy Key check-ins, and track your 80% payouts.
+              <p className="text-sm text-[#475569] leading-relaxed">
+                Sign in with your verified account to apply as a Hangout Partner, upload verification documents, set your locations &amp; pricing, and manage weekly availability.
               </p>
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
                 <button
@@ -282,7 +278,7 @@ export default function PartnerPortal({
                     onClose();
                     onOpenAuth();
                   }}
-                  className="flex-1 py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm cursor-pointer"
+                  className="flex-1 py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer"
                 >
                   Sign Up / Sign In
                 </button>
@@ -298,15 +294,15 @@ export default function PartnerPortal({
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 max-w-6xl w-full mx-auto">
-            {/* Partner Onboarding Prompt if user is currently Seeker without Partner doc */}
-            {!partnerDoc && (
-              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
+            {/* Onboarding Banner when user hasn't created Partner Profile yet */}
+            {profileLoaded && !partnerProfile && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
                   <p className="text-sm font-extrabold text-[#0B1230]">
-                    Activate Your Hangout Partner Profile
+                    Complete Your Hangout Partner Application
                   </p>
-                  <p className="text-xs text-[#0B1230]/75 mt-0.5">
-                    You are currently registered as a Seeker. Complete the &quot;Hub &amp; KYC Settings&quot; tab below (add your UPI ID &amp; activity) to start receiving bookings in Delhi NCR.
+                  <p className="text-xs text-[#475569] leading-relaxed">
+                    Submit your public hubs, activities, skills, pricing, and private KYC verification documents below. Your profile activates in the marketplace immediately after Admin KYC approval.
                   </p>
                 </div>
                 <button
@@ -314,24 +310,90 @@ export default function PartnerPortal({
                   onClick={() => setTab("profile")}
                   className="px-4 py-2 rounded-full bg-[#0A2EB8] text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
                 >
-                  Complete Partner Setup →
+                  Complete Application →
                 </button>
               </div>
             )}
 
-            {/* Partner Pending Manual Review Notice */}
-            {partnerDoc && partnerDoc.kycStatus === "pending" && (
-              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <p className="text-sm font-extrabold text-[#0B1230]">
-                    Profile Pending Manual Review
-                  </p>
-                  <p className="text-xs text-[#0B1230]/75 mt-0.5">
-                    Our team checks every Hangout Partner profile manually before making it live. Questions? WhatsApp +91 72178 13236 or email happyhangouts.life@gmail.com.
+            {/* Pending Admin Review Checklist */}
+            {partnerProfile && partnerProfile.verificationStatus === "pending" && (
+              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-extrabold text-[#0B1230]">
+                      Application Pending Admin Verification
+                    </p>
+                    <p className="text-xs text-[#475569] mt-0.5">
+                      Every Hangout Partner application undergoes Admin KYC verification before going live automatically in Search &amp; Marketplace. Questions? WhatsApp +91 72178 13236 or happyhangouts.life@gmail.com.
+                    </p>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-900 text-xs font-bold whitespace-nowrap self-start sm:self-auto">
+                    KYC: Pending Approval
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-3 text-xs pt-1">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1230]">
+                    <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
+                    Partner profile &amp; rates saved
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1230]">
+                    {hasUploadedDocs ? (
+                      <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-amber-600" />
+                    )}
+                    {hasUploadedDocs
+                      ? `${privateDetails?.verificationDocPaths.length} KYC doc(s) uploaded`
+                      : "Upload KYC verification document in Profile tab"}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1230]">
+                    {metrics.openSlotsCount > 0 ? (
+                      <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-amber-600" />
+                    )}
+                    {metrics.openSlotsCount > 0
+                      ? `${metrics.openSlotsCount} availability slot(s) added`
+                      : "Add open time slots in Availability tab"}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Rejected or Suspended Notice */}
+            {partnerProfile &&
+              (partnerProfile.verificationStatus === "rejected" ||
+                partnerProfile.verificationStatus === "suspended") && (
+                <div className="bg-rose-50 border border-rose-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-extrabold text-rose-950 capitalize">
+                      Partner Account {partnerProfile.verificationStatus}
+                    </p>
+                    <p className="text-xs text-rose-900 mt-0.5">
+                      Your public listing is paused. Please update your KYC details or contact happyhangouts.life@gmail.com / +91 72178 13236 for review.
+                    </p>
+                  </div>
+                  <span className="px-3 py-1.5 rounded-full bg-white border border-rose-300 text-rose-900 text-xs font-bold uppercase whitespace-nowrap">
+                    {partnerProfile.verificationStatus}
+                  </span>
+                </div>
+              )}
+
+            {/* Verified Banner */}
+            {partnerProfile && partnerProfile.verificationStatus === "approved" && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-5 h-5 text-[#19C37D] shrink-0" />
+                  <p className="text-xs sm:text-sm font-semibold text-[#0B1230]">
+                    Verified Hangout Partner ·{" "}
+                    {partnerProfile.isActive
+                      ? "Your profile is live in the marketplace."
+                      : "Profile visibility is paused (toggle Visible in Profile tab)."}
                   </p>
                 </div>
-                <span className="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-900 text-xs font-bold whitespace-nowrap shrink-0">
-                  KYC: Pending Approval
+                <span className="px-3 py-1 rounded-full bg-white border border-emerald-300 text-emerald-800 text-xs font-bold whitespace-nowrap">
+                  Approved &amp; Verified
                 </span>
               </div>
             )}
@@ -339,53 +401,53 @@ export default function PartnerPortal({
             {/* 4-KPI Summary Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
+                <span className="text-xs font-bold text-[#475569] block">
                   Incoming Requests
                 </span>
-                <p className="font-serif text-3xl font-bold text-[#0A2EB8] mt-1 tabular-nums">
-                  {metrics.pending.length}
+                <p className="font-display text-3xl font-bold text-[#0A2EB8] mt-1 tabular-nums">
+                  {metrics.incomingTotal}
                 </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1">
-                  Manual availability confirmation
-                </p>
-              </div>
-
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Upcoming Confirmed
-                </span>
-                <p className="font-serif text-3xl font-bold text-[#0B1230] mt-1 tabular-nums">
-                  {metrics.activeRoster.length}
-                </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1">
-                  Happy Key check-in ready
+                <p className="text-xs text-[#475569] mt-1">
+                  Awaiting response
                 </p>
               </div>
 
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Settled 80% Earnings
+                <span className="text-xs font-bold text-[#475569] block">
+                  Open Availability Slots
                 </span>
-                <p className="font-serif text-3xl font-bold text-[#19C37D] mt-1 tabular-nums">
+                <p className="font-display text-3xl font-bold text-[#0B1230] mt-1 tabular-nums">
+                  {metrics.openSlotsCount}
+                </p>
+                <p className="text-xs text-[#475569] mt-1">
+                  Upcoming bookable windows
+                </p>
+              </div>
+
+              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+                <span className="text-xs font-bold text-[#475569] block">
+                  Settled Earnings
+                </span>
+                <p className="font-display text-3xl font-bold text-[#19C37D] mt-1 tabular-nums">
                   ₹{metrics.earnedInr.toLocaleString("en-IN")}
                 </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  Projected pipeline: ₹{metrics.projectedInr.toLocaleString("en-IN")}
+                <p className="text-xs text-[#475569] mt-1 tabular-nums">
+                  Pipeline: ₹{metrics.projectedInr.toLocaleString("en-IN")}
                 </p>
               </div>
 
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
+                <span className="text-xs font-bold text-[#475569] block">
                   Verification &amp; Rating
                 </span>
-                <p className="font-serif text-2xl font-bold text-[#0B1230] mt-1">
-                  ★ {partnerDoc?.rating || "5.0"} ·{" "}
-                  <span className="text-base uppercase">
-                    {partnerDoc?.kycStatus || "New"}
+                <p className="font-display text-2xl font-bold text-[#0B1230] mt-1">
+                  ★ {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"} ·{" "}
+                  <span className="text-sm uppercase">
+                    {verificationLabel}
                   </span>
                 </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1">
-                  {userProfile.gender === "female"
+                <p className="text-xs text-[#475569] mt-1">
+                  {(partnerProfile?.gender || userProfile?.gender) === "female"
                     ? "Eligible for Women-Only & Open"
                     : "Open Cohort Hangout Partner"}
                 </p>
@@ -395,22 +457,32 @@ export default function PartnerPortal({
             {/* Tabs */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#0A2EB8]/15">
               {[
-                { id: "requests", label: `Incoming Requests (${metrics.pending.length})` },
-                { id: "schedule", label: `Schedule & Check-In (${metrics.activeRoster.length})` },
-                { id: "earnings", label: "80% Earnings & UPI" },
-                { id: "profile", label: "Hub, Slots & KYC Profile" },
+                {
+                  id: "requests",
+                  label: `Incoming Requests (${metrics.incomingTotal})`,
+                },
+                {
+                  id: "schedule",
+                  label: `Bookings & Check-In (${metrics.activeRoster.length})`,
+                },
+                {
+                  id: "availability",
+                  label: `Availability Calendar (${metrics.openSlotsCount})`,
+                },
+                { id: "earnings", label: "Earnings & Payouts" },
+                { id: "profile", label: "Application, Profile & KYC" },
               ].map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => {
                     audio.playClick();
-                    setTab(t.id as any);
+                    setTab(t.id as PartnerPortalTab);
                   }}
                   className={`px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
                     tab === t.id
                       ? "border-[#0A2EB8] text-[#0A2EB8] bg-white"
-                      : "border-transparent text-[#0B1230]/65 hover:text-[#0B1230]"
+                      : "border-transparent text-[#475569] hover:text-[#0B1230]"
                   }`}
                 >
                   {t.label}
@@ -418,20 +490,37 @@ export default function PartnerPortal({
               ))}
             </div>
 
-            {/* TAB 1: INCOMING REQUESTS */}
+            {/* TAB 1: INCOMING REQUESTS & AUTOMATED PIPELINE */}
             {tab === "requests" && (
-              <div className="space-y-4">
-                {metrics.pending.length === 0 ? (
+              <div className="space-y-5">
+                <NotificationsCenter
+                  notifications={notifications}
+                  title="Partner Notifications"
+                />
+
+                {bookingRequests.length > 0 && (
+                  <PartnerBookingRequestsPanel requests={bookingRequests} />
+                )}
+
+                {bookingRequests.filter((r) =>
+                  [
+                    "REQUESTED",
+                    "PARTNER_ACCEPTED",
+                    "AWAITING_SEEKER_APPROVAL",
+                    "PAYMENT_PENDING",
+                  ].includes(r.status)
+                ).length === 0 &&
+                metrics.pending.length === 0 ? (
                   <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-8 text-center space-y-2">
                     <Bell className="w-8 h-8 text-[#0A2EB8]/40 mx-auto" />
-                    <h4 className="font-serif text-xl font-bold text-[#0B1230]">
+                    <h4 className="font-display text-xl font-bold text-[#0B1230]">
                       No Pending Requests Right Now
                     </h4>
-                    <p className="text-xs text-[#0B1230]/70 max-w-md mx-auto">
-                      Seekers send requests at least 2 hours before start time. When a seeker books an experience matched to you ({isAdmin ? "Admin / Partner UID" : firebaseUser.uid}), you can Accept or Decline here.
+                    <p className="text-xs text-[#475569] max-w-md mx-auto">
+                      Once your Partner application is approved and your availability slots are open, Seeker requests matched to you ({isAdmin ? "Admin / Partner UID" : firebaseUser.uid}) appear here automatically in real time.
                     </p>
                   </div>
-                ) : (
+                ) : metrics.pending.length > 0 ? (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {metrics.pending.map((req) => (
                       <div
@@ -444,20 +533,20 @@ export default function PartnerPortal({
                               {req.slotLabel} · 2-Hr Advance Confirmed
                             </span>
                             <span className="font-extrabold text-[#19C37D] tabular-nums">
-                              Your 80% Payout: ₹{req.partnerPayoutInr} ({req.durationLabel})
+                              Payout: ₹{req.partnerPayoutInr} ({req.durationLabel})
                             </span>
                           </div>
 
                           <div>
-                            <h4 className="font-serif text-lg font-bold text-[#0B1230]">
+                            <h4 className="font-display text-lg font-bold text-[#0B1230]">
                               {req.experienceTitle}
                             </h4>
-                            <p className="text-xs text-[#0B1230]/75 mt-0.5">
+                            <p className="text-xs text-[#475569] mt-0.5">
                               Seeker: <strong>{req.seekerName}</strong> ({req.seekerGender} · Govt-ID Verified)
                             </p>
                             {req.womenOnly && (
                               <p className="text-xs font-extrabold text-[#011C92] mt-1">
-                                👩 Optional Women-Only Preference Selected (Female Partner Requested)
+                                Women-Only Preference Selected (Female Partner Requested)
                               </p>
                             )}
                           </div>
@@ -469,7 +558,7 @@ export default function PartnerPortal({
                                 {req.dayLabel} at {req.startHour} ({req.durationLabel})
                               </span>
                             </div>
-                            <div className="flex items-center gap-2 text-[#0B1230]/75">
+                            <div className="flex items-center gap-2 text-[#475569]">
                               <MapPin className="w-3.5 h-3.5 text-[#0A2EB8] shrink-0" />
                               <span>{req.venue}</span>
                             </div>
@@ -503,7 +592,7 @@ export default function PartnerPortal({
                       </div>
                     ))}
                   </div>
-                )}
+                ) : null}
               </div>
             )}
 
@@ -515,8 +604,8 @@ export default function PartnerPortal({
                     <Key className="w-4 h-4" />
                     <span>Verify Seeker Happy Key PIN</span>
                   </div>
-                  <p className="text-xs text-[#0B1230]/75 leading-relaxed">
-                    When you meet at the public venue, enter the seeker&apos;s 6-character Happy Key (e.g. HH-4821) to check in and complete the hangout payout.
+                  <p className="text-xs text-[#475569] leading-relaxed">
+                    When you meet at the public venue, enter the seeker&apos;s 6-character Happy Key (e.g. HH-4821) to check in and mark completed.
                   </p>
                   <form onSubmit={handleVerifyHappyKey} className="space-y-3">
                     <input
@@ -528,7 +617,7 @@ export default function PartnerPortal({
                     />
                     <button
                       type="submit"
-                      className="w-full py-3 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-xs cursor-pointer"
+                      className="w-full py-3 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer"
                     >
                       Verify Check-In / Complete Hangout
                     </button>
@@ -544,11 +633,11 @@ export default function PartnerPortal({
                 </div>
 
                 <div className="lg:col-span-7 bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-4">
-                  <h4 className="font-serif text-lg font-bold text-[#0B1230]">
+                  <h4 className="font-display text-lg font-bold text-[#0B1230]">
                     Confirmed Hangout Roster
                   </h4>
                   {metrics.activeRoster.length === 0 ? (
-                    <p className="text-xs text-[#0B1230]/65">
+                    <p className="text-xs text-[#475569]">
                       No upcoming accepted hangouts right now. Accept an incoming request to unlock seeker WhatsApp &amp; Happy Key check-in.
                     </p>
                   ) : (
@@ -567,10 +656,10 @@ export default function PartnerPortal({
                                 {b.happyKeyPin}
                               </span>
                             </div>
-                            <p className="text-xs text-[#0B1230]/75">
+                            <p className="text-xs text-[#475569]">
                               {b.experienceTitle} · {b.dayLabel} {b.startHour} ({b.durationLabel})
                             </p>
-                            <p className="text-xs text-[#0B1230]/65">{b.venue}</p>
+                            <p className="text-xs text-[#475569]">{b.venue}</p>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <a
@@ -603,31 +692,41 @@ export default function PartnerPortal({
               </div>
             )}
 
-            {/* TAB 3: 80% EARNINGS & UPI PAYOUTS */}
+            {/* TAB 3: AVAILABILITY CALENDAR */}
+            {tab === "availability" && (
+              <PartnerAvailabilityTab
+                partnerProfile={partnerProfile}
+                partnerUid={firebaseUser.uid}
+                slots={availabilitySlots}
+                onGoToProfile={() => setTab("profile")}
+              />
+            )}
+
+            {/* TAB 4: EARNINGS & UPI PAYOUTS */}
             {tab === "earnings" && (
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
-                    <h4 className="font-serif text-xl font-bold text-[#0B1230]">
-                      Partner Earnings Ledger (80% Share)
+                    <h4 className="font-display text-xl font-bold text-[#0B1230]">
+                      Partner Earnings Ledger
                     </h4>
-                    <p className="text-xs text-[#0B1230]/70 mt-0.5">
-                      Fixed 80% partner payouts: ₹79 (30 min · ₹99) · ₹159 (1 hr · ₹199) · ₹359 (2 hrs · ₹449).
+                    <p className="text-xs text-[#475569] mt-0.5">
+                      Completed session payouts settled directly to your linked UPI handle.
                     </p>
                   </div>
                   <div className="text-right tabular-nums">
-                    <span className="text-[11px] font-bold text-[#0B1230]/60 block">
+                    <span className="text-[11px] font-bold text-[#475569] block">
                       Linked UPI Handle
                     </span>
                     <span className="font-mono text-sm font-bold text-[#0A2EB8]">
-                      {partnerDoc?.upiHandleMasked || upiHandle || "Add UPI in Profile Tab"}
+                      {effectiveUpi || "Add UPI in Profile & KYC Tab"}
                     </span>
                   </div>
                 </div>
 
                 {metrics.completed.length === 0 ? (
-                  <div className="p-6 rounded-xl bg-[#F3F7FF] text-xs text-[#0B1230]/70 text-center">
-                    No completed sessions logged yet. Completed hangouts appear here with exact 80% UPI payout amounts.
+                  <div className="p-6 rounded-xl bg-[#F3F7FF] text-xs text-[#475569] text-center">
+                    No completed sessions logged yet. Completed hangouts appear here with verified payout records.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -637,9 +736,7 @@ export default function PartnerPortal({
                           <th className="py-3 px-4">Session</th>
                           <th className="py-3 px-4">Seeker</th>
                           <th className="py-3 px-4">Duration</th>
-                          <th className="py-3 px-4">Gross Price</th>
-                          <th className="py-3 px-4">Platform Fee (20%)</th>
-                          <th className="py-3 px-4">Your Payout (80%)</th>
+                          <th className="py-3 px-4">Your Payout</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -648,8 +745,6 @@ export default function PartnerPortal({
                             <td className="py-3 px-4 font-bold">{b.experienceTitle}</td>
                             <td className="py-3 px-4">{b.seekerName}</td>
                             <td className="py-3 px-4">{b.durationLabel}</td>
-                            <td className="py-3 px-4">₹{b.chargedPriceInr}</td>
-                            <td className="py-3 px-4">₹{b.platformFeeInr}</td>
                             <td className="py-3 px-4 font-bold text-[#19C37D]">
                               ₹{b.partnerPayoutInr}
                             </td>
@@ -662,139 +757,12 @@ export default function PartnerPortal({
               </div>
             )}
 
-            {/* TAB 4: HUB, SLOTS & KYC PROFILE */}
+            {/* TAB 5: APPLICATION, PROFILE, ACTIVITIES, PRICING & PRIVATE KYC */}
             {tab === "profile" && (
-              <form
-                onSubmit={handleSavePartnerSettings}
-                className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-5 max-w-3xl"
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-serif text-xl font-bold text-[#0B1230]">
-                      Host Profile, Weekly Slots &amp; UPI Settings
-                    </h4>
-                    <p className="text-xs text-[#0B1230]/65 mt-0.5">
-                      Govt ID ({userProfile.govtIdType} ****{userProfile.govtIdLast4}) · KYC Status:{" "}
-                      <strong>{partnerDoc?.kycStatus || "pending"}</strong>
-                    </p>
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isActive}
-                      onChange={(e) => setIsActive(e.target.checked)}
-                      className="w-4 h-4 accent-[#0A2EB8]"
-                    />
-                    <span>Available for Bookings</span>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold mb-1">Primary Activity</label>
-                    <select
-                      value={activityCategory}
-                      onChange={(e) =>
-                        setActivityCategory(e.target.value as ActivityCategoryId)
-                      }
-                      className="w-full"
-                    >
-                      <option value="running">Running buddy</option>
-                      <option value="rackets">Pickleball or badminton</option>
-                      <option value="hike">Weekend hike</option>
-                      <option value="games_cafe">Chess or board games at a café</option>
-                      <option value="photowalk">Photo walk</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold mb-1">Public Venue Hub</label>
-                    <input
-                      type="text"
-                      value={hub}
-                      onChange={(e) => setHub(e.target.value)}
-                      placeholder="e.g. Sector 29 Courts, Gurugram"
-                      className="w-full"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold mb-1">Experience Title</label>
-                    <input
-                      type="text"
-                      value={experienceTitle}
-                      onChange={(e) => setExperienceTitle(e.target.value)}
-                      placeholder="e.g. After-Work Badminton Rallies"
-                      className="w-full"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold mb-1">
-                      UPI ID for 80% Payouts
-                    </label>
-                    <input
-                      type="text"
-                      value={upiHandle}
-                      onChange={(e) => setUpiHandle(e.target.value)}
-                      placeholder="name@okicici"
-                      className="w-full"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold mb-1">Host Bio &amp; Safety Notes</label>
-                  <input
-                    type="text"
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="Public venue rules, equipment tips & group style..."
-                    className="w-full"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold mb-1.5">
-                    Weekly Availability Slots (Max 5)
-                  </label>
-                  <div className="flex flex-wrap gap-2">
-                    {WEEKLY_SLOTS.map((slot) => {
-                      const active = availableSlots.includes(slot);
-                      return (
-                        <button
-                          key={slot}
-                          type="button"
-                          onClick={() => toggleSlot(slot)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border cursor-pointer ${
-                            active
-                              ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
-                              : "bg-white text-[#0B1230] border-[#0A2EB8]/20"
-                          }`}
-                        >
-                          {slot}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {profileNotice && (
-                  <div className="p-3 rounded-xl bg-[#19C37D]/15 border border-[#19C37D] text-xs font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
-                    <span>{profileNotice}</span>
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="py-3 px-6 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm cursor-pointer shadow-sm"
-                >
-                  {savingProfile ? "Saving Settings..." : "Save Partner Settings"}
-                </button>
-              </form>
+              <PartnerOnboardingTab
+                partnerProfile={partnerProfile}
+                privateDetails={privateDetails}
+              />
             )}
           </div>
         )}

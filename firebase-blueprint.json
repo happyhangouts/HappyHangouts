@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Private authenticated user profile storing seeker or hangout partner identity and safety KYC metadata.",
+      "description": "Core authenticated account record storing identity, role status, and safety KYC summary.",
       "type": "object",
       "properties": {
         "uid": {
@@ -13,7 +13,7 @@
         },
         "role": {
           "type": "string",
-          "enum": ["seeker", "partner"]
+          "enum": ["seeker", "partner", "admin"]
         },
         "name": {
           "type": "string",
@@ -61,33 +61,29 @@
         },
         "interests": {
           "type": "array",
-          "description": "Up to 5 selected weekly experience categories"
+          "description": "Up to 5 selected activity categories"
         },
-        "kycVerified": {
-          "type": "boolean"
-        },
-        "freeHangoutUsed": {
-          "type": "boolean"
-        },
-        "upiId": {
+        "kycVerified": { "type": "boolean" },
+        "kycStatus": {
           "type": "string",
-          "maxLength": 80
+          "enum": ["not_started", "pending", "verified", "rejected"]
         },
-        "bio": {
+        "kycDocPath": { "type": "string", "maxLength": 300 },
+        "freeHangoutUsed": { "type": "boolean" },
+        "upiId": { "type": "string", "maxLength": 80 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "suspended": { "type": "boolean" },
+        "partnerStatus": {
           "type": "string",
-          "maxLength": 300
+          "enum": ["none", "pending", "approved", "rejected", "suspended"]
         },
-        "suspended": {
-          "type": "boolean"
-        },
-        "createdAt": {
+        "accountStatus": {
           "type": "string",
-          "format": "date-time"
+          "enum": ["active", "suspended"]
         },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "emailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "uid",
@@ -98,9 +94,6 @@
         "gender",
         "city",
         "preferredHub",
-        "govtIdType",
-        "govtIdLast4",
-        "emergencyContact",
         "interests",
         "kycVerified",
         "freeHangoutUsed",
@@ -108,265 +101,263 @@
         "updatedAt"
       ]
     },
-    "AdminMember": {
-      "title": "AdminMember",
-      "description": "Trusted administrator membership registry keyed by Firebase UID.",
+    "SeekerProfile": {
+      "title": "SeekerProfile",
+      "description": "Detailed Hangout Seeker profile with preferences, emergency contact, and private KYC document reference.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "email": {
-          "type": "string",
-          "format": "email",
-          "maxLength": 120
-        },
-        "addedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "gender": { "type": "string", "enum": ["female", "male", "other"] },
+        "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
+        "preferredHubs": { "type": "array", "description": "Up to 8 public hubs" },
+        "interests": { "type": "array", "description": "Up to 10 interest tags" },
+        "bio": { "type": "string", "maxLength": 400 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "emergencyContact": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "govtIdType": { "type": "string", "enum": ["Aadhaar", "PAN", "Passport", "Driving License"] },
+        "govtIdLast4": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "kycDocumentPath": { "type": "string", "maxLength": 300 },
+        "kycStatus": { "type": "string", "enum": ["not_started", "pending", "verified", "rejected"] },
+        "womenOnlyPreferenceDefault": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "addedAt"]
+      "required": [
+        "uid",
+        "fullName",
+        "gender",
+        "city",
+        "preferredHubs",
+        "interests",
+        "kycStatus",
+        "womenOnlyPreferenceDefault",
+        "createdAt",
+        "updatedAt"
+      ]
     },
-    "HangoutPartner": {
-      "title": "HangoutPartner",
-      "description": "Non-PII Hangout Partner operational record for availability, activity hubs, and verification state.",
+    "PartnerProfile": {
+      "title": "PartnerProfile",
+      "description": "Marketplace-visible Hangout Partner profile without PII (private KYC/payout data lives in private subcollection).",
       "type": "object",
       "properties": {
-        "partnerId": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "ownerUid": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "displayName": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 100
-        },
-        "gender": {
-          "type": "string",
-          "enum": ["female", "male", "other"]
-        },
-        "city": {
-          "type": "string",
-          "enum": ["Gurugram", "Delhi"]
-        },
-        "hub": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 120
-        },
-        "activityCategory": {
-          "type": "string",
-          "enum": ["running", "rackets", "hike", "games_cafe", "photowalk"]
-        },
-        "experienceTitle": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 140
-        },
-        "bio": {
-          "type": "string",
-          "maxLength": 300
-        },
-        "rating": {
-          "type": "number"
-        },
-        "totalSessions": {
-          "type": "number"
-        },
-        "womenOnlyEligible": {
-          "type": "boolean"
-        },
-        "kycStatus": {
-          "type": "string",
-          "enum": ["pending", "verified", "suspended"]
-        },
-        "active": {
-          "type": "boolean"
-        },
-        "availableSlots": {
-          "type": "array",
-          "description": "Up to 5 weekly time slots"
-        },
-        "upiHandleMasked": {
-          "type": "string",
-          "maxLength": 80
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "gender": { "type": "string", "enum": ["female", "male", "other"] },
+        "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
+        "hubs": { "type": "array", "description": "Up to 8 public meetup hubs" },
+        "bio": { "type": "string", "maxLength": 500 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "categoryIds": { "type": "array", "description": "Up to 8 activity category IDs" },
+        "activities": { "type": "array", "description": "Up to 10 hosted activity titles" },
+        "skills": { "type": "array", "description": "Up to 10 skills/tags" },
+        "pricing30mInr": { "type": "number" },
+        "pricing1hInr": { "type": "number" },
+        "pricing2hInr": { "type": "number" },
+        "womenOnlyEligible": { "type": "boolean" },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected", "suspended"] },
+        "ratingAvg": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "completedCount": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "partnerId",
-        "ownerUid",
+        "uid",
         "displayName",
         "gender",
         "city",
-        "hub",
-        "activityCategory",
-        "experienceTitle",
-        "rating",
-        "totalSessions",
+        "hubs",
+        "categoryIds",
+        "activities",
+        "skills",
+        "pricing30mInr",
+        "pricing1hInr",
+        "pricing2hInr",
         "womenOnlyEligible",
-        "kycStatus",
-        "active",
-        "availableSlots",
+        "verificationStatus",
+        "ratingAvg",
+        "reviewCount",
+        "completedCount",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PartnerPrivateDetails": {
+      "title": "PartnerPrivateDetails",
+      "description": "Strict PII & KYC storage subcollection for Hangout Partners (owner & Admin only).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "email": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "govtIdType": { "type": "string", "enum": ["Aadhaar", "PAN", "Passport", "Driving License"] },
+        "govtIdLast4": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "emergencyContact": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "verificationDocPaths": { "type": "array", "description": "Up to 5 private Firebase Storage paths" },
+        "upiId": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "phone", "email", "verificationDocPaths", "createdAt", "updatedAt"]
+    },
+    "PartnerAvailabilitySlot": {
+      "title": "PartnerAvailabilitySlot",
+      "description": "Partner time-slot inventory and atomic booking lock state.",
+      "type": "object",
+      "properties": {
+        "slotId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "startTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^[0-9]{2}:[0-9]{2}$" },
+        "endTime": { "type": "string", "minLength": 5, "maxLength": 5, "pattern": "^[0-9]{2}:[0-9]{2}$" },
+        "timezone": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "isRecurring": { "type": "boolean" },
+        "dayOfWeek": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["AVAILABLE", "HELD", "BOOKED", "BLOCKED"] },
+        "heldByRequestId": { "type": "string", "maxLength": 128 },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slotId",
+        "partnerId",
+        "partnerUid",
+        "date",
+        "startTime",
+        "endTime",
+        "timezone",
+        "isRecurring",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BookingRequest": {
+      "title": "BookingRequest",
+      "description": "Pre-confirmation booking request & partner alternative-date proposal state.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "maxLength": 128 },
+        "slotId": { "type": "string", "maxLength": 128 },
+        "seekerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "activityTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "location": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "requestedDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "requestedStartTime": { "type": "string", "minLength": 5, "maxLength": 5 },
+        "durationMinutes": { "type": "number" },
+        "proposedPriceInr": { "type": "number" },
+        "partnerNote": { "type": "string", "maxLength": 300 },
+        "seekerNote": { "type": "string", "maxLength": 300 },
+        "proposedAltDate": { "type": "string", "maxLength": 10 },
+        "proposedAltTime": { "type": "string", "maxLength": 5 },
+        "proposedAltLocation": { "type": "string", "maxLength": 160 },
+        "proposedAltPriceInr": { "type": "number" },
+        "womenOnlyRequested": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "REQUESTED",
+            "PARTNER_ACCEPTED",
+            "PARTNER_DECLINED",
+            "AWAITING_SEEKER_APPROVAL",
+            "PAYMENT_PENDING",
+            "CONFIRMED",
+            "CANCELLED",
+            "EXPIRED"
+          ]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "seekerUid",
+        "partnerUid",
+        "partnerId",
+        "categoryId",
+        "activityTitle",
+        "location",
+        "requestedDate",
+        "requestedStartTime",
+        "durationMinutes",
+        "proposedPriceInr",
+        "womenOnlyRequested",
+        "status",
         "createdAt",
         "updatedAt"
       ]
     },
     "Booking": {
       "title": "Booking",
-      "description": "Experience booking request tracking seeker, partner, 30m/1h/2h pricing, Women-Only confirmation, 2-hour cutoff rule, Happy Key PIN, and lifecycle status.",
+      "description": "Authoritative experience booking record covering both marketplace 10-state lifecycle and operational check-in PIN.",
       "type": "object",
       "properties": {
-        "bookingId": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "seekerUid": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "seekerName": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 100
-        },
-        "seekerPhone": {
-          "type": "string",
-          "minLength": 10,
-          "maxLength": 20
-        },
-        "seekerEmail": {
-          "type": "string",
-          "format": "email",
-          "minLength": 5,
-          "maxLength": 120
-        },
-        "seekerGender": {
-          "type": "string",
-          "enum": ["female", "male", "other"]
-        },
-        "partnerId": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "partnerUid": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "partnerName": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 100
-        },
-        "activityId": {
-          "type": "string",
-          "enum": ["running", "rackets", "hike", "games_cafe", "photowalk"]
-        },
-        "experienceTitle": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 140
-        },
-        "venue": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 160
-        },
-        "dayLabel": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 60
-        },
-        "startHour": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 30
-        },
-        "slotLabel": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 60
-        },
-        "durationKey": {
-          "type": "string",
-          "enum": ["30m", "1h", "2h"]
-        },
-        "durationLabel": {
-          "type": "string",
-          "enum": ["30 min", "1 hr", "2 hrs"]
-        },
-        "standardPriceInr": {
-          "type": "number"
-        },
-        "chargedPriceInr": {
-          "type": "number"
-        },
-        "isFirstFree": {
-          "type": "boolean"
-        },
-        "partnerPayoutInr": {
-          "type": "number"
-        },
-        "platformFeeInr": {
-          "type": "number"
-        },
-        "womenOnly": {
-          "type": "boolean"
-        },
-        "womenOnlyConfirmed": {
-          "type": "boolean"
-        },
-        "advanceRuleAck": {
-          "type": "boolean"
-        },
-        "happyKeyPin": {
-          "type": "string",
-          "minLength": 4,
-          "maxLength": 12
-        },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "slotId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "seekerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "seekerPhone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "seekerEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "seekerGender": { "type": "string", "enum": ["female", "male", "other"] },
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "activityId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "experienceTitle": { "type": "string", "minLength": 4, "maxLength": 140 },
+        "venue": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "dayLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "startHour": { "type": "string", "minLength": 3, "maxLength": 30 },
+        "slotLabel": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "durationKey": { "type": "string", "enum": ["30m", "1h", "2h"] },
+        "durationLabel": { "type": "string", "enum": ["30 min", "1 hr", "2 hrs"] },
+        "standardPriceInr": { "type": "number" },
+        "chargedPriceInr": { "type": "number" },
+        "isFirstFree": { "type": "boolean" },
+        "partnerPayoutInr": { "type": "number" },
+        "platformFeeInr": { "type": "number" },
+        "womenOnly": { "type": "boolean" },
+        "womenOnlyConfirmed": { "type": "boolean" },
+        "advanceRuleAck": { "type": "boolean" },
+        "happyKeyPin": { "type": "string", "minLength": 4, "maxLength": 12 },
         "status": {
           "type": "string",
-          "enum": ["pending", "accepted", "declined", "checked_in", "completed", "cancelled", "expired"]
+          "enum": [
+            "pending",
+            "accepted",
+            "declined",
+            "checked_in",
+            "completed",
+            "cancelled",
+            "expired",
+            "REQUESTED",
+            "PARTNER_ACCEPTED",
+            "PARTNER_DECLINED",
+            "AWAITING_SEEKER_APPROVAL",
+            "PAYMENT_PENDING",
+            "CONFIRMED",
+            "COMPLETED",
+            "CANCELLED",
+            "EXPIRED",
+            "REFUND_PENDING"
+          ]
         },
-        "cancelReason": {
-          "type": "string",
-          "maxLength": 200
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "cancelReason": { "type": "string", "maxLength": 200 },
+        "cancelledBy": { "type": "string", "enum": ["seeker", "partner", "admin", "system"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "bookingId",
@@ -399,24 +390,331 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "Server-verified payment, internal 10% commission split, partner payout, and refund status ledger.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "seekerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gateway": { "type": "string", "enum": ["razorpay", "stripe"] },
+        "gatewayOrderId": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "gatewayPaymentId": { "type": "string", "maxLength": 140 },
+        "amountInr": { "type": "number" },
+        "platformFeeInr": { "type": "number" },
+        "partnerPayoutInr": { "type": "number" },
+        "currency": { "type": "string", "enum": ["INR"] },
+        "status": {
+          "type": "string",
+          "enum": ["INITIATED", "AUTHORIZED", "CAPTURED", "FAILED", "REFUND_PENDING", "REFUNDED"]
+        },
+        "payoutStatus": { "type": "string", "enum": ["PENDING", "SETTLED"] },
+        "refundAmountInr": { "type": "number" },
+        "refundReason": { "type": "string", "maxLength": 200 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "paymentId",
+        "bookingId",
+        "seekerUid",
+        "partnerUid",
+        "gateway",
+        "gatewayOrderId",
+        "amountInr",
+        "platformFeeInr",
+        "partnerPayoutInr",
+        "currency",
+        "status",
+        "payoutStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Post-completion rating and feedback written by Seeker for a completed booking.",
+      "type": "object",
+      "properties": {
+        "reviewId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "status": { "type": "string", "enum": ["published", "flagged", "hidden"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reviewId",
+        "bookingId",
+        "seekerUid",
+        "seekerName",
+        "partnerUid",
+        "partnerId",
+        "rating",
+        "comment",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Targeted operational notification delivered to a Seeker, Partner, or Admin.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientRole": { "type": "string", "enum": ["seeker", "partner", "admin"] },
+        "type": {
+          "type": "string",
+          "enum": [
+            "BOOKING_REQUEST",
+            "PARTNER_PROPOSAL",
+            "PAYMENT_REQUIRED",
+            "BOOKING_CONFIRMED",
+            "PARTNER_APPROVED",
+            "REFUND_UPDATE",
+            "ADMIN_BROADCAST"
+          ]
+        },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "relatedBookingId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "notificationId",
+        "recipientUid",
+        "recipientRole",
+        "type",
+        "title",
+        "body",
+        "isRead",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable administrative audit log recording privileged approvals, suspensions, refunds, and catalog edits.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "targetCollection": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "logId",
+        "adminUid",
+        "adminEmail",
+        "action",
+        "targetCollection",
+        "targetId",
+        "createdAt"
+      ]
+    },
+    "ActivityCategory": {
+      "title": "ActivityCategory",
+      "description": "Admin-managed experience category catalog powering browse filters and partner onboarding.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-z0-9_\\-]+$" },
+        "description": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "baseMinPriceInr": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "categoryId",
+        "name",
+        "slug",
+        "description",
+        "icon",
+        "baseMinPriceInr",
+        "isActive",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Invitation-only administrator membership registry keyed by Firebase UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 120 },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "addedAt"]
+    },
+    "HangoutPartner": {
+      "title": "HangoutPartner",
+      "description": "Legacy non-PII Hangout Partner operational roster preserved for backwards compatibility.",
+      "type": "object",
+      "properties": {
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "gender": { "type": "string", "enum": ["female", "male", "other"] },
+        "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
+        "hub": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "activityCategory": { "type": "string", "enum": ["running", "rackets", "hike", "games_cafe", "photowalk"] },
+        "experienceTitle": { "type": "string", "minLength": 4, "maxLength": 140 },
+        "bio": { "type": "string", "maxLength": 300 },
+        "rating": { "type": "number" },
+        "totalSessions": { "type": "number" },
+        "womenOnlyEligible": { "type": "boolean" },
+        "kycStatus": { "type": "string", "enum": ["pending", "verified", "suspended"] },
+        "active": { "type": "boolean" },
+        "availableSlots": { "type": "array", "description": "Up to 5 weekly time slots" },
+        "upiHandleMasked": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "partnerId",
+        "ownerUid",
+        "displayName",
+        "gender",
+        "city",
+        "hub",
+        "activityCategory",
+        "experienceTitle",
+        "rating",
+        "totalSessions",
+        "womenOnlyEligible",
+        "kycStatus",
+        "active",
+        "availableSlots",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Community safety report flagged against an experience listing for admin review.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "experienceId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "experienceTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "partnerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "categoryLabel": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
+        "reason": {
+          "type": "string",
+          "enum": ["inappropriate_content", "misleading_details", "unsafe_venue", "harassment_spam", "other"]
+        },
+        "details": { "type": "string", "maxLength": 500 },
+        "reporterUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "reporterEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "adminNotes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "reportId",
+        "experienceId",
+        "experienceTitle",
+        "partnerName",
+        "categoryLabel",
+        "city",
+        "reason",
+        "reporterUid",
+        "reporterName",
+        "reporterEmail",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Private user identity, contact PII, KYC status, and 1st-hangout-free tracking."
+      "description": "Core user identity, contact PII, role status, and KYC verification summary."
     },
-    "/admins/{adminId}": {
-      "schema": { "$ref": "#/entities/AdminMember" },
-      "description": "Trusted admin access registry."
+    "/seeker_profiles/{seekerId}": {
+      "schema": { "$ref": "#/entities/SeekerProfile" },
+      "description": "Seeker profile preferences, emergency contact, and KYC review state."
     },
-    "/partners/{partnerId}": {
-      "schema": { "$ref": "#/entities/HangoutPartner" },
-      "description": "Verified Hangout Partner operational roster without PII."
+    "/partner_profiles/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerProfile" },
+      "description": "Approved marketplace Hangout Partner profiles (PII stripped)."
+    },
+    "/partner_profiles/{partnerId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PartnerPrivateDetails" },
+      "description": "Restricted Partner PII, KYC Storage paths, and UPI payout ID."
+    },
+    "/partner_availability/{slotId}": {
+      "schema": { "$ref": "#/entities/PartnerAvailabilitySlot" },
+      "description": "Partner time-slot inventory and double-booking lock state."
+    },
+    "/booking_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/BookingRequest" },
+      "description": "Pre-confirmation booking requests and alternative date proposals."
     },
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
-      "description": "Experience booking requests and session lifecycle state."
+      "description": "Booking records and 10-state marketplace lifecycle state."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Server-verified payments, internal 10% fee split, and refunds."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Seeker reviews submitted against completed bookings."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Role-specific operational notifications."
+    },
+    "/admin_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminLog" },
+      "description": "Immutable Admin audit log entries."
+    },
+    "/activity_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ActivityCategory" },
+      "description": "Admin-managed experience categories catalog."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Invite-only Admin access registry."
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/HangoutPartner" },
+      "description": "Operational Partner roster maintained for active booking integration."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Community safety reports for Admin moderation."
     }
   }
 }

@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider } from "firebase/auth";
 import { getFirestore, doc, getDocFromServer } from "firebase/firestore";
+import { getStorage } from "firebase/storage";
 import firebaseConfig from "../../firebase-applet-config.json";
 
 export const OFFICIAL_PHONE = "7217813236";
@@ -12,6 +13,7 @@ export const ADMIN_EMAILS = ["happyhangouts.life@gmail.com", "mubaarqaan@gmail.c
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
@@ -86,11 +88,23 @@ export const FIELD_LIMITS = {
   PHONE_MAX: 20,
   HUB_MAX: 120,
   BIO_MAX: 300,
+  SEEKER_BIO_MAX: 400,
+  PARTNER_BIO_MAX: 500,
   UPI_MAX: 80,
   EXPERIENCE_MAX: 140,
   VENUE_MAX: 160,
   CANCEL_REASON_MAX: 200,
+  CATEGORY_MAX: 80,
+  CATEGORY_DESC_MAX: 240,
+  REPORT_DETAILS_MAX: 500,
+  ADMIN_NOTES_MAX: 300,
+  AVATAR_URL_MAX: 500,
+  STORAGE_PATH_MAX: 300,
+  REVIEW_COMMENT_MAX: 500,
+  NOTIF_TITLE_MAX: 120,
+  NOTIF_BODY_MAX: 400,
   ID_REGEX: /^[a-zA-Z0-9_\-]+$/,
+  SLUG_REGEX: /^[a-z0-9_\-]+$/,
   LAST4_REGEX: /^[0-9]{4}$/,
 };
 
@@ -110,9 +124,9 @@ export function getPricingBreakdown(durationKey: DurationKey, _isTrialEligible: 
     DurationKey,
     { label: "30 min" | "1 hr" | "2 hrs"; standardPriceInr: number; partnerShare: number; platformFee: number }
   > = {
-    "30m": { label: "30 min", standardPriceInr: 99, partnerShare: 79, platformFee: 20 },
-    "1h": { label: "1 hr", standardPriceInr: 199, partnerShare: 159, platformFee: 40 },
-    "2h": { label: "2 hrs", standardPriceInr: 449, partnerShare: 359, platformFee: 90 },
+    "30m": { label: "30 min", standardPriceInr: 99, partnerShare: 89, platformFee: 10 },
+    "1h": { label: "1 hr", standardPriceInr: 199, partnerShare: 179, platformFee: 20 },
+    "2h": { label: "2 hrs", standardPriceInr: 449, partnerShare: 404, platformFee: 45 },
   };
   const cfg = map[durationKey];
   return {

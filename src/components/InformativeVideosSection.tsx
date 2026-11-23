@@ -76,8 +76,8 @@ export const INFORMATIVE_VIDEOS: InformativeVideo[] = [
   },
   {
     id: "safety-protocol-4pillar",
-    title: "The 4-Pillar Safety Shield & Biometrics",
-    subtitle: "How we verify every Aadhaar ID & enforce public-only meetups",
+    title: "How Identity & Public Venue Safety Works",
+    subtitle: "How we verify Govt IDs & enforce public-only meetups",
     duration: "0:12",
     category: "safety",
     categoryLabel: "Safety & Escrow",
@@ -311,7 +311,7 @@ export default function InformativeVideosSection({
               See How Happy Hangouts Works
             </h2>
             <p className="text-[#4a5a8a] font-medium text-base sm:text-lg max-w-2xl mt-1">
-              Watch real host walkthroughs, understand our 4-pillar safety shield, and see how Gurugram and Delhi residents meet for badminton, coffee, and weekend treks.
+              Watch real host walkthroughs, see how public venue verification works, and discover how Gurugram and Delhi residents meet for badminton, coffee, and weekend treks.
             </p>
           </div>
 

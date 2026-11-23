@@ -26,10 +26,10 @@ const FAQ_DATA: FaqItem[] = [
     categoryLabel: "Security & Privacy",
     question: "How are Hangout Seekers and Hangout Partners verified before going live?",
     answer:
-      "When you apply via the Hangout Pass or Sign Up—whether as a Hangout Seeker or Hangout Partner—our team manually checks your profile and Government ID details (Aadhaar/PAN) first. Only after manual verification do we make your profile live. All meetups happen in screened public places across Gurugram and Delhi.",
+      "Hangout Seekers get instant verified workspace access after email/phone & Govt-ID verification. Hangout Partner applications undergo Admin KYC verification before their public listing automatically activates in Search & Marketplace. All meetups happen in screened public places across Gurugram and Delhi.",
     highlights: [
-      "Manual profile review before going live",
-      "Govt-ID checked for Seekers & Partners",
+      "Govt-ID verified accounts & Partners",
+      "Admin KYC approval for Partner listings",
       "Public cafés, courts & parks only"
     ]
   },
@@ -76,13 +76,13 @@ const FAQ_DATA: FaqItem[] = [
     id: "pay-advance-window",
     category: "payment",
     categoryLabel: "Payment",
-    question: "How does the manual booking & confirmation process work?",
+    question: "How does the automated booking & confirmation process work?",
     answer:
-      "Submit your hire request at least 2 hours before your hangout start time (e.g. by 3:00 PM for 5:00 PM). Once our team receives the request from the Hangout Seeker, we check availability directly with the Hangout Partner and then manually give confirmation back to the Hangout Seeker.",
+      "Pick a verified Hangout Partner and lock an open availability slot at least 2 hours before start time. Your request routes automatically to the Partner to accept or suggest an alternative time. Once you approve the final terms and verify payment, your booking is confirmed with a Happy Key check-in PIN.",
     highlights: [
-      "Request sent 2+ hours prior",
-      "Team checks partner availability first",
-      "Manual confirmation sent to Seeker"
+      "Real-time slot locking (no double-booking)",
+      "Direct in-app Partner acceptance or proposal",
+      "Instant Seeker notifications & PIN check-in"
     ]
   },
   {

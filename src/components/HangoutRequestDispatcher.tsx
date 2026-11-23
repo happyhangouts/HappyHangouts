@@ -57,14 +57,14 @@ export default function HangoutRequestDispatcher({
     : "";
 
   const waMessage =
-    `Hi Happy Hangouts Team! Manual Hire Request (${bookingId || "New"}):\n` +
+    `Hi Happy Hangouts! Booking Request (${bookingId || "New"}):\n` +
     `• Member: ${seekerName}${seekerPhone ? ` (+91 ${seekerPhone})` : ""}\n` +
-    `• Wants to Hire: ${activePartnerName}${bookingModeTag}\n` +
+    `• Hangout Partner: ${activePartnerName}${bookingModeTag}\n` +
     `• Activity: ${companion.experienceTitle} (${companion.categoryLabel})\n` +
     `• Time Period: ${meetingDate} (${meetingTime}) · ${durationLabel}\n` +
     `• Location: ${meetingLocation}\n` +
     `• Price: ₹${durationPrice}\n` +
-    `Please confirm availability manually.`;
+    `Tracked automatically in the app.`;
 
   const waUrl = `https://wa.me/917217813236?text=${encodeURIComponent(waMessage)}`;
 
@@ -84,10 +84,10 @@ export default function HangoutRequestDispatcher({
             </div>
             <div className="min-w-0">
               <span className="text-[10px] font-bold uppercase tracking-wider text-[#FFC83D] block">
-                Manual-First Coordination
+                Automated In-App Dispatch
               </span>
               <h3 className="font-serif text-lg sm:text-xl font-bold text-white leading-tight truncate">
-                Hire Request Notification Sent
+                Booking Request Dispatched
               </h3>
             </div>
           </div>
@@ -181,20 +181,20 @@ export default function HangoutRequestDispatcher({
             )}
           </div>
 
-          {/* Manual Coordination Steps */}
+          {/* Automated Coordination Steps */}
           <div className="space-y-2 text-xs text-[#475569] bg-white border border-[#0B1230]/10 rounded-2xl p-4">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#0A2EB8] block">
-              How Manual Confirmation Works
+              How Automated Confirmation Works
             </span>
             <p>
-              1. Our team receives your hire request and checks availability directly from Hangout Partner{" "}
+              1. Your request routes directly to Hangout Partner{" "}
               <strong className="text-[#0B1230]">{activePartnerName}</strong> for {meetingTime}.
             </p>
             <p>
-              2. Once the Hangout Partner confirms availability, our team manually sends confirmation to you ({seekerName}) on WhatsApp (+91 72178 13236) and activates your check-in spot.
+              2. As soon as your Partner accepts or proposes an updated slot, your Seeker Workspace updates automatically in real time so you can approve final terms &amp; proceed.
             </p>
             <p>
-              3. Note: Requests require 2+ hours notice, and you can&apos;t cancel in the last hour.
+              3. Requests require 2+ hours notice, and cancellations are locked within 1 hour of start time.
             </p>
           </div>
 
@@ -242,7 +242,7 @@ export default function HangoutRequestDispatcher({
         {/* Safety Footer */}
         <div className="bg-[#F8FAFC] border-t border-[#0B1230]/8 p-3 text-center text-[11px] text-[#475569] flex items-center justify-center gap-1.5 font-medium">
           <ShieldCheck className="w-3.5 h-3.5 text-[#19C37D] shrink-0" />
-          <span>Public Venues Only · Manual Team Confirmation · ₹99 / ₹199 / ₹449</span>
+          <span>Public Venues Only · Automated In-App Workflow · ₹99 / ₹199 / ₹449</span>
         </div>
       </motion.div>
     </div>

@@ -1,0 +1,49 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email in ['happyhangouts.life@gmail.com', 'mubaarqaan@gmail.com']
+      );
+    }
+
+    // Default deny catch-all
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Strictly protected Partner & Seeker KYC verification documents (owner + Admin only)
+    match /kyc_docs/{uid}/{fileName} {
+      allow read: if isVerifiedEmail() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isVerifiedEmail()
+        && request.auth.uid == uid
+        && request.resource != null
+        && request.resource.size <= 5 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*') ||
+          request.resource.contentType == 'application/pdf'
+        );
+      allow delete: if isVerifiedEmail() && (request.auth.uid == uid || isAdmin());
+    }
+
+    // Profile avatars: owner can upload up to 3MB images; authenticated members can view
+    match /avatars/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow create, update: if isVerifiedEmail()
+        && request.auth.uid == uid
+        && request.resource != null
+        && request.resource.size <= 3 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isVerifiedEmail() && (request.auth.uid == uid || isAdmin());
+    }
+  }
+}

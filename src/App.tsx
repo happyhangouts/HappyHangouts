@@ -15,7 +15,11 @@ import {
   User as UserIcon,
   LayoutDashboard,
   Briefcase,
-  LogOut
+  LogOut,
+  Flag,
+  Search,
+  Sparkles,
+  UserCheck
 } from "lucide-react";
 import {
   motion,
@@ -29,12 +33,36 @@ import { analytics } from "./utils/analytics";
 import { useAuth } from "./contexts/AuthContext";
 import { db, getPricingBreakdown, normalizeDocId } from "./lib/firebase";
 import { PartnerRecord, createBookingRecord } from "./lib/bookings";
+import { Link, Navigate, Route, Routes } from "react-router-dom";
 import HangoutRequestDispatcher from "./components/HangoutRequestDispatcher";
 import FaqSection from "./components/FaqSection";
 import AuthBookingGateModal from "./components/AuthBookingGateModal";
 import AdminPortal from "./components/AdminPortal";
 import PartnerPortal from "./components/PartnerPortal";
 import SeekerBookingsModal from "./components/SeekerBookingsModal";
+import ReportExperienceModal from "./components/ReportExperienceModal";
+import PartnerDetailModal, { PartnerBookingDraft } from "./components/PartnerDetailModal";
+import ExperiencePartnerPickerModal from "./components/ExperiencePartnerPickerModal";
+import ProtectedRoute from "./components/ProtectedRoute";
+import {
+  ReviewRecord,
+  subscribeAllOpenAvailabilitySlots,
+  subscribeApprovedPartners,
+  subscribePublishedReviews,
+} from "./lib/marketplace";
+import {
+  PartnerAvailabilitySlotRecord,
+  PartnerProfileRecord,
+} from "./lib/partners";
+import {
+  ActivityCategoryRecord,
+  DEFAULT_ACTIVITY_CATEGORIES,
+  subscribeActivityCategories,
+} from "./lib/categories";
+import AuthPage from "./pages/AuthPage";
+import SeekerWorkspacePage from "./pages/SeekerWorkspacePage";
+import PartnerWorkspacePage from "./pages/PartnerWorkspacePage";
+import AdminWorkspacePage from "./pages/AdminWorkspacePage";
 
 import heroHangoutCafeImg from "./assets/images/hero_hangout_cafe_1794391402838.jpg";
 import interestBadmintonCourtImg from "./assets/images/interest_badminton_rackets_1794904217019.jpg";
@@ -421,7 +449,7 @@ function AnimatedCounter({ value, prefix = "", suffix = "" }: { value: number; p
   );
 }
 
-export default function App() {
+function MarketplaceHome() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [wordIndex, setWordIndex] = useState(0);
   const [showBackToTop, setShowBackToTop] = useState(false);
@@ -433,6 +461,19 @@ export default function App() {
   const [selectedDuration, setSelectedDuration] = useState<HangoutDurationKey>("1h");
   const [timeFilter, setTimeFilter] = useState<"any" | FoundingSlotKey>("any");
   const [minRating, setMinRating] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [maxPriceFilter, setMaxPriceFilter] = useState(0);
+
+  // Live Automated Marketplace Data
+  const [approvedPartners, setApprovedPartners] = useState<PartnerProfileRecord[]>([]);
+  const [openAvailabilitySlots, setOpenAvailabilitySlots] = useState<PartnerAvailabilitySlotRecord[]>([]);
+  const [publishedReviews, setPublishedReviews] = useState<ReviewRecord[]>([]);
+  const [activityCategories, setActivityCategories] = useState<ActivityCategoryRecord[]>(DEFAULT_ACTIVITY_CATEGORIES);
+  const [selectedLivePartner, setSelectedLivePartner] = useState<PartnerProfileRecord | null>(null);
+  const [pickerExperience, setPickerExperience] = useState<CompanionProfile | null>(null);
+  const [pendingBookingPartner, setPendingBookingPartner] = useState<PartnerProfileRecord | null>(null);
+  const [pendingPartnerDraft, setPendingPartnerDraft] = useState<PartnerBookingDraft | null>(null);
+  const [activePartnerDraft, setActivePartnerDraft] = useState<PartnerBookingDraft | null>(null);
 
   // Earnings Calculator (30m, 1h, 2h per week)
   const [calcN30, setCalcN30] = useState(4);
@@ -478,10 +519,13 @@ export default function App() {
   const [authInitialMode, setAuthInitialMode] = useState<"signup" | "signin">("signup");
   const [authDefaultRole, setAuthDefaultRole] = useState<"seeker" | "partner">("seeker");
   const [pendingBookingCompanion, setPendingBookingCompanion] = useState<CompanionProfile | null>(null);
+  const [pendingWomenOnlyOverride, setPendingWomenOnlyOverride] = useState<boolean>(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [partnerPortalOpen, setPartnerPortalOpen] = useState(false);
   const [seekerBookingsOpen, setSeekerBookingsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<CompanionProfile | null>(null);
+  const [reportedIds, setReportedIds] = useState<string[]>([]);
 
   // Booking Modal State
   const [bookingCompanion, setBookingCompanion] = useState<CompanionProfile | null>(null);
@@ -515,6 +559,19 @@ export default function App() {
     const onScroll = () => setShowBackToTop(window.scrollY > 500);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const unsubPartners = subscribeApprovedPartners(setApprovedPartners);
+    const unsubSlots = subscribeAllOpenAvailabilitySlots(setOpenAvailabilitySlots);
+    const unsubReviews = subscribePublishedReviews(setPublishedReviews);
+    const unsubCategories = subscribeActivityCategories(setActivityCategories);
+    return () => {
+      unsubPartners();
+      unsubSlots();
+      unsubReviews();
+      unsubCategories();
+    };
   }, []);
 
   const triggerBoom = (message?: string) => {
@@ -586,9 +643,9 @@ export default function App() {
     });
 
     setWaitlistStatus(
-      `Pass request received (${passCode}). We will check your ${
+      `Pass request recorded (${passCode}). Complete account verification in Sign In / Sign Up for automated ${
         waitlistRole === "partner" ? "Hangout Partner" : "Hangout Seeker"
-      } profile and make it live manually once verified.`
+      } onboarding.`
     );
 
     setTimeout(() => {
@@ -645,7 +702,7 @@ export default function App() {
   const activeDuration = DURATION_OPTIONS.find((d) => d.id === selectedDuration) || DURATION_OPTIONS[1];
   const activeModalPricing = getPricingBreakdown(selectedDuration, false);
 
-  const launchBookingModal = (companion: CompanionProfile) => {
+  const launchBookingModal = (companion: CompanionProfile, womenOnlyPref = womenOnlyFilter) => {
     setBookingCompanion(companion);
     setBookingLocation(companion.location);
     setBookingTime(companion.slotLabel);
@@ -656,8 +713,8 @@ export default function App() {
         ? "6:30 AM"
         : "5:00 PM"
     );
-    setBookingWomenOnly(womenOnlyFilter);
-    setWomenOnlyConfirmed(womenOnlyFilter && userProfile?.gender === "female");
+    setBookingWomenOnly(womenOnlyPref);
+    setWomenOnlyConfirmed(womenOnlyPref && userProfile?.gender === "female");
     setBookingError(null);
     setBookingDate(
       companion.slotKey === "saturday_morning" || companion.slotKey === "saturday_evening"
@@ -673,16 +730,30 @@ export default function App() {
     analytics.trackBookingClick(companion.name, companion.location, activeDuration.price);
   };
 
+  // Step 1: Clicking "Book Experience" always shows Hangout Partner profiles
+  // filtered/ordered by Availability, Location & Reviews FIRST.
+  // Member onboarding starts ONLY when a user tries to book a selected Partner.
   const handleOpenBooking = (companion: CompanionProfile) => {
     audio.playClick();
+    setPickerExperience(companion);
+  };
+
+  const handleBookSelectedCuratedPartner = (
+    companion: CompanionProfile,
+    womenOnlyPreferred: boolean
+  ) => {
+    setPickerExperience(null);
     if (!firebaseUser || !userProfile) {
+      setPendingBookingPartner(null);
+      setPendingPartnerDraft(null);
       setPendingBookingCompanion(companion);
+      setPendingWomenOnlyOverride(womenOnlyPreferred);
       setAuthInitialMode("signup");
       setAuthDefaultRole("seeker");
       setAuthModalOpen(true);
       return;
     }
-    launchBookingModal(companion);
+    launchBookingModal(companion, womenOnlyPreferred);
   };
 
   const handleConfirmBooking = async () => {
@@ -758,7 +829,7 @@ export default function App() {
       const finalVenue = bookingLocation || bookingCompanion.location;
       const hireSummary = `${userProfile.name} (+91 ${userProfile.phone}) wants to hire ${assignedPartnerName} for ${bookingCompanion.experienceTitle} (${bookingCompanion.categoryLabel}) | Time: ${bookingDate} at ${bookingStartHour} (${created.durationLabel} · ₹${created.chargedPriceInr}) | Location: ${finalVenue}`;
 
-      // Dispatch instant manual-coordination notification to server + Google Sheets/Email + Admin Console
+      // Dispatch booking request notification alongside automated in-app flow
       fetch("/api/submit-lead", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -771,7 +842,7 @@ export default function App() {
           free_time: `${bookingDate} at ${bookingStartHour} (${created.durationLabel})`,
           interests: hireSummary,
           join_as: "seeker_booking",
-          form_type: `Manual Hire Notification (${created.bookingId})`,
+          form_type: `Automated Booking Request (${created.bookingId})`,
           seeker_name: userProfile.name,
           partner_name: assignedPartnerName,
           activity: bookingCompanion.experienceTitle,
@@ -792,7 +863,7 @@ export default function App() {
         free_time: `${bookingDate} at ${bookingStartHour} (${created.durationLabel})`,
         interests: hireSummary,
         join_as: "seeker_booking",
-        form_type: `Manual Hire Request (${created.bookingId})`,
+        form_type: `Booking Request (${created.bookingId})`,
       }).catch(() => {});
 
       audio.playSuccess();
@@ -805,15 +876,60 @@ export default function App() {
     }
   };
 
+  const openSlotCountsByPartner = openAvailabilitySlots.reduce<Record<string, number>>((acc, s) => {
+    acc[s.partnerId] = (acc[s.partnerId] || 0) + 1;
+    return acc;
+  }, {});
+
+  const getPartnerDurationPrice = (p: PartnerProfileRecord) =>
+    selectedDuration === "30m"
+      ? p.pricing30mInr
+      : selectedDuration === "2h"
+      ? p.pricing2hInr
+      : p.pricing1hInr;
+
+  const filteredLivePartners = approvedPartners.filter((p) => {
+    const matchesCategory =
+      selectedCategory === "all" || p.categoryIds.includes(selectedCategory);
+    const matchesCity = selectedCity === "all" || p.city === selectedCity;
+    const matchesRating = (p.ratingAvg || 5) >= minRating;
+    const matchesWomen = !womenOnlyFilter || p.womenOnlyEligible;
+    const rate = getPartnerDurationPrice(p);
+    const matchesPrice = maxPriceFilter === 0 || rate <= maxPriceFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      [p.displayName, p.city, p.bio || "", ...p.hubs, ...p.activities, ...p.skills]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    return (
+      matchesCategory &&
+      matchesCity &&
+      matchesRating &&
+      matchesWomen &&
+      matchesPrice &&
+      matchesSearch
+    );
+  });
+
   const filteredCompanions = COMPANIONS.filter((p) => {
     const matchesCategory = selectedCategory === "all" || p.act === selectedCategory;
     const matchesCity = selectedCity === "all" || p.city === selectedCity;
     const matchesRating = p.rating >= minRating;
     const matchesTime = timeFilter === "any" || p.slotKey === timeFilter;
-    return matchesCategory && matchesCity && matchesRating && matchesTime;
+    const matchesPrice = maxPriceFilter === 0 || activeDuration.price <= maxPriceFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      [p.experienceTitle, p.categoryLabel, p.location, p.city, p.vibeText, ...p.hobbies]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    return matchesCategory && matchesCity && matchesRating && matchesTime && matchesPrice && matchesSearch;
   });
 
-  const monthlyTakeHome = Math.round((calcN30 * 79 + calcN60 * 159 + calcN120 * 359) * 4.3);
+  const monthlyTakeHome = Math.round((calcN30 * 89 + calcN60 * 179 + calcN120 * 404) * 4.3);
 
   const scrollToSection = (id: string) => {
     audio.playPageTransition();
@@ -914,40 +1030,39 @@ export default function App() {
                       {isAdmin ? "Platform Admin" : userProfile?.role === "partner" ? "Hangout Partner" : "Member"}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      setSeekerBookingsOpen(true);
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F8FAFC] font-medium flex items-center gap-2 cursor-pointer mt-1"
+                  <Link
+                    to="/seeker"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2 mt-1"
                   >
                     <Calendar className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                    <span>My Bookings</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      setPartnerPortalOpen(true);
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F8FAFC] font-medium flex items-center gap-2 cursor-pointer"
+                    <span>Seeker Workspace</span>
+                  </Link>
+                  <Link
+                    to="/partner"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2"
                   >
                     <Briefcase className="w-3.5 h-3.5 text-[#0A2EB8]" />
                     <span>Hangout Partner Portal</span>
-                  </button>
+                  </Link>
+                  <Link
+                    to="/auth"
+                    onClick={() => setAccountMenuOpen(false)}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2"
+                  >
+                    <UserIcon className="w-3.5 h-3.5 text-[#0A2EB8]" />
+                    <span>Account &amp; Security</span>
+                  </Link>
                   {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAccountMenuOpen(false);
-                        setAdminOpen(true);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F8FAFC] font-semibold text-[#0A2EB8] flex items-center gap-2 cursor-pointer"
+                    <Link
+                      to="/admin"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-semibold text-[#0A2EB8] flex items-center gap-2"
                     >
                       <LayoutDashboard className="w-3.5 h-3.5" />
                       <span>Admin Console</span>
-                    </button>
+                    </Link>
                   )}
                   <button
                     type="button"
@@ -1216,104 +1331,258 @@ export default function App() {
 
           {/* Category Filter Bar */}
           <div className="flex sm:flex-wrap gap-2 overflow-x-auto pb-2 -mx-5 px-5 sm:mx-0 sm:px-0 mb-5 scrollbar-none">
-            {CATEGORIES.map((cat) => (
+            <button
+              type="button"
+              onClick={() => {
+                audio.playClick();
+                setSelectedCategory("all");
+              }}
+              className={`chip ${selectedCategory === "all" ? "active" : ""}`}
+              aria-pressed={selectedCategory === "all"}
+            >
+              All
+            </button>
+            {(activityCategories.length > 0 ? activityCategories : DEFAULT_ACTIVITY_CATEGORIES).map((cat) => (
               <button
-                key={cat.id}
+                key={cat.categoryId}
                 type="button"
                 onClick={() => {
                   audio.playClick();
-                  setSelectedCategory(cat.id);
+                  setSelectedCategory(cat.categoryId);
                 }}
-                className={`chip ${selectedCategory === cat.id ? "active" : ""}`}
-                aria-pressed={selectedCategory === cat.id}
+                className={`chip ${selectedCategory === cat.categoryId ? "active" : ""}`}
+                aria-pressed={selectedCategory === cat.categoryId}
               >
-                {cat.label}
+                {cat.name}
               </button>
             ))}
           </div>
 
-          {/* Clean Compact Controls Bar */}
-          <div className="bg-white border border-[#0B1230]/10 rounded-2xl p-4 sm:p-5 mb-7 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            {/* City */}
-            <div className="md:col-span-3 flex items-center gap-1.5 flex-wrap">
-              {(["all", "Gurugram", "Delhi"] as const).map((cityVal) => (
-                <button
-                  key={cityVal}
-                  type="button"
-                  onClick={() => {
+          {/* Search & Compact Controls Bar */}
+          <div className="bg-white border border-[#0B1230]/10 rounded-2xl p-4 sm:p-5 mb-7 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+              <div className="md:col-span-6 relative">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by activity, interest, hub, or Hangout Partner..."
+                  aria-label="Search marketplace"
+                  className="w-full pl-9 pr-3 py-2 text-xs"
+                />
+                <Search className="w-4 h-4 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
+              </div>
+
+              <div className="md:col-span-6 grid grid-cols-3 gap-2">
+                <select
+                  value={timeFilter}
+                  onChange={(e) => {
                     audio.playClick();
-                    setSelectedCity(cityVal);
+                    setTimeFilter(e.target.value as any);
                   }}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer min-h-[34px] ${
-                    selectedCity === cityVal
-                      ? "bg-[#0B1230] text-white border-[#0B1230]"
-                      : "bg-[#F8FAFC] text-[#475569] border-[#0B1230]/10 hover:text-[#0B1230]"
-                  }`}
+                  aria-label="Filter by weekly slot"
+                  className="text-xs w-full"
                 >
-                  {cityVal === "all" ? "Both Cities" : cityVal}
-                </button>
-              ))}
+                  <option value="any">All Weekly Slots</option>
+                  <option value="weekday_mornings">Weekday AM</option>
+                  <option value="weekday_evenings">Weekday PM</option>
+                  <option value="saturday_morning">Saturday AM</option>
+                  <option value="saturday_evening">Saturday PM</option>
+                  <option value="sunday_morning">Sunday AM</option>
+                </select>
+
+                <select
+                  value={minRating}
+                  onChange={(e) => {
+                    audio.playClick();
+                    setMinRating(Number(e.target.value));
+                  }}
+                  aria-label="Filter by minimum rating"
+                  className="text-xs w-full"
+                >
+                  <option value={0}>Any Rating</option>
+                  <option value={4.5}>4.5+ Rating</option>
+                  <option value={4.8}>4.8+ Rating</option>
+                </select>
+
+                <select
+                  value={maxPriceFilter}
+                  onChange={(e) => {
+                    audio.playClick();
+                    setMaxPriceFilter(Number(e.target.value));
+                  }}
+                  aria-label="Filter by max price"
+                  className="text-xs w-full"
+                >
+                  <option value={0}>Any Price</option>
+                  <option value={99}>Up to ₹99</option>
+                  <option value={199}>Up to ₹199</option>
+                  <option value={449}>Up to ₹449</option>
+                  <option value={1000}>Up to ₹1,000</option>
+                </select>
+              </div>
             </div>
 
-            {/* Duration Pill Selector */}
-            <div className="md:col-span-5 flex items-center gap-1.5 flex-wrap">
-              {DURATION_OPTIONS.map((dur) => {
-                const isActive = selectedDuration === dur.id;
-                return (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#0B1230]/8">
+              {/* City */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {(["all", "Gurugram", "Delhi"] as const).map((cityVal) => (
                   <button
-                    key={dur.id}
+                    key={cityVal}
                     type="button"
                     onClick={() => {
                       audio.playClick();
-                      setSelectedDuration(dur.id);
+                      setSelectedCity(cityVal);
                     }}
-                    aria-pressed={isActive}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap min-h-[34px] ${
-                      isActive
-                        ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
-                        : "bg-[#F8FAFC] text-[#475569] border-[#0B1230]/10 hover:border-[#0A2EB8]"
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer min-h-[34px] ${
+                      selectedCity === cityVal
+                        ? "bg-[#0B1230] text-white border-[#0B1230]"
+                        : "bg-[#F8FAFC] text-[#475569] border-[#0B1230]/10 hover:text-[#0B1230]"
                     }`}
                   >
-                    {dur.pillLabel}
+                    {cityVal === "all" ? "Both Cities" : cityVal}
                   </button>
-                );
-              })}
-            </div>
+                ))}
+              </div>
 
-            {/* When & Rating Selects */}
-            <div className="md:col-span-4 grid grid-cols-2 gap-2">
-              <select
-                value={timeFilter}
-                onChange={(e) => {
-                  audio.playClick();
-                  setTimeFilter(e.target.value as any);
-                }}
-                aria-label="Filter by weekly slot"
-                className="text-xs w-full"
-              >
-                <option value="any">All Weekly Slots</option>
-                <option value="weekday_mornings">Weekday AM</option>
-                <option value="weekday_evenings">Weekday PM</option>
-                <option value="saturday_morning">Saturday AM</option>
-                <option value="saturday_evening">Saturday PM</option>
-                <option value="sunday_morning">Sunday AM</option>
-              </select>
-
-              <select
-                value={minRating}
-                onChange={(e) => {
-                  audio.playClick();
-                  setMinRating(Number(e.target.value));
-                }}
-                aria-label="Filter by minimum rating"
-                className="text-xs w-full"
-              >
-                <option value={0}>Any Rating</option>
-                <option value={4.5}>4.5+ Rating</option>
-                <option value={4.8}>4.8+ Rating</option>
-              </select>
+              {/* Duration Pill Selector */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {DURATION_OPTIONS.map((dur) => {
+                  const isActive = selectedDuration === dur.id;
+                  return (
+                    <button
+                      key={dur.id}
+                      type="button"
+                      onClick={() => {
+                        audio.playClick();
+                        setSelectedDuration(dur.id);
+                      }}
+                      aria-pressed={isActive}
+                      className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap min-h-[34px] ${
+                        isActive
+                          ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
+                          : "bg-[#F8FAFC] text-[#475569] border-[#0B1230]/10 hover:border-[#0A2EB8]"
+                      }`}
+                    >
+                      {dur.pillLabel}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
+
+          {/* Live Verified Hangout Partners Grid (Real-Time Firestore Catalog) */}
+          {filteredLivePartners.length > 0 && (
+            <div className="mb-10 space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-[#0A2EB8]" />
+                  <h3 className="font-serif text-xl sm:text-2xl text-[#0B1230] font-semibold">
+                    Live Verified Hangout Partners ({filteredLivePartners.length})
+                  </h3>
+                </div>
+                <span className="text-xs font-semibold text-[#19C37D]">
+                  Instant slot locking &amp; automated Partner confirmation
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                {filteredLivePartners.map((partner) => {
+                  const openCount = openSlotCountsByPartner[partner.partnerId] || 0;
+                  const activeRate = getPartnerDurationPrice(partner);
+                  return (
+                    <div
+                      key={partner.partnerId}
+                      className="bg-white border border-[#0A2EB8]/20 rounded-2xl p-5 flex flex-col justify-between gap-4 hover:border-[#0A2EB8]/50 hover:shadow-md transition-all"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-12 h-12 rounded-2xl bg-[#F3F7FF] border border-[#0A2EB8]/15 overflow-hidden flex items-center justify-center shrink-0">
+                            {partner.avatarUrl ? (
+                              <img
+                                src={partner.avatarUrl}
+                                alt={partner.displayName}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <UserCheck className="w-5 h-5 text-[#0A2EB8]" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <h4 className="font-serif text-lg font-bold text-[#0B1230] truncate">
+                              {partner.displayName}
+                            </h4>
+                            <p className="text-xs text-[#475569] flex items-center gap-1.5">
+                              <span>{partner.city}</span>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8]">
+                                <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
+                                {partner.ratingAvg.toFixed(1)}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="text-xs font-semibold text-[#0A2EB8] line-clamp-1">
+                          {partner.activities.join(" · ")}
+                        </p>
+
+                        {partner.bio && (
+                          <p className="text-xs text-[#475569] line-clamp-2 leading-relaxed">
+                            {partner.bio}
+                          </p>
+                        )}
+
+                        <p className="text-[11px] text-[#475569] flex items-center gap-1 truncate">
+                          <MapPin className="w-3 h-3 text-[#0A2EB8] shrink-0" />
+                          <span className="truncate">{partner.hubs.join(", ")}</span>
+                        </p>
+
+                        {partner.skills.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {partner.skills.slice(0, 3).map((sk) => (
+                              <span
+                                key={sk}
+                                className="px-2 py-0.5 rounded bg-[#F3F7FF] text-[10px] font-semibold text-[#011C92]"
+                              >
+                                {sk}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="pt-3 border-t border-[#0B1230]/8 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs tabular-nums">
+                          <span className="font-bold text-[#0B1230]">
+                            ₹{activeRate} · {activeDuration.shortLabel}
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              openCount > 0 ? "text-[#19C37D]" : "text-[#0A2EB8]"
+                            }`}
+                          >
+                            {openCount > 0 ? `${openCount} Open Slots` : "Live Request"}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            audio.playClick();
+                            setSelectedLivePartner(partner);
+                          }}
+                          className="w-full py-2.5 px-4 text-xs font-bold bg-[#0A2EB8] hover:bg-[#011C92] text-white rounded-full transition-colors cursor-pointer min-h-[40px]"
+                        >
+                          View Profile &amp; Book
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Mobile Scroll Hint */}
           <div className="flex md:hidden items-center justify-between gap-2 mb-3 text-xs font-semibold text-[#475569]">
@@ -1404,13 +1673,31 @@ export default function App() {
                     </div>
 
                     <div className="px-4 sm:px-5 pb-4 sm:pb-5 pt-3 border-t border-[#0B1230]/6 space-y-3">
-                      <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center justify-between text-xs gap-2">
                         <span className="font-bold text-[#0B1230] tabular-nums">
                           {activeDuration.cardLabel}
                         </span>
-                        <span className="text-[#0A2EB8] font-semibold">
-                          {isUnlocked ? "Confirmed" : "Manual Confirm"}
-                        </span>
+                        <div className="flex items-center gap-3 shrink-0">
+                          <span className="text-[#0A2EB8] font-semibold">
+                            {isUnlocked ? "Confirmed" : "Instant Request"}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              audio.playClick();
+                              setReportTarget(comp);
+                            }}
+                            aria-label={`Report ${comp.experienceTitle}`}
+                            className={`inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                              reportedIds.includes(comp.id)
+                                ? "text-rose-600"
+                                : "text-[#475569] hover:text-rose-600"
+                            }`}
+                          >
+                            <Flag className="w-3 h-3" />
+                            <span>{reportedIds.includes(comp.id) ? "Reported" : "Report"}</span>
+                          </button>
+                        </div>
                       </div>
 
                       <button
@@ -1438,6 +1725,8 @@ export default function App() {
                     setSelectedDuration("1h");
                     setTimeFilter("any");
                     setMinRating(0);
+                    setSearchQuery("");
+                    setMaxPriceFilter(0);
                   }}
                   className="btn outline text-xs mt-4 py-2 px-5"
                 >
@@ -1474,17 +1763,17 @@ export default function App() {
 
               <div className="bg-[#F8FAFC] border border-[#0B1230]/8 rounded-2xl p-6 space-y-2">
                 <span className="font-serif text-2xl font-semibold text-[#0A2EB8] block">02</span>
-                <h3 className="font-serif text-xl font-medium text-[#0B1230]">We check partner availability</h3>
+                <h3 className="font-serif text-xl font-medium text-[#0B1230]">Lock live availability</h3>
                 <p className="text-sm text-[#475569] leading-relaxed">
-                  Send your hire request 2+ hrs prior. Our team receives it on +91 72178 13236 &amp; happyhangouts.life@gmail.com and checks availability directly with the Hangout Partner.
+                  Pick a verified Hangout Partner and an open time slot. Your slot locks automatically in real time while the Partner receives an instant booking notification.
                 </p>
               </div>
 
               <div className="bg-[#F8FAFC] border border-[#0B1230]/8 rounded-2xl p-6 space-y-2">
                 <span className="font-serif text-2xl font-semibold text-[#0A2EB8] block">03</span>
-                <h3 className="font-serif text-xl font-medium text-[#0B1230]">Manual confirmation &amp; meet</h3>
+                <h3 className="font-serif text-xl font-medium text-[#0B1230]">Approve terms &amp; meet</h3>
                 <p className="text-sm text-[#475569] leading-relaxed">
-                  Once the partner is available, our team manually sends confirmation to the Hangout Seeker. Fixed rates: ₹99 (30m), ₹199 (1h), ₹449 (2h). No last-hour cancels.
+                  Review your Partner&apos;s acceptance or proposed time right inside your Seeker Workspace, approve terms, and check in with your private Happy Key PIN.
                 </p>
               </div>
             </div>
@@ -1647,14 +1936,14 @@ export default function App() {
                 Host experiences. Earn on your schedule.
               </h2>
               <p className="text-sm sm:text-base text-[#475569] mt-2 max-w-xl">
-                Lead weekend hikes, court rallies, or café chess. Partners keep 80% of every paid session: ₹79 (30 min), ₹159 (1 hr), or ₹359 (2 hrs).
+                Lead weekend hikes, court rallies, or café chess. Partner take-home per paid session: ₹89 (30 min), ₹179 (1 hr), or ₹404 (2 hrs).
               </p>
             </div>
 
             <div className="bg-[#F8FAFC] border border-[#0B1230]/8 rounded-2xl p-6 space-y-5">
               <div>
                 <div className="flex justify-between text-xs font-semibold text-[#0B1230] mb-1.5">
-                  <span>30-minute hangouts / week (₹79 share)</span>
+                  <span>30-minute hangouts / week (₹89)</span>
                   <span className="tabular-nums text-[#0A2EB8]">{calcN30}</span>
                 </div>
                 <input
@@ -1673,7 +1962,7 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-xs font-semibold text-[#0B1230] mb-1.5">
-                  <span>1-hour hangouts / week (₹159 share)</span>
+                  <span>1-hour hangouts / week (₹179)</span>
                   <span className="tabular-nums text-[#0A2EB8]">{calcN60}</span>
                 </div>
                 <input
@@ -1692,7 +1981,7 @@ export default function App() {
 
               <div>
                 <div className="flex justify-between text-xs font-semibold text-[#0B1230] mb-1.5">
-                  <span>2-hour hangouts / week (₹359 share)</span>
+                  <span>2-hour hangouts / week (₹404)</span>
                   <span className="tabular-nums text-[#0A2EB8]">{calcN120}</span>
                 </div>
                 <input
@@ -1720,7 +2009,7 @@ export default function App() {
                 ₹{monthlyTakeHome.toLocaleString("en-IN")}
               </div>
               <p className="text-xs text-[#475569] leading-relaxed">
-                After the 20% platform fee. Illustrative estimate based on 4.3 weeks per month.
+                Illustrative partner take-home estimate based on 4.3 weeks per month.
               </p>
               <button
                 type="button"
@@ -1750,14 +2039,14 @@ export default function App() {
                 Apply for your Hangout Pass.
               </h2>
               <p className="text-sm text-[#475569] max-w-xl">
-                Choose Hangout Seeker or Hangout Partner below. Once we receive your request, our team checks your profile manually and only makes it live after verification.
+                Choose Hangout Seeker or Hangout Partner below to register your pass details and unlock automated real-time booking &amp; Partner onboarding.
               </p>
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-medium text-[#0B1230]/80 pt-1">
-                <span>1. Submit Seeker or Partner request</span>
+                <span>1. Submit Seeker or Partner details</span>
                 <span className="text-[#0A2EB8]">→</span>
-                <span>2. Team checks your profile manually</span>
+                <span>2. Automated KYC &amp; account check</span>
                 <span className="text-[#0A2EB8]">→</span>
-                <span>3. Profile goes live after approval</span>
+                <span>3. Live marketplace access</span>
               </div>
             </div>
 
@@ -1960,7 +2249,7 @@ export default function App() {
                 </label>
 
                 <p className="text-[11px] text-[#475569] leading-relaxed">
-                  Manual Profile Review: Our team reviews every Hangout Seeker &amp; Hangout Partner submission before activating your profile live.
+                  Automated Verification Flow: Create a verified account to book Partners instantly or complete Partner KYC onboarding.
                 </p>
 
                 <button
@@ -1977,7 +2266,7 @@ export default function App() {
                 )}
               </form>
 
-              {/* Digital Pass Application Preview (Pending Manual Review) */}
+              {/* Digital Pass Application Preview */}
               {submittedPass && (
                 <div ref={passPreviewRef} className="lg:col-span-5 lg:sticky lg:top-24">
                   <div className="bg-[#011C92] text-white rounded-2xl p-6 space-y-5 shadow-xl">
@@ -1987,7 +2276,7 @@ export default function App() {
                           Happy Hangouts Pass
                         </span>
                         <span className="text-[11px] font-semibold text-[#FFC83D]">
-                          Pending Manual Profile Check
+                          Pass Submitted · Verification Queued
                         </span>
                       </div>
                       <span className="font-mono text-xs font-bold bg-[#FFC83D] text-[#0B1230] px-2.5 py-0.5 rounded shrink-0">
@@ -2013,7 +2302,7 @@ export default function App() {
                       <div className="flex justify-between gap-2">
                         <span className="text-white/60">Status</span>
                         <span className="font-semibold text-[#FFC83D] text-right">
-                          Under Review · Goes live manually
+                          Active after ID verification
                         </span>
                       </div>
                       <div className="flex justify-between gap-2">
@@ -2298,7 +2587,7 @@ export default function App() {
                   <p className="text-[11px] text-[#475569] flex items-start gap-1.5">
                     <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
                     <span>
-                      <strong className="text-[#0B1230]">Manual Process &amp; Policy:</strong> Once we receive your request, our team checks availability with the Hangout Partner and manually sends final confirmation to you. You can&apos;t cancel last hour.
+                      <strong className="text-[#0B1230]">Automated Request &amp; Policy:</strong> Your booking request routes directly to your Hangout Partner in real time to accept or propose an alternative time. Cancellations are locked within 1 hour of start time.
                     </span>
                   </p>
 
@@ -2328,19 +2617,34 @@ export default function App() {
       {/* AUTH GATE & PORTALS */}
       <AuthBookingGateModal
         isOpen={authModalOpen}
-        pendingExperience={pendingBookingCompanion}
+        pendingExperience={pendingBookingCompanion || pickerExperience}
+        pendingPartner={pendingBookingPartner}
         initialMode={authInitialMode}
         defaultRole={authDefaultRole}
         onClose={() => {
           setAuthModalOpen(false);
           setPendingBookingCompanion(null);
+          setPendingBookingPartner(null);
+          setPendingPartnerDraft(null);
         }}
         onAuthenticatedReady={() => {
           setAuthModalOpen(false);
+          if (pendingBookingPartner) {
+            const partnerTarget = pendingBookingPartner;
+            const draftTarget = pendingPartnerDraft;
+            setPendingBookingPartner(null);
+            setPendingPartnerDraft(null);
+            setPendingBookingCompanion(null);
+            setActivePartnerDraft(draftTarget);
+            setSelectedLivePartner(partnerTarget);
+            return;
+          }
           if (pendingBookingCompanion) {
             const target = pendingBookingCompanion;
+            const womenPref = pendingWomenOnlyOverride;
             setPendingBookingCompanion(null);
-            launchBookingModal(target);
+            setPendingWomenOnlyOverride(false);
+            launchBookingModal(target, womenPref);
           }
         }}
       />
@@ -2350,6 +2654,7 @@ export default function App() {
         onClose={() => setAdminOpen(false)}
         onOpenAuth={() => {
           setPendingBookingCompanion(null);
+          setPendingBookingPartner(null);
           setAuthInitialMode("signin");
           setAuthModalOpen(true);
         }}
@@ -2360,6 +2665,7 @@ export default function App() {
         onClose={() => setPartnerPortalOpen(false)}
         onOpenAuth={() => {
           setPendingBookingCompanion(null);
+          setPendingBookingPartner(null);
           setAuthInitialMode("signup");
           setAuthDefaultRole("partner");
           setAuthModalOpen(true);
@@ -2369,6 +2675,56 @@ export default function App() {
       <SeekerBookingsModal
         isOpen={seekerBookingsOpen}
         onClose={() => setSeekerBookingsOpen(false)}
+      />
+
+      <ReportExperienceModal
+        experience={reportTarget}
+        onClose={() => setReportTarget(null)}
+        onSubmitted={(expId) =>
+          setReportedIds((prev) => (prev.includes(expId) ? prev : [...prev, expId]))
+        }
+      />
+
+      <ExperiencePartnerPickerModal
+        experience={pickerExperience}
+        allExperiences={COMPANIONS}
+        approvedPartners={approvedPartners}
+        openSlots={openAvailabilitySlots}
+        publishedReviews={publishedReviews}
+        selectedDuration={selectedDuration}
+        womenOnlyDefault={womenOnlyFilter}
+        onClose={() => setPickerExperience(null)}
+        onSelectLivePartner={(partner) => {
+          const durationMinutes =
+            selectedDuration === "30m" ? 30 : selectedDuration === "2h" ? 120 : 60;
+          setActivePartnerDraft({
+            durationMinutes,
+            womenOnlyRequested: womenOnlyFilter,
+          });
+          setPickerExperience(null);
+          setSelectedLivePartner(partner);
+        }}
+        onSelectCuratedPartnerBook={handleBookSelectedCuratedPartner}
+      />
+
+      <PartnerDetailModal
+        partner={selectedLivePartner}
+        initialDraft={activePartnerDraft}
+        onClose={() => {
+          setSelectedLivePartner(null);
+          setActivePartnerDraft(null);
+        }}
+        onRequireAuth={(draft) => {
+          if (selectedLivePartner) {
+            setPendingBookingPartner(selectedLivePartner);
+            setPendingPartnerDraft(draft || null);
+          }
+          setSelectedLivePartner(null);
+          setPendingBookingCompanion(null);
+          setAuthInitialMode("signup");
+          setAuthDefaultRole("seeker");
+          setAuthModalOpen(true);
+        }}
       />
 
       {/* 9. QUIET EDITORIAL FOOTER */}
@@ -2473,3 +2829,41 @@ export default function App() {
     </div>
   );
 }
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<MarketplaceHome />} />
+      <Route path="/auth" element={<AuthPage />} />
+      <Route path="/login" element={<AuthPage />} />
+      <Route path="/signup" element={<AuthPage />} />
+      <Route path="/reset-password" element={<AuthPage />} />
+      <Route
+        path="/seeker"
+        element={
+          <ProtectedRoute allowedRoles={["seeker", "partner", "admin"]}>
+            <SeekerWorkspacePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/partner"
+        element={
+          <ProtectedRoute allowedRoles={["seeker", "partner", "admin"]}>
+            <PartnerWorkspacePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRoles={["admin"]}>
+            <AdminWorkspacePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+

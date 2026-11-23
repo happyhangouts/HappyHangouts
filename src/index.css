@@ -1,13 +1,19 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
 :root {
-  /* Happy Hangouts Refined Brand Tokens */
+  /* Happy Hangouts Official Brand Tokens */
   --hangout-blue: #0A2EB8;
   --deep-midnight: #011C92;
   --sky: #3DAAFC;
   --sunshine: #FFC83D;
   --verified-green: #19C37D;
-  --cloud: #F8FAFC;
+  --cloud: #F3F7FF;
   --ink: #0B1230;
   --muted: #475569;
   --card: #FFFFFF;
@@ -15,8 +21,8 @@
   --line: rgba(11, 18, 48, 0.08);
   --line-strong: rgba(11, 18, 48, 0.16);
   --d: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --roman: 'Playfair Display', Georgia, serif;
-  --b: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --roman: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --b: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 
   box-sizing: border-box;
   padding-top: env(safe-area-inset-top, 0px);
@@ -66,7 +72,7 @@ a {
 }
 
 .font-roman {
-  font-family: var(--roman);
+  font-family: var(--d);
 }
 
 .font-display {
@@ -183,6 +189,7 @@ a {
 select:not(.clean-input),
 input[type="text"]:not(.clean-input),
 input[type="email"]:not(.clean-input),
+input[type="password"]:not(.clean-input),
 input[type="tel"]:not(.clean-input) {
   font-family: var(--b);
   font-weight: 500;
@@ -200,6 +207,7 @@ input[type="tel"]:not(.clean-input) {
 select:not(.clean-input):focus,
 input[type="text"]:not(.clean-input):focus,
 input[type="email"]:not(.clean-input):focus,
+input[type="password"]:not(.clean-input):focus,
 input[type="tel"]:not(.clean-input):focus {
   border-color: var(--hangout-blue);
   box-shadow: 0 0 0 3px rgba(10, 46, 184, 0.12);

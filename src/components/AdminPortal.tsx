@@ -13,10 +13,12 @@ import {
   Ban,
   Bell,
   MessageCircle,
+  Flag,
 } from "lucide-react";
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
   orderBy,
   query,
@@ -36,25 +38,37 @@ import {
   PartnerRecord,
   updateBookingStatus,
 } from "../lib/bookings";
+import { PartnerProfileRecord } from "../lib/partners";
+import {
+  ContentReportRecord,
+  REPORT_REASON_LABELS,
+  ReportStatus,
+  updateContentReportStatus,
+} from "../lib/reports";
 import { audio } from "../utils/audio";
 
 interface AdminPortalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenAuth: () => void;
+  embedded?: boolean;
 }
 
 export default function AdminPortal({
   isOpen,
   onClose,
   onOpenAuth,
+  embedded = false,
 }: AdminPortalProps) {
   const { firebaseUser, isAdmin, logout } = useAuth();
 
-  const [tab, setTab] = useState<"bookings" | "partners" | "users" | "rules">("bookings");
+  const [tab, setTab] = useState<"bookings" | "partners" | "users" | "reports" | "rules">("bookings");
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [partners, setPartners] = useState<PartnerRecord[]>([]);
+  const [canonicalPartners, setCanonicalPartners] = useState<PartnerProfileRecord[]>([]);
+  const [kycDocCounts, setKycDocCounts] = useState<Record<string, number>>({});
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [reports, setReports] = useState<ContentReportRecord[]>([]);
   const [selectedBooking, setSelectedBooking] = useState<BookingRecord | null>(null);
 
   // Filters
@@ -65,7 +79,7 @@ export default function AdminPortal({
   const [cityFilter, setCityFilter] = useState<"all" | "Gurugram" | "Delhi">("all");
 
   useEffect(() => {
-    if (!isOpen || !firebaseUser || !isAdmin) return;
+    if ((!embedded && !isOpen) || !firebaseUser || !isAdmin) return;
 
     const unsubBookings = onSnapshot(
       query(collection(db, "bookings"), orderBy("createdAt", "desc")),
@@ -83,6 +97,34 @@ export default function AdminPortal({
       (err) => handleFirestoreError(err, OperationType.LIST, "partners")
     );
 
+    const unsubCanonicalPartners = onSnapshot(
+      query(collection(db, "partner_profiles"), orderBy("createdAt", "desc")),
+      async (snap) => {
+        const list = snap.docs.map((d) => d.data() as PartnerProfileRecord);
+        setCanonicalPartners(list);
+        const counts: Record<string, number> = {};
+        await Promise.all(
+          list.map(async (p) => {
+            try {
+              const privSnap = await getDoc(
+                doc(db, "partner_profiles", p.partnerId, "private", "kyc")
+              );
+              if (privSnap.exists()) {
+                const paths = privSnap.data()?.verificationDocPaths;
+                counts[p.partnerId] = Array.isArray(paths) ? paths.length : 0;
+              } else {
+                counts[p.partnerId] = 0;
+              }
+            } catch {
+              counts[p.partnerId] = 0;
+            }
+          })
+        );
+        setKycDocCounts(counts);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, "partner_profiles")
+    );
+
     const unsubUsers = onSnapshot(
       query(collection(db, "users"), orderBy("createdAt", "desc")),
       (snap) => {
@@ -91,12 +133,22 @@ export default function AdminPortal({
       (err) => handleFirestoreError(err, OperationType.LIST, "users")
     );
 
+    const unsubReports = onSnapshot(
+      query(collection(db, "reports"), orderBy("createdAt", "desc")),
+      (snap) => {
+        setReports(snap.docs.map((d) => d.data() as ContentReportRecord));
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, "reports")
+    );
+
     return () => {
       unsubBookings();
       unsubPartners();
+      unsubCanonicalPartners();
       unsubUsers();
+      unsubReports();
     };
-  }, [isOpen, firebaseUser, isAdmin]);
+  }, [embedded, isOpen, firebaseUser, isAdmin]);
 
   const metrics = useMemo(() => {
     const grossRevenue = bookings
@@ -115,7 +167,11 @@ export default function AdminPortal({
     ).length;
     const womenOnlyCount = bookings.filter((b) => b.womenOnly).length;
     const firstFreeCount = bookings.filter((b) => b.isFirstFree).length;
-    const pendingKycPartners = partners.filter((p) => p.kycStatus === "pending").length;
+    const pendingKycPartners =
+      canonicalPartners.length > 0
+        ? canonicalPartners.filter((p) => p.verificationStatus === "pending").length
+        : partners.filter((p) => p.kycStatus === "pending").length;
+    const openReports = reports.filter((r) => ["open", "reviewing"].includes(r.status)).length;
 
     return {
       grossRevenue,
@@ -126,8 +182,9 @@ export default function AdminPortal({
       womenOnlyCount,
       firstFreeCount,
       pendingKycPartners,
+      openReports,
     };
-  }, [bookings, partners]);
+  }, [bookings, partners, canonicalPartners, reports]);
 
   const filteredBookings = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -152,7 +209,7 @@ export default function AdminPortal({
     });
   }, [bookings, searchTerm, statusFilter, durationFilter, womenOnlyOnly, cityFilter]);
 
-  if (!isOpen) return null;
+  if (!embedded && !isOpen) return null;
 
   const handleUpdatePartnerKyc = async (
     partnerId: string,
@@ -161,14 +218,32 @@ export default function AdminPortal({
   ) => {
     audio.playClick();
     try {
-      await updateDoc(doc(db, "partners", partnerId), {
-        kycStatus,
-        active,
-        updatedAt: serverTimestamp(),
-      });
+      const legacyRef = doc(db, "partners", partnerId);
+      const legacySnap = await getDoc(legacyRef);
+      if (legacySnap.exists()) {
+        await updateDoc(legacyRef, {
+          kycStatus,
+          active,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      const canonicalRef = doc(db, "partner_profiles", partnerId);
+      const canonicalSnap = await getDoc(canonicalRef);
+      if (canonicalSnap.exists()) {
+        await updateDoc(canonicalRef, {
+          verificationStatus:
+            kycStatus === "verified"
+              ? "approved"
+              : kycStatus === "suspended"
+              ? "suspended"
+              : "pending",
+          isActive: active,
+          updatedAt: serverTimestamp(),
+        });
+      }
       audio.playSuccess();
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `partners/${partnerId}`);
+      handleFirestoreError(error, OperationType.UPDATE, `partner_profiles/${partnerId}`);
     }
   };
 
@@ -250,7 +325,13 @@ export default function AdminPortal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-xs flex flex-col overflow-hidden">
+    <div
+      className={
+        embedded
+          ? "min-h-screen bg-[#F3F7FF] text-[#0B1230] flex flex-col"
+          : "fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-xs flex flex-col overflow-hidden"
+      }
+    >
       <div className="flex-1 bg-[#F3F7FF] text-[#0B1230] flex flex-col overflow-hidden">
         {/* Top Command Header */}
         <header className="bg-white border-b border-[#0A2EB8]/15 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
@@ -288,7 +369,7 @@ export default function AdminPortal({
               className="px-4 py-2 rounded-lg bg-[#011C92] text-white hover:bg-[#0A2EB8] text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <X className="w-4 h-4" />
-              <span>Close Console</span>
+              <span>{embedded ? "Back to Marketplace" : "Close Console"}</span>
             </button>
           </div>
         </header>
@@ -362,13 +443,13 @@ export default function AdminPortal({
 
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
                 <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Gross Volume / 20% Fee
+                  Gross Volume / 10% Commission
                 </span>
                 <p className="font-serif text-3xl font-bold text-[#0A2EB8] mt-1 tabular-nums">
                   ₹{metrics.grossRevenue.toLocaleString("en-IN")}
                 </p>
                 <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  Fee: ₹{metrics.platformFee.toLocaleString("en-IN")} · 80% Partner: ₹
+                  Fee: ₹{metrics.platformFee.toLocaleString("en-IN")} · Partner: ₹
                   {metrics.partnerPayout.toLocaleString("en-IN")}
                 </p>
               </div>
@@ -406,6 +487,10 @@ export default function AdminPortal({
                 { id: "bookings", label: `All Bookings (${bookings.length})` },
                 { id: "partners", label: `Hangout Partners (${partners.length})` },
                 { id: "users", label: `Members Directory (${users.length})` },
+                {
+                  id: "reports",
+                  label: `Safety Reports (${metrics.openReports > 0 ? `${metrics.openReports} open` : reports.length})`,
+                },
                 { id: "rules", label: "Pricing & Policy Audit" },
               ].map((t) => (
                 <button
@@ -489,18 +574,18 @@ export default function AdminPortal({
                   </div>
                 </div>
 
-                {/* Manual-First Hire Notification Inbox */}
+                {/* Pending Booking Requests Inbox */}
                 {metrics.pendingBookings > 0 && (
                   <div className="bg-amber-50/90 border border-amber-300 rounded-2xl p-5 space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2">
                         <Bell className="w-4 h-4 text-[#0A2EB8]" />
                         <h4 className="font-serif text-base sm:text-lg font-bold text-[#0B1230]">
-                          New Hire Notifications — Manual Action Required ({metrics.pendingBookings})
+                          Pending Booking Queue ({metrics.pendingBookings})
                         </h4>
                       </div>
                       <span className="text-[11px] font-bold text-[#0A2EB8]">
-                        1. Check availability from Hangout Partner → 2. Send manual confirmation to Seeker
+                        Automated in-app Partner workflow · Admin override available
                       </span>
                     </div>
 
@@ -579,7 +664,7 @@ export default function AdminPortal({
                             <th className="py-3 px-4">Experience &amp; Venue</th>
                             <th className="py-3 px-4">Hangout Partner</th>
                             <th className="py-3 px-4">Slot &amp; Cutoff</th>
-                            <th className="py-3 px-4">Pricing / 80-20</th>
+                            <th className="py-3 px-4">Pricing / 90-10</th>
                             <th className="py-3 px-4">Happy Key</th>
                             <th className="py-3 px-4">Status</th>
                             <th className="py-3 px-4 text-right">Actions</th>
@@ -730,9 +815,9 @@ export default function AdminPortal({
             {/* TAB 2: HANGOUT PARTNERS & KYC APPROVAL */}
             {tab === "partners" && (
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
-                {partners.length === 0 ? (
+                {partners.length === 0 && canonicalPartners.length === 0 ? (
                   <div className="p-10 text-center text-sm text-[#0B1230]/65">
-                    No Hangout Partner applications in Firestore yet. Users who sign up selecting the &quot;Hangout Partner&quot; role appear here for KYC approval &amp; payout tracking.
+                    No Hangout Partner applications in Firestore yet. Users who apply in the Partner Portal appear here for KYC verification &amp; payout tracking.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -740,59 +825,91 @@ export default function AdminPortal({
                       <thead>
                         <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 text-[#0B1230]/70 font-bold">
                           <th className="py-3 px-4">Partner Name</th>
-                          <th className="py-3 px-4">City &amp; Hub</th>
-                          <th className="py-3 px-4">Experience &amp; Slots</th>
-                          <th className="py-3 px-4">Women-Only</th>
-                          <th className="py-3 px-4">UPI ID</th>
-                          <th className="py-3 px-4">KYC Status</th>
+                          <th className="py-3 px-4">City &amp; Hubs</th>
+                          <th className="py-3 px-4">Activities &amp; Rates</th>
+                          <th className="py-3 px-4">KYC Docs</th>
+                          <th className="py-3 px-4">Verification Status</th>
                           <th className="py-3 px-4 text-right">Admin Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {partners.map((p) => (
-                          <tr key={p.partnerId} className="hover:bg-[#F3F7FF]/50">
+                        {(canonicalPartners.length > 0
+                          ? canonicalPartners.map((cp) => ({
+                              partnerId: cp.partnerId,
+                              displayName: cp.displayName,
+                              gender: cp.gender,
+                              rating: cp.ratingAvg,
+                              sessions: cp.completedCount,
+                              city: cp.city,
+                              hubsText: cp.hubs.join(", "),
+                              activitiesText: cp.activities.join(" · "),
+                              ratesText: `₹${cp.pricing30mInr} / ₹${cp.pricing1hInr} / ₹${cp.pricing2hInr}`,
+                              docCount: kycDocCounts[cp.partnerId] ?? 0,
+                              status: cp.verificationStatus,
+                              isLive: cp.isActive,
+                            }))
+                          : partners.map((p) => ({
+                              partnerId: p.partnerId,
+                              displayName: p.displayName,
+                              gender: p.gender,
+                              rating: p.rating,
+                              sessions: p.totalSessions,
+                              city: p.city,
+                              hubsText: p.hub,
+                              activitiesText: p.experienceTitle,
+                              ratesText: "₹99 / ₹199 / ₹449",
+                              docCount: 0,
+                              status: p.kycStatus,
+                              isLive: p.active,
+                            }))
+                        ).map((row) => (
+                          <tr key={row.partnerId} className="hover:bg-[#F3F7FF]/50">
                             <td className="py-3 px-4">
-                              <p className="font-bold text-[#0B1230]">{p.displayName}</p>
+                              <p className="font-bold text-[#0B1230]">{row.displayName}</p>
                               <p className="text-[11px] text-[#0B1230]/60">
-                                {p.gender} · ★ {p.rating} · {p.totalSessions} sessions
+                                {row.gender} · ★ {row.rating} · {row.sessions} sessions
                               </p>
                             </td>
                             <td className="py-3 px-4">
-                              <p className="font-semibold">{p.city}</p>
-                              <p className="text-[11px] text-[#0B1230]/65">{p.hub}</p>
+                              <p className="font-semibold">{row.city}</p>
+                              <p className="text-[11px] text-[#0B1230]/65 max-w-[180px] truncate">
+                                {row.hubsText}
+                              </p>
                             </td>
                             <td className="py-3 px-4">
-                              <p className="font-semibold">{p.experienceTitle}</p>
-                              <p className="text-[11px] text-[#0B1230]/65">
-                                {p.availableSlots.join(" · ")}
+                              <p className="font-semibold max-w-[220px] truncate">
+                                {row.activitiesText}
+                              </p>
+                              <p className="text-[11px] text-[#0A2EB8] font-bold tabular-nums">
+                                {row.ratesText}
                               </p>
                             </td>
                             <td className="py-3 px-4 font-semibold">
-                              {p.womenOnlyEligible ? "Female Partner ✓" : "Open Cohort"}
-                            </td>
-                            <td className="py-3 px-4 font-mono">
-                              {p.upiHandleMasked || "Not added"}
+                              {row.docCount > 0
+                                ? `${row.docCount} private file(s)`
+                                : "No files uploaded"}
                             </td>
                             <td className="py-3 px-4 font-bold uppercase text-[11px]">
-                              {p.kycStatus} · {p.active ? "Active" : "Offline"}
+                              {row.status} · {row.isLive ? "Active" : "Offline"}
                             </td>
                             <td className="py-3 px-4 text-right">
                               <div className="inline-flex items-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleUpdatePartnerKyc(p.partnerId, "verified", true)
+                                    handleUpdatePartnerKyc(row.partnerId, "verified", true)
                                   }
                                   className="px-2.5 py-1.5 rounded-lg bg-[#19C37D] text-[#0B1230] font-bold text-[11px] cursor-pointer"
                                 >
-                                  {p.kycStatus === "verified" && p.active
+                                  {(row.status === "approved" || row.status === "verified") &&
+                                  row.isLive
                                     ? "Live ✓"
                                     : "Verify & Go Live"}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleUpdatePartnerKyc(p.partnerId, "suspended", false)
+                                    handleUpdatePartnerKyc(row.partnerId, "suspended", false)
                                   }
                                   className="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-rose-100 text-[#0B1230] font-bold text-[11px] cursor-pointer"
                                 >
@@ -841,7 +958,7 @@ export default function AdminPortal({
                             <td className="py-3 px-4 tabular-nums">
                               <p>+91 {u.phone}</p>
                               <p className="text-[11px] text-[#0B1230]/65">
-                                SOS: +91 {u.emergencyContact}
+                                {u.emergencyContact ? `SOS: +91 ${u.emergencyContact}` : "SOS: Not submitted yet"}
                               </p>
                             </td>
                             <td className="py-3 px-4">
@@ -849,10 +966,16 @@ export default function AdminPortal({
                               <p className="text-[11px] text-[#0B1230]/65">{u.preferredHub}</p>
                             </td>
                             <td className="py-3 px-4 tabular-nums">
-                              {u.govtIdType} · ****{u.govtIdLast4}
+                              {u.govtIdLast4 && u.govtIdType
+                                ? `${u.govtIdType} · ****${u.govtIdLast4}`
+                                : "KYC not started"}
                             </td>
                             <td className="py-3 px-4 font-bold text-[11px]">
-                              {u.kycVerified ? "Verified & Live ✓" : "Pending Manual Check"} ·{" "}
+                              {u.kycVerified
+                                ? "Verified & Live ✓"
+                                : u.govtIdLast4
+                                ? "Pending KYC Review"
+                                : "Profile Created · KYC Pending"} ·{" "}
                               {u.suspended ? "Suspended" : "Active"}
                             </td>
                             <td className="py-3 px-4 text-right">
@@ -884,30 +1007,109 @@ export default function AdminPortal({
               </div>
             )}
 
-            {/* TAB 4: PRICING & SAFETY RULES AUDIT */}
+            {/* TAB 4: COMMUNITY SAFETY REPORTS */}
+            {tab === "reports" && (
+              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                {reports.length === 0 ? (
+                  <div className="p-10 text-center space-y-2">
+                    <Flag className="w-7 h-7 text-[#0A2EB8]/40 mx-auto" />
+                    <p className="text-sm font-semibold text-[#0B1230]">
+                      No Safety Reports Logged Yet
+                    </p>
+                    <p className="text-xs text-[#0B1230]/65 max-w-md mx-auto">
+                      When signed-in members click &quot;Report&quot; on an experience card to flag inappropriate or unsafe content, it appears here in real time for review.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 text-[#0B1230]/70 font-bold">
+                          <th className="py-3 px-4">Experience Flagged</th>
+                          <th className="py-3 px-4">Reason &amp; Details</th>
+                          <th className="py-3 px-4">Reporter</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Moderation</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {reports.map((rep) => (
+                          <tr key={rep.reportId} className="hover:bg-[#F3F7FF]/50">
+                            <td className="py-3 px-4 max-w-[220px]">
+                              <p className="font-bold text-[#0B1230] truncate">
+                                {rep.experienceTitle}
+                              </p>
+                              <p className="text-[11px] text-[#0B1230]/65">
+                                Host: {rep.partnerName} · {rep.city}
+                              </p>
+                            </td>
+                            <td className="py-3 px-4 max-w-[260px]">
+                              <p className="font-semibold text-rose-700">
+                                {REPORT_REASON_LABELS[rep.reason]}
+                              </p>
+                              {rep.details && (
+                                <p className="text-[11px] text-[#0B1230]/75 mt-0.5 line-clamp-2">
+                                  {rep.details}
+                                </p>
+                              )}
+                            </td>
+                            <td className="py-3 px-4">
+                              <p className="font-semibold text-[#0B1230]">{rep.reporterName}</p>
+                              <p className="text-[11px] text-[#0B1230]/65">{rep.reporterEmail}</p>
+                            </td>
+                            <td className="py-3 px-4 font-bold uppercase text-[11px]">
+                              {rep.status}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <select
+                                value={rep.status}
+                                onChange={(e) =>
+                                  updateContentReportStatus(
+                                    rep.reportId,
+                                    e.target.value as ReportStatus
+                                  )
+                                }
+                                className="text-[11px] py-1 px-2 border border-[#0A2EB8]/25 rounded-lg bg-white"
+                              >
+                                <option value="open">open</option>
+                                <option value="reviewing">reviewing</option>
+                                <option value="resolved">resolved</option>
+                                <option value="dismissed">dismissed</option>
+                              </select>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 5: PRICING & SAFETY RULES AUDIT */}
             {tab === "rules" && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
                   <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
                     <IndianRupee className="w-4 h-4" />
-                    <span>Fixed Pricing &amp; 80/20 Split Rules</span>
+                    <span>Fixed Pricing &amp; Internal 10% Commission</span>
                   </div>
                   <div className="space-y-2 text-xs tabular-nums">
                     <div className="flex justify-between py-2 border-b border-slate-100">
                       <span>30 Min Hangout (Affordable Starter)</span>
-                      <span className="font-bold">₹99 total · ₹79 partner (80%) · ₹20 fee</span>
+                      <span className="font-bold">₹99 total · ₹89 partner · ₹10 commission (10%)</span>
                     </div>
                     <div className="flex justify-between py-2 border-b border-slate-100">
                       <span>1 Hour Hangout (Popular)</span>
-                      <span className="font-bold">₹199 total · ₹159 partner (80%) · ₹40 fee</span>
+                      <span className="font-bold">₹199 total · ₹179 partner · ₹20 commission (10%)</span>
                     </div>
                     <div className="flex justify-between py-2 border-b border-slate-100">
                       <span>2 Hours Hangout (Extended)</span>
-                      <span className="font-bold">₹449 total · ₹359 partner (80%) · ₹90 fee</span>
+                      <span className="font-bold">₹449 total · ₹404 partner · ₹45 commission (10%)</span>
                     </div>
                     <div className="flex justify-between py-2">
                       <span>Process Mode</span>
-                      <span className="font-bold text-[#0A2EB8]">Manual-first hire notification &amp; admin coordination</span>
+                      <span className="font-bold text-[#0A2EB8]">Automated slot locking &amp; in-app booking workflow</span>
                     </div>
                   </div>
                 </div>

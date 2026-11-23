@@ -1,11 +1,67 @@
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import path from "path";
+import crypto from "crypto";
+import fs from "fs";
+import { initializeApp as initializeAdminApp, getApps, getApp } from "firebase-admin/app";
+import { getAuth as getAdminAuth, DecodedIdToken } from "firebase-admin/auth";
 import { GoogleGenAI } from "@google/genai";
 import { createServer as createViteServer } from "vite";
 import * as dotenv from "dotenv";
 
 // Load environment variables
 dotenv.config();
+
+const firebaseConfigPath = path.join(process.cwd(), "firebase-applet-config.json");
+const firebaseAppletConfig = JSON.parse(fs.readFileSync(firebaseConfigPath, "utf8"));
+
+// Initialize Firebase Admin Auth solely for ID token verification (no IAM required for verifyIdToken)
+const adminApp = getApps().length
+  ? getApp()
+  : initializeAdminApp({ projectId: firebaseAppletConfig.projectId });
+const adminAuth = getAdminAuth(adminApp);
+
+const BOOTSTRAPPED_ADMIN_EMAILS = new Set([
+  "happyhangouts.life@gmail.com",
+  "mubaarqaan@gmail.com",
+]);
+
+interface AuthenticatedRequest extends Request {
+  authUser?: DecodedIdToken;
+}
+
+function constantTimeMatch(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Missing or invalid Authorization header." });
+  }
+  const token = header.slice("Bearer ".length).trim();
+  if (!token) {
+    return res.status(401).json({ error: "Empty Firebase ID token." });
+  }
+  try {
+    const decoded = await adminAuth.verifyIdToken(token);
+    req.authUser = decoded;
+    return next();
+  } catch {
+    return res.status(401).json({ error: "Invalid or expired Firebase session token." });
+  }
+}
+
+function requireVerifiedEmail(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (!req.authUser?.email_verified) {
+    return res.status(403).json({
+      error: "Email verification is required before accessing this resource.",
+    });
+  }
+  return next();
+}
 
 // Helper to lazily initialize GoogleGenAI client to avoid crashes if API key is not present on start
 let aiClient: GoogleGenAI | null = null;
@@ -33,6 +89,65 @@ async function startServer() {
 
   // JSON parser for incoming API payloads
   app.use(express.json());
+
+  // Server-verified current session check
+  app.get("/api/auth/me", requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    const user = req.authUser!;
+    const email = (user.email || "").toLowerCase();
+    const isVerified = Boolean(user.email_verified);
+    const isBootstrappedAdmin = isVerified && BOOTSTRAPPED_ADMIN_EMAILS.has(email);
+
+    return res.json({
+      uid: user.uid,
+      email: user.email || null,
+      emailVerified: isVerified,
+      isBootstrappedAdmin,
+      provider: user.firebase?.sign_in_provider || "unknown",
+      verifiedAt: new Date().toISOString(),
+    });
+  });
+
+  // Invite-only Admin verification (never allows public admin registration)
+  app.post(
+    "/api/auth/verify-admin-invite",
+    requireAuth,
+    requireVerifiedEmail,
+    (req: AuthenticatedRequest, res: Response) => {
+      const user = req.authUser!;
+      const email = (user.email || "").toLowerCase();
+      const submittedCode = typeof req.body?.inviteCode === "string" ? req.body.inviteCode.trim() : "";
+
+      if (BOOTSTRAPPED_ADMIN_EMAILS.has(email)) {
+        return res.json({
+          authorized: true,
+          method: "allowlisted_admin",
+          uid: user.uid,
+          email: user.email,
+        });
+      }
+
+      const configuredInviteCode = (process.env.ADMIN_INVITE_CODE || "").trim();
+      if (!configuredInviteCode) {
+        return res.status(403).json({
+          error:
+            "Invite-only admin access requires an existing Admin approval or ADMIN_INVITE_CODE configured on the server.",
+        });
+      }
+
+      if (!submittedCode || !constantTimeMatch(submittedCode, configuredInviteCode)) {
+        return res.status(403).json({
+          error: "Invalid admin invitation code. Admin accounts are strictly invitation-only.",
+        });
+      }
+
+      return res.json({
+        authorized: true,
+        method: "invite_code",
+        uid: user.uid,
+        email: user.email,
+      });
+    }
+  );
 
   // API endpoint for Form Lead Submissions & Email forwarding
   app.post("/api/submit-lead", async (req, res) => {

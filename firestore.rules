@@ -45,34 +45,200 @@ service cloud.firestore {
       );
     }
 
+    function isValidBoundedStringList(arr, maxLen, itemMax) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= itemMax));
+    }
+
+    function isValidNonEmptyStringList(arr, maxLen, itemMax) {
+      return arr is list
+        && arr.size() >= 1
+        && arr.size() <= maxLen
+        && arr[0] is string
+        && arr[0].size() <= itemMax;
+    }
+
     // --- ENTITY VALIDATION BLUEPRINTS ---
     function isValidUserProfile(data) {
       let reqKeys = [
         'uid', 'role', 'name', 'email', 'phone', 'gender', 'city',
-        'preferredHub', 'govtIdType', 'govtIdLast4', 'emergencyContact',
-        'interests', 'kycVerified', 'freeHangoutUsed', 'createdAt', 'updatedAt'
+        'preferredHub', 'interests', 'kycVerified', 'freeHangoutUsed',
+        'createdAt', 'updatedAt'
       ];
-      let optKeys = ['upiId', 'bio', 'suspended'];
+      let optKeys = [
+        'govtIdType', 'govtIdLast4', 'emergencyContact', 'kycStatus', 'kycDocPath',
+        'upiId', 'bio', 'suspended', 'partnerStatus', 'accountStatus', 'emailVerified'
+      ];
       return data.keys().hasAll(reqKeys)
         && data.keys().hasOnly(reqKeys.concat(optKeys))
         && isValidId(data.uid)
-        && data.role in ['seeker', 'partner']
+        && data.role in ['seeker', 'partner', 'admin']
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
         && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
         && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20
         && data.gender in ['female', 'male', 'other']
         && data.city in ['Gurugram', 'Delhi']
         && data.preferredHub is string && data.preferredHub.size() >= 2 && data.preferredHub.size() <= 120
-        && data.govtIdType in ['Aadhaar', 'PAN', 'Passport', 'Driving License']
-        && data.govtIdLast4 is string && data.govtIdLast4.size() == 4 && data.govtIdLast4.matches('^[0-9]{4}$')
-        && data.emergencyContact is string && data.emergencyContact.size() >= 10 && data.emergencyContact.size() <= 20
-        && data.interests is list && data.interests.size() >= 1 && data.interests.size() <= 5
-        && data.interests[0] is string && data.interests[0].size() <= 60
+        && (!('govtIdType' in data) || (data.govtIdType in ['Aadhaar', 'PAN', 'Passport', 'Driving License']))
+        && (!('govtIdLast4' in data) || (data.govtIdLast4 is string && data.govtIdLast4.size() == 4 && data.govtIdLast4.matches('^[0-9]{4}$')))
+        && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() >= 10 && data.emergencyContact.size() <= 20))
+        && (!('kycStatus' in data) || (data.kycStatus in ['not_started', 'pending', 'verified', 'rejected']))
+        && (!('kycDocPath' in data) || (data.kycDocPath is string && data.kycDocPath.size() <= 300))
+        && isValidNonEmptyStringList(data.interests, 5, 60)
         && data.kycVerified is bool
         && data.freeHangoutUsed is bool
         && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80))
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 300))
         && (!('suspended' in data) || (data.suspended is bool))
+        && (!('partnerStatus' in data) || (data.partnerStatus in ['none', 'pending', 'approved', 'rejected', 'suspended']))
+        && (!('accountStatus' in data) || (data.accountStatus in ['active', 'suspended']))
+        && (!('emailVerified' in data) || (data.emailVerified is bool))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeekerProfile(data) {
+      let reqKeys = [
+        'uid', 'fullName', 'gender', 'city', 'preferredHubs', 'interests',
+        'kycStatus', 'womenOnlyPreferenceDefault', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['bio', 'avatarUrl', 'emergencyContact', 'govtIdType', 'govtIdLast4', 'kycDocumentPath'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+        && data.gender in ['female', 'male', 'other']
+        && data.city in ['Gurugram', 'Delhi']
+        && isValidBoundedStringList(data.preferredHubs, 8, 120)
+        && isValidBoundedStringList(data.interests, 10, 60)
+        && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() >= 10 && data.emergencyContact.size() <= 20))
+        && (!('govtIdType' in data) || (data.govtIdType in ['Aadhaar', 'PAN', 'Passport', 'Driving License']))
+        && (!('govtIdLast4' in data) || (data.govtIdLast4 is string && data.govtIdLast4.size() == 4 && data.govtIdLast4.matches('^[0-9]{4}$')))
+        && data.kycStatus in ['not_started', 'pending', 'verified', 'rejected']
+        && data.womenOnlyPreferenceDefault is bool
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 400))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && (!('kycDocumentPath' in data) || (data.kycDocumentPath is string && data.kycDocumentPath.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerProfile(data) {
+      let reqKeys = [
+        'partnerId', 'uid', 'displayName', 'gender', 'city', 'hubs',
+        'categoryIds', 'activities', 'skills', 'pricing30mInr', 'pricing1hInr',
+        'pricing2hInr', 'womenOnlyEligible', 'verificationStatus', 'ratingAvg',
+        'reviewCount', 'completedCount', 'isActive', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['bio', 'avatarUrl'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.partnerId)
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 100
+        && data.gender in ['female', 'male', 'other']
+        && data.city in ['Gurugram', 'Delhi']
+        && isValidBoundedStringList(data.hubs, 8, 120)
+        && isValidBoundedStringList(data.categoryIds, 8, 64)
+        && isValidBoundedStringList(data.activities, 10, 140)
+        && isValidBoundedStringList(data.skills, 10, 80)
+        && data.pricing30mInr is number && data.pricing30mInr >= 0 && data.pricing30mInr <= 50000
+        && data.pricing1hInr is number && data.pricing1hInr >= 0 && data.pricing1hInr <= 50000
+        && data.pricing2hInr is number && data.pricing2hInr >= 0 && data.pricing2hInr <= 100000
+        && data.womenOnlyEligible is bool
+        && data.verificationStatus in ['pending', 'approved', 'rejected', 'suspended']
+        && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+        && data.reviewCount is number && data.reviewCount >= 0 && data.reviewCount <= 100000
+        && data.completedCount is number && data.completedCount >= 0 && data.completedCount <= 100000
+        && data.isActive is bool
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 500))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerPrivateDetails(data) {
+      let reqKeys = [
+        'uid', 'phone', 'email', 'verificationDocPaths', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['govtIdType', 'govtIdLast4', 'emergencyContact', 'upiId'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.uid)
+        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+        && (!('govtIdType' in data) || (data.govtIdType in ['Aadhaar', 'PAN', 'Passport', 'Driving License']))
+        && (!('govtIdLast4' in data) || (data.govtIdLast4 is string && data.govtIdLast4.size() == 4 && data.govtIdLast4.matches('^[0-9]{4}$')))
+        && (!('emergencyContact' in data) || (data.emergencyContact is string && data.emergencyContact.size() >= 10 && data.emergencyContact.size() <= 20))
+        && isValidBoundedStringList(data.verificationDocPaths, 5, 300)
+        && (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerAvailabilitySlot(data) {
+      let reqKeys = [
+        'slotId', 'partnerId', 'partnerUid', 'date', 'startTime', 'endTime',
+        'timezone', 'isRecurring', 'status', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['dayOfWeek', 'heldByRequestId', 'bookingId'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.slotId)
+        && isValidId(data.partnerId)
+        && isValidId(data.partnerUid)
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.startTime is string && data.startTime.size() == 5 && data.startTime.matches('^[0-9]{2}:[0-9]{2}$')
+        && data.endTime is string && data.endTime.size() == 5 && data.endTime.matches('^[0-9]{2}:[0-9]{2}$')
+        && data.timezone is string && data.timezone.size() >= 3 && data.timezone.size() <= 40
+        && data.isRecurring is bool
+        && data.status in ['AVAILABLE', 'HELD', 'BOOKED', 'BLOCKED']
+        && (!('dayOfWeek' in data) || (data.dayOfWeek is string && data.dayOfWeek.size() <= 20))
+        && (!('heldByRequestId' in data) || (data.heldByRequestId is string && data.heldByRequestId.size() <= 128))
+        && (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookingRequest(data) {
+      let reqKeys = [
+        'requestId', 'seekerUid', 'partnerUid', 'partnerId', 'categoryId',
+        'activityTitle', 'location', 'requestedDate', 'requestedStartTime',
+        'durationMinutes', 'proposedPriceInr', 'womenOnlyRequested', 'status',
+        'createdAt', 'updatedAt'
+      ];
+      let optKeys = [
+        'bookingId', 'slotId', 'partnerNote', 'seekerNote',
+        'proposedAltDate', 'proposedAltTime', 'proposedAltLocation', 'proposedAltPriceInr'
+      ];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.requestId)
+        && isValidId(data.seekerUid)
+        && isValidId(data.partnerUid)
+        && isValidId(data.partnerId)
+        && data.categoryId is string && data.categoryId.size() >= 2 && data.categoryId.size() <= 64
+        && data.activityTitle is string && data.activityTitle.size() >= 3 && data.activityTitle.size() <= 140
+        && data.location is string && data.location.size() >= 3 && data.location.size() <= 160
+        && data.requestedDate is string && data.requestedDate.size() == 10 && data.requestedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.requestedStartTime is string && data.requestedStartTime.size() == 5 && data.requestedStartTime.matches('^[0-9]{2}:[0-9]{2}$')
+        && data.durationMinutes is number && data.durationMinutes in [30, 60, 120]
+        && data.proposedPriceInr is number && data.proposedPriceInr >= 0 && data.proposedPriceInr <= 100000
+        && data.womenOnlyRequested is bool
+        && data.status in [
+          'REQUESTED', 'PARTNER_ACCEPTED', 'PARTNER_DECLINED',
+          'AWAITING_SEEKER_APPROVAL', 'PAYMENT_PENDING', 'CONFIRMED',
+          'CANCELLED', 'EXPIRED'
+        ]
+        && (!('bookingId' in data) || (data.bookingId is string && data.bookingId.size() <= 128))
+        && (!('slotId' in data) || (data.slotId is string && data.slotId.size() <= 128))
+        && (!('partnerNote' in data) || (data.partnerNote is string && data.partnerNote.size() <= 300))
+        && (!('seekerNote' in data) || (data.seekerNote is string && data.seekerNote.size() <= 300))
+        && (!('proposedAltDate' in data) || (data.proposedAltDate is string && data.proposedAltDate.size() <= 10))
+        && (!('proposedAltTime' in data) || (data.proposedAltTime is string && data.proposedAltTime.size() <= 5))
+        && (!('proposedAltLocation' in data) || (data.proposedAltLocation is string && data.proposedAltLocation.size() <= 160))
+        && (!('proposedAltPriceInr' in data) || (data.proposedAltPriceInr is number && data.proposedAltPriceInr >= 0 && data.proposedAltPriceInr <= 100000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -108,8 +274,7 @@ service cloud.firestore {
         && data.womenOnlyEligible is bool
         && data.kycStatus in ['pending', 'verified', 'suspended']
         && data.active is bool
-        && data.availableSlots is list && data.availableSlots.size() >= 1 && data.availableSlots.size() <= 5
-        && data.availableSlots[0] is string && data.availableSlots[0].size() <= 60
+        && isValidNonEmptyStringList(data.availableSlots, 5, 60)
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 300))
         && (!('upiHandleMasked' in data) || (data.upiHandleMasked is string && data.upiHandleMasked.size() <= 80))
         && data.createdAt is timestamp
@@ -118,9 +283,21 @@ service cloud.firestore {
 
     function isValidPricingForDuration(data) {
       return (
-        (data.durationKey == '30m' && data.durationLabel == '30 min' && data.standardPriceInr == 99 && data.isFirstFree == false && data.chargedPriceInr == 99 && data.partnerPayoutInr == 79 && data.platformFeeInr == 20) ||
-        (data.durationKey == '1h' && data.durationLabel == '1 hr' && data.standardPriceInr == 199 && data.isFirstFree == false && data.chargedPriceInr == 199 && data.partnerPayoutInr == 159 && data.platformFeeInr == 40) ||
-        (data.durationKey == '2h' && data.durationLabel == '2 hrs' && data.standardPriceInr == 449 && data.isFirstFree == false && data.chargedPriceInr == 449 && data.partnerPayoutInr == 359 && data.platformFeeInr == 90)
+        (
+          (data.durationKey == '30m' && data.durationLabel == '30 min') ||
+          (data.durationKey == '1h' && data.durationLabel == '1 hr') ||
+          (data.durationKey == '2h' && data.durationLabel == '2 hrs')
+        ) &&
+        data.standardPriceInr is number &&
+        data.chargedPriceInr is number &&
+        data.partnerPayoutInr is number &&
+        data.platformFeeInr is number &&
+        data.standardPriceInr >= 0 &&
+        data.chargedPriceInr >= 0 &&
+        data.chargedPriceInr <= 100000 &&
+        data.partnerPayoutInr >= 0 &&
+        data.platformFeeInr >= 0 &&
+        (data.partnerPayoutInr + data.platformFeeInr) == data.chargedPriceInr
       );
     }
 
@@ -134,7 +311,7 @@ service cloud.firestore {
         'womenOnlyConfirmed', 'advanceRuleAck', 'happyKeyPin', 'status',
         'createdAt', 'updatedAt'
       ];
-      let optKeys = ['cancelReason'];
+      let optKeys = ['cancelReason', 'cancelledBy', 'requestId', 'slotId', 'paymentId'];
       return data.keys().hasAll(reqKeys)
         && data.keys().hasOnly(reqKeys.concat(optKeys))
         && isValidId(data.bookingId)
@@ -146,7 +323,7 @@ service cloud.firestore {
         && isValidId(data.partnerId)
         && isValidId(data.partnerUid)
         && data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 100
-        && data.activityId in ['running', 'rackets', 'hike', 'games_cafe', 'photowalk']
+        && data.activityId is string && data.activityId.size() >= 2 && data.activityId.size() <= 64
         && data.experienceTitle is string && data.experienceTitle.size() >= 4 && data.experienceTitle.size() <= 140
         && data.venue is string && data.venue.size() >= 3 && data.venue.size() <= 160
         && data.dayLabel is string && data.dayLabel.size() >= 2 && data.dayLabel.size() <= 60
@@ -159,13 +336,156 @@ service cloud.firestore {
         && (!data.womenOnly || (data.seekerGender == 'female' && data.womenOnlyConfirmed == true))
         && data.advanceRuleAck == true
         && data.happyKeyPin is string && data.happyKeyPin.size() >= 4 && data.happyKeyPin.size() <= 12
-        && data.status in ['pending', 'accepted', 'declined', 'checked_in', 'completed', 'cancelled', 'expired']
+        && data.status in [
+          'pending', 'accepted', 'declined', 'checked_in', 'completed', 'cancelled', 'expired',
+          'REQUESTED', 'PARTNER_ACCEPTED', 'PARTNER_DECLINED', 'AWAITING_SEEKER_APPROVAL',
+          'PAYMENT_PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'REFUND_PENDING'
+        ]
         && (!('cancelReason' in data) || (data.cancelReason is string && data.cancelReason.size() <= 200))
+        && (!('cancelledBy' in data) || (data.cancelledBy in ['seeker', 'partner', 'admin', 'system']))
+        && (!('requestId' in data) || (data.requestId is string && data.requestId.size() <= 128))
+        && (!('slotId' in data) || (data.slotId is string && data.slotId.size() <= 128))
+        && (!('paymentId' in data) || (data.paymentId is string && data.paymentId.size() <= 128))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    // --- 1. USERS COLLECTION (Strict PII Isolation) ---
+    function isValidPaymentRecord(data) {
+      let reqKeys = [
+        'paymentId', 'bookingId', 'seekerUid', 'partnerUid', 'gateway',
+        'gatewayOrderId', 'amountInr', 'platformFeeInr', 'partnerPayoutInr',
+        'currency', 'status', 'payoutStatus', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['requestId', 'gatewayPaymentId', 'refundAmountInr', 'refundReason', 'verifiedAt'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.paymentId)
+        && isValidId(data.bookingId)
+        && isValidId(data.seekerUid)
+        && isValidId(data.partnerUid)
+        && data.gateway in ['razorpay', 'stripe']
+        && data.gatewayOrderId is string && data.gatewayOrderId.size() >= 2 && data.gatewayOrderId.size() <= 140
+        && data.amountInr is number && data.amountInr >= 0 && data.amountInr <= 200000
+        && data.platformFeeInr is number && data.platformFeeInr >= 0 && data.platformFeeInr <= 50000
+        && data.partnerPayoutInr is number && data.partnerPayoutInr >= 0 && data.partnerPayoutInr <= 200000
+        && data.currency == 'INR'
+        && data.status in ['INITIATED', 'AUTHORIZED', 'CAPTURED', 'FAILED', 'REFUND_PENDING', 'REFUNDED']
+        && data.payoutStatus in ['PENDING', 'SETTLED']
+        && (!('requestId' in data) || (data.requestId is string && data.requestId.size() <= 128))
+        && (!('gatewayPaymentId' in data) || (data.gatewayPaymentId is string && data.gatewayPaymentId.size() <= 140))
+        && (!('refundAmountInr' in data) || (data.refundAmountInr is number && data.refundAmountInr >= 0 && data.refundAmountInr <= 200000))
+        && (!('refundReason' in data) || (data.refundReason is string && data.refundReason.size() <= 200))
+        && (!('verifiedAt' in data) || (data.verifiedAt is timestamp))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      let reqKeys = [
+        'reviewId', 'bookingId', 'seekerUid', 'seekerName', 'partnerUid',
+        'partnerId', 'rating', 'comment', 'status', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys)
+        && isValidId(data.reviewId)
+        && isValidId(data.bookingId)
+        && isValidId(data.seekerUid)
+        && data.seekerName is string && data.seekerName.size() >= 2 && data.seekerName.size() <= 100
+        && isValidId(data.partnerUid)
+        && isValidId(data.partnerId)
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 3 && data.comment.size() <= 500
+        && data.status in ['published', 'flagged', 'hidden']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      let reqKeys = [
+        'notificationId', 'recipientUid', 'recipientRole', 'type', 'title',
+        'body', 'isRead', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['relatedBookingId'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.notificationId)
+        && isValidId(data.recipientUid)
+        && data.recipientRole in ['seeker', 'partner', 'admin']
+        && data.type in [
+          'BOOKING_REQUEST', 'PARTNER_PROPOSAL', 'PAYMENT_REQUIRED',
+          'BOOKING_CONFIRMED', 'PARTNER_APPROVED', 'REFUND_UPDATE', 'ADMIN_BROADCAST'
+        ]
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 2 && data.body.size() <= 400
+        && (!('relatedBookingId' in data) || (data.relatedBookingId is string && data.relatedBookingId.size() <= 128))
+        && data.isRead is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminLog(data) {
+      let reqKeys = ['logId', 'adminUid', 'adminEmail', 'action', 'targetCollection', 'targetId', 'createdAt'];
+      let optKeys = ['details'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.logId)
+        && isValidId(data.adminUid)
+        && data.adminEmail is string && data.adminEmail.size() >= 5 && data.adminEmail.size() <= 120
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 60
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityCategory(data) {
+      let reqKeys = [
+        'categoryId', 'name', 'slug', 'description', 'icon',
+        'baseMinPriceInr', 'isActive', 'sortOrder', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['imageUrl'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.categoryId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9_\\-]+$')
+        && data.description is string && data.description.size() >= 4 && data.description.size() <= 240
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 24
+        && data.baseMinPriceInr is number && data.baseMinPriceInr >= 0 && data.baseMinPriceInr <= 50000
+        && data.isActive is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentReport(data) {
+      let reqKeys = [
+        'reportId', 'experienceId', 'experienceTitle', 'partnerName',
+        'categoryLabel', 'city', 'reason', 'reporterUid', 'reporterName',
+        'reporterEmail', 'status', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['details', 'adminNotes'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.reportId)
+        && isValidId(data.experienceId)
+        && data.experienceTitle is string && data.experienceTitle.size() >= 2 && data.experienceTitle.size() <= 140
+        && data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 100
+        && data.categoryLabel is string && data.categoryLabel.size() >= 2 && data.categoryLabel.size() <= 80
+        && data.city in ['Gurugram', 'Delhi']
+        && data.reason in ['inappropriate_content', 'misleading_details', 'unsafe_venue', 'harassment_spam', 'other']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && isValidId(data.reporterUid)
+        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 100
+        && data.reporterEmail is string && data.reporterEmail.size() >= 5 && data.reporterEmail.size() <= 120
+        && data.status in ['open', 'reviewing', 'resolved', 'dismissed']
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- 1. USERS COLLECTION (Strict PII Isolation & Invite-Only Admin) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
@@ -175,8 +495,13 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidUserProfile(incoming())
         && incoming().uid == request.auth.uid
+        && incoming().role in ['seeker', 'partner']
         && incoming().kycVerified == false
+        && (!('kycStatus' in incoming()) || incoming().kycStatus in ['not_started', 'pending'])
         && incoming().freeHangoutUsed == false
+        && (!('suspended' in incoming()) || incoming().suspended == false)
+        && (!('accountStatus' in incoming()) || incoming().accountStatus == 'active')
+        && (!('partnerStatus' in incoming()) || incoming().partnerStatus in ['none', 'pending'])
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -190,12 +515,19 @@ service cloud.firestore {
           isAdmin() ||
           (
             isOwner(userId)
+            && incoming().role in ['seeker', 'partner']
             && incoming().email == existing().email
             && incoming().kycVerified == existing().kycVerified
             && incoming().freeHangoutUsed == existing().freeHangoutUsed
+            && (
+              !('kycStatus' in incoming()) ||
+              ('kycStatus' in existing() && incoming().kycStatus == existing().kycStatus) ||
+              (incoming().kycStatus == 'pending' && 'govtIdType' in incoming() && 'govtIdLast4' in incoming())
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'role', 'name', 'phone', 'gender', 'city', 'preferredHub', 'govtIdType',
-              'govtIdLast4', 'emergencyContact', 'interests', 'upiId', 'bio', 'updatedAt'
+              'govtIdLast4', 'emergencyContact', 'kycStatus', 'kycDocPath',
+              'interests', 'upiId', 'bio', 'updatedAt'
             ])
           )
         );
@@ -203,7 +535,525 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isAdmin();
     }
 
-    // --- 2. ADMINS COLLECTION ---
+    // --- 2. SEEKER PROFILES COLLECTION (Strict PII Isolation) ---
+    match /seeker_profiles/{seekerId} {
+      allow get: if isValidId(seekerId) && (isOwner(seekerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isValidId(seekerId)
+        && isVerifiedEmail()
+        && isOwner(seekerId)
+        && isValidSeekerProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().kycStatus in ['not_started', 'pending']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(seekerId)
+        && isVerifiedEmail()
+        && isValidSeekerProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(seekerId)
+            && (
+              incoming().kycStatus == existing().kycStatus ||
+              (incoming().kycStatus == 'pending' && 'govtIdType' in incoming() && 'govtIdLast4' in incoming())
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'gender', 'city', 'preferredHubs', 'interests', 'bio',
+              'avatarUrl', 'emergencyContact', 'govtIdType', 'govtIdLast4',
+              'kycDocumentPath', 'kycStatus', 'womenOnlyPreferenceDefault', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(seekerId) && isAdmin();
+    }
+
+    // --- 3. PARTNER PROFILES COLLECTION (Non-PII Public Catalog + Private Subcollection) ---
+    match /partner_profiles/{partnerId} {
+      allow get: if isValidId(partnerId) && (
+        isAdmin() ||
+        (isSignedIn() && resource.data.uid == request.auth.uid) ||
+        (resource.data.verificationStatus == 'approved' && resource.data.isActive == true)
+      );
+      allow list: if isAdmin() ||
+        (isSignedIn() && resource.data.uid == request.auth.uid) ||
+        (resource.data.verificationStatus == 'approved' && resource.data.isActive == true);
+
+      allow create: if isValidId(partnerId)
+        && isVerifiedEmail()
+        && isValidPartnerProfile(incoming())
+        && incoming().partnerId == partnerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().uid == request.auth.uid
+            && incoming().verificationStatus == 'pending'
+            && incoming().isActive == false
+            && incoming().reviewCount == 0
+            && incoming().completedCount == 0
+          )
+        );
+
+      allow update: if isValidId(partnerId)
+        && isVerifiedEmail()
+        && isValidPartnerProfile(incoming())
+        && incoming().partnerId == existing().partnerId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().uid == request.auth.uid
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().ratingAvg == existing().ratingAvg
+            && incoming().reviewCount == existing().reviewCount
+            && incoming().completedCount == existing().completedCount
+            && (existing().verificationStatus == 'approved' || incoming().isActive == false)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'city', 'hubs', 'bio', 'avatarUrl', 'categoryIds',
+              'activities', 'skills', 'pricing30mInr', 'pricing1hInr', 'pricing2hInr',
+              'isActive', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(partnerId) && isAdmin();
+
+      // Strictly isolated PII & KYC document paths
+      match /private/{docId} {
+        allow get: if isValidId(partnerId) && isValidId(docId) && (
+          isAdmin() ||
+          (isSignedIn() && get(/databases/$(database)/documents/partner_profiles/$(partnerId)).data.uid == request.auth.uid)
+        );
+        allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+        allow create: if isValidId(partnerId)
+          && isValidId(docId)
+          && isVerifiedEmail()
+          && isValidPartnerPrivateDetails(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/partner_profiles/$(partnerId))
+          && (
+            isAdmin() ||
+            (
+              incoming().uid == request.auth.uid &&
+              get(/databases/$(database)/documents/partner_profiles/$(partnerId)).data.uid == request.auth.uid
+            )
+          );
+
+        allow update: if isValidId(partnerId)
+          && isValidId(docId)
+          && isVerifiedEmail()
+          && isValidPartnerPrivateDetails(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              existing().uid == request.auth.uid &&
+              get(/databases/$(database)/documents/partner_profiles/$(partnerId)).data.uid == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'phone', 'email', 'govtIdType', 'govtIdLast4', 'emergencyContact',
+                'verificationDocPaths', 'upiId', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(partnerId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    // --- 4. PARTNER AVAILABILITY SLOTS COLLECTION ---
+    match /partner_availability/{slotId} {
+      allow get: if isValidId(slotId) && (
+        isAdmin() ||
+        (isSignedIn() && resource.data.partnerUid == request.auth.uid) ||
+        resource.data.status == 'AVAILABLE' ||
+        (
+          isSignedIn() &&
+          resource.data.status == 'HELD' &&
+          'heldByRequestId' in resource.data &&
+          isValidId(resource.data.heldByRequestId) &&
+          get(/databases/$(database)/documents/booking_requests/$(resource.data.heldByRequestId)).data.seekerUid == request.auth.uid
+        )
+      );
+      allow list: if isAdmin() ||
+        (isSignedIn() && resource.data.partnerUid == request.auth.uid) ||
+        resource.data.status == 'AVAILABLE';
+
+      allow create: if isValidId(slotId)
+        && isVerifiedEmail()
+        && isValidPartnerAvailabilitySlot(incoming())
+        && incoming().slotId == slotId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().partnerUid == request.auth.uid &&
+            incoming().status in ['AVAILABLE', 'BLOCKED']
+          )
+        );
+
+      allow update: if isValidId(slotId)
+        && isVerifiedEmail()
+        && isValidPartnerAvailabilitySlot(incoming())
+        && incoming().slotId == existing().slotId
+        && incoming().partnerId == existing().partnerId
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().partnerUid == request.auth.uid &&
+            existing().status in ['AVAILABLE', 'BLOCKED'] &&
+            incoming().status in ['AVAILABLE', 'BLOCKED'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'date', 'startTime', 'endTime', 'isRecurring', 'dayOfWeek', 'status', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().status == 'AVAILABLE' &&
+            incoming().status == 'HELD' &&
+            'heldByRequestId' in incoming() &&
+            isValidId(incoming().heldByRequestId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'heldByRequestId', 'updatedAt']) &&
+            getAfter(/databases/$(database)/documents/booking_requests/$(incoming().heldByRequestId)).data.seekerUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/booking_requests/$(incoming().heldByRequestId)).data.slotId == slotId
+          ) ||
+          (
+            existing().status == 'HELD' &&
+            incoming().status == 'AVAILABLE' &&
+            'heldByRequestId' in existing() &&
+            isValidId(existing().heldByRequestId) &&
+            incoming().heldByRequestId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'heldByRequestId', 'updatedAt']) &&
+            (
+              existing().partnerUid == request.auth.uid ||
+              get(/databases/$(database)/documents/booking_requests/$(existing().heldByRequestId)).data.seekerUid == request.auth.uid
+            ) &&
+            getAfter(/databases/$(database)/documents/booking_requests/$(existing().heldByRequestId)).data.status in ['PARTNER_DECLINED', 'CANCELLED', 'EXPIRED']
+          )
+        );
+
+      allow delete: if isValidId(slotId) && (
+        isAdmin() ||
+        (isVerifiedEmail() && resource.data.partnerUid == request.auth.uid && resource.data.status in ['AVAILABLE', 'BLOCKED'])
+      );
+    }
+
+    // --- 5. BOOKING REQUESTS COLLECTION ---
+    match /booking_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        isAdmin() ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+
+      allow create: if isValidId(requestId)
+        && isVerifiedEmail()
+        && isValidBookingRequest(incoming())
+        && incoming().requestId == requestId
+        && incoming().seekerUid == request.auth.uid
+        && incoming().status == 'REQUESTED'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          !('slotId' in incoming()) ||
+          incoming().slotId == '' ||
+          (
+            isValidId(incoming().slotId) &&
+            getAfter(/databases/$(database)/documents/partner_availability/$(incoming().slotId)).data.status == 'HELD' &&
+            getAfter(/databases/$(database)/documents/partner_availability/$(incoming().slotId)).data.heldByRequestId == requestId
+          )
+        );
+
+      allow update: if isValidId(requestId)
+        && isVerifiedEmail()
+        && isValidBookingRequest(incoming())
+        && incoming().requestId == existing().requestId
+        && incoming().seekerUid == existing().seekerUid
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().partnerId == existing().partnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().partnerUid == request.auth.uid
+            && existing().status == 'REQUESTED'
+            && incoming().status in ['PARTNER_ACCEPTED', 'PARTNER_DECLINED', 'AWAITING_SEEKER_APPROVAL']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'partnerNote', 'proposedAltDate', 'proposedAltTime',
+              'proposedAltLocation', 'proposedAltPriceInr', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().seekerUid == request.auth.uid
+            && existing().status in ['REQUESTED', 'PARTNER_ACCEPTED', 'AWAITING_SEEKER_APPROVAL']
+            && (
+              (
+                incoming().status == 'PAYMENT_PENDING' &&
+                existing().status in ['PARTNER_ACCEPTED', 'AWAITING_SEEKER_APPROVAL']
+              ) ||
+              incoming().status == 'CANCELLED'
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seekerNote', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // --- 6. BOOKINGS COLLECTION ---
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        isAdmin() ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+
+      allow create: if isValidId(bookingId)
+        && isVerifiedEmail()
+        && isValidBooking(incoming())
+        && incoming().bookingId == bookingId
+        && incoming().seekerUid == request.auth.uid
+        && incoming().status in ['pending', 'REQUESTED']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+
+      allow update: if isValidId(bookingId)
+        && isVerifiedEmail()
+        && isValidBooking(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().seekerUid == existing().seekerUid
+        && incoming().partnerId == existing().partnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            incoming().partnerUid == existing().partnerUid &&
+            existing().status in [
+              'pending', 'accepted', 'checked_in',
+              'REQUESTED', 'PARTNER_ACCEPTED', 'AWAITING_SEEKER_APPROVAL', 'CONFIRMED'
+            ] &&
+            (
+              (
+                existing().partnerUid == request.auth.uid
+                && existing().status in ['pending', 'REQUESTED']
+                && incoming().status in ['accepted', 'declined', 'expired', 'PARTNER_ACCEPTED', 'PARTNER_DECLINED', 'AWAITING_SEEKER_APPROVAL', 'EXPIRED']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                existing().partnerUid == request.auth.uid
+                && existing().status in ['accepted', 'checked_in', 'CONFIRMED']
+                && incoming().status in ['checked_in', 'completed', 'COMPLETED']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                existing().seekerUid == request.auth.uid
+                && (
+                  (
+                    existing().status in ['pending', 'accepted', 'REQUESTED', 'PARTNER_ACCEPTED', 'AWAITING_SEEKER_APPROVAL']
+                    && incoming().status in ['cancelled', 'CANCELLED']
+                  ) ||
+                  (
+                    existing().status in ['PARTNER_ACCEPTED', 'AWAITING_SEEKER_APPROVAL']
+                    && incoming().status == 'PAYMENT_PENDING'
+                  )
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'cancelledBy', 'updatedAt'])
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // --- 7. PAYMENTS COLLECTION (Strict Server / Admin Authoritative) ---
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (
+        isAdmin() ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+      allow create, update: if isValidId(paymentId) && isAdmin() && isValidPaymentRecord(incoming());
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+
+    // --- 8. REVIEWS COLLECTION ---
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        isAdmin() ||
+        resource.data.status == 'published' ||
+        (isSignedIn() && (
+          resource.data.seekerUid == request.auth.uid ||
+          resource.data.partnerUid == request.auth.uid
+        ))
+      );
+      allow list: if isAdmin() ||
+        resource.data.status == 'published' ||
+        (isSignedIn() && (
+          resource.data.seekerUid == request.auth.uid ||
+          resource.data.partnerUid == request.auth.uid
+        ));
+
+      allow create: if isValidId(reviewId)
+        && isVerifiedEmail()
+        && isValidReview(incoming())
+        && incoming().reviewId == reviewId
+        && incoming().seekerUid == request.auth.uid
+        && incoming().status == 'published'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.seekerUid == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status in ['COMPLETED', 'completed'];
+
+      allow update: if isValidId(reviewId)
+        && isVerifiedEmail()
+        && isValidReview(incoming())
+        && incoming().reviewId == existing().reviewId
+        && incoming().bookingId == existing().bookingId
+        && incoming().seekerUid == existing().seekerUid
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().seekerUid == request.auth.uid &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'comment', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // --- 9. NOTIFICATIONS COLLECTION ---
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        isAdmin() ||
+        resource.data.recipientUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.recipientUid == request.auth.uid
+      );
+      allow create: if isValidId(notificationId)
+        && isVerifiedEmail()
+        && isValidNotification(incoming())
+        && incoming().notificationId == notificationId
+        && incoming().isRead == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            'relatedBookingId' in incoming() &&
+            isValidId(incoming().relatedBookingId) &&
+            (
+              (
+                getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.seekerUid == request.auth.uid &&
+                incoming().recipientUid == getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.partnerUid
+              ) ||
+              (
+                getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.partnerUid == request.auth.uid &&
+                incoming().recipientUid == getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.seekerUid
+              ) ||
+              (
+                getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.seekerUid == request.auth.uid &&
+                incoming().recipientUid == getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.partnerUid
+              ) ||
+              (
+                getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.partnerUid == request.auth.uid &&
+                incoming().recipientUid == getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.seekerUid
+              )
+            )
+          )
+        );
+
+      allow update: if isValidId(notificationId)
+        && isVerifiedEmail()
+        && isValidNotification(incoming())
+        && incoming().notificationId == existing().notificationId
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().recipientUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    // --- 10. ADMIN LOGS COLLECTION (Append-Only Immutable Audit Trail) ---
+    match /admin_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(logId)
+        && isAdmin()
+        && isValidAdminLog(incoming())
+        && incoming().logId == logId
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // --- 11. ACTIVITY CATEGORIES COLLECTION ---
+    match /activity_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (resource.data.isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidActivityCategory(incoming())
+        && incoming().categoryId == categoryId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidActivityCategory(incoming())
+        && incoming().categoryId == existing().categoryId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // --- 12. ADMINS REGISTRY COLLECTION ---
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
       allow list: if isAdmin();
@@ -211,7 +1061,7 @@ service cloud.firestore {
       allow delete: if isValidId(adminId) && isAdmin();
     }
 
-    // --- 3. HANGOUT PARTNERS ROSTER ---
+    // --- 13. HANGOUT PARTNERS ROSTER (Active Legacy Compatibility) ---
     match /partners/{partnerId} {
       allow get: if isValidId(partnerId) && isSignedIn() && (
         isAdmin() ||
@@ -263,66 +1113,39 @@ service cloud.firestore {
       allow delete: if isValidId(partnerId) && isAdmin();
     }
 
-    // --- 4. BOOKINGS COLLECTION ---
-    match /bookings/{bookingId} {
-      allow get: if isValidId(bookingId) && isSignedIn() && (
+    // --- 14. CONTENT SAFETY REPORTS COLLECTION ---
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && (
         isAdmin() ||
-        resource.data.seekerUid == request.auth.uid ||
-        resource.data.partnerUid == request.auth.uid
+        resource.data.reporterUid == request.auth.uid
       );
       allow list: if isSignedIn() && (
         isAdmin() ||
-        resource.data.seekerUid == request.auth.uid ||
-        resource.data.partnerUid == request.auth.uid
+        resource.data.reporterUid == request.auth.uid
       );
 
-      allow create: if isValidId(bookingId)
+      allow create: if isValidId(reportId)
         && isVerifiedEmail()
-        && isValidBooking(incoming())
-        && incoming().bookingId == bookingId
-        && incoming().seekerUid == request.auth.uid
-        && incoming().status == 'pending'
+        && isValidContentReport(incoming())
+        && incoming().reportId == reportId
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && !('adminNotes' in incoming())
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        && incoming().updatedAt == request.time;
 
-      allow update: if isValidId(bookingId)
+      allow update: if isValidId(reportId)
         && isVerifiedEmail()
-        && isValidBooking(incoming())
-        && incoming().bookingId == existing().bookingId
-        && incoming().seekerUid == existing().seekerUid
-        && incoming().partnerId == existing().partnerId
+        && isValidContentReport(incoming())
+        && isAdmin()
+        && incoming().reportId == existing().reportId
+        && incoming().experienceId == existing().experienceId
+        && incoming().reporterUid == existing().reporterUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isAdmin() ||
-          (
-            incoming().partnerUid == existing().partnerUid &&
-            existing().status in ['pending', 'accepted', 'checked_in'] &&
-            (
-              (
-                existing().partnerUid == request.auth.uid
-                && existing().status == 'pending'
-                && incoming().status in ['accepted', 'declined', 'expired']
-                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-              ) ||
-              (
-                existing().partnerUid == request.auth.uid
-                && existing().status in ['accepted', 'checked_in']
-                && incoming().status in ['checked_in', 'completed']
-                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-              ) ||
-              (
-                existing().seekerUid == request.auth.uid
-                && existing().status in ['pending', 'accepted']
-                && incoming().status == 'cancelled'
-                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'updatedAt'])
-              )
-            )
-          )
-        );
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
 
-      allow delete: if isValidId(bookingId) && isAdmin();
+      allow delete: if isValidId(reportId) && isAdmin();
     }
   }
 }

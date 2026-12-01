@@ -218,22 +218,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let unsubAdmin: (() => void) | null = null;
 
     // Resolve any pending Google Sign-In redirect result (when top-level fallback was used)
-    getRedirectResult(auth, browserPopupRedirectResolver)
-      .then(async (cred) => {
-        if (!cred?.user) return;
-        void syncServerSession(cred.user, false);
-        try {
-          const snap = await getDoc(doc(db, "users", cred.user.uid));
-          if (snap.exists()) {
-            setUserProfile(snap.data() as UserProfile);
+    if (!isEmbeddedInIframe()) {
+      getRedirectResult(auth, browserPopupRedirectResolver)
+        .then(async (cred) => {
+          if (!cred?.user) return;
+          void syncServerSession(cred.user, false);
+          try {
+            const snap = await getDoc(doc(db, "users", cred.user.uid));
+            if (snap.exists()) {
+              setUserProfile(snap.data() as UserProfile);
+            }
+          } catch (err) {
+            console.warn("Redirect profile lookup deferred to listener:", err);
           }
-        } catch (err) {
-          console.warn("Redirect profile lookup deferred to listener:", err);
-        }
-      })
-      .catch((err) => {
-        setRedirectError(err);
-      });
+        })
+        .catch((err) => {
+          setRedirectError(err);
+        });
+    }
 
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);

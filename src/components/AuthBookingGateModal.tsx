@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  Copy,
   ExternalLink,
   Lock,
   MailCheck,
@@ -150,6 +151,9 @@ export default function AuthBookingGateModal({
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showNewTabFallback, setShowNewTabFallback] = useState(false);
+  const [unauthorizedHost, setUnauthorizedHost] = useState<string | null>(null);
+  const [firebaseSettingsUrl, setFirebaseSettingsUrl] = useState<string | null>(null);
+  const [copiedHost, setCopiedHost] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -164,6 +168,9 @@ export default function AuthBookingGateModal({
       setRole(defaultRole);
       setErrorMsg(null);
       setShowNewTabFallback(false);
+      setUnauthorizedHost(null);
+      setFirebaseSettingsUrl(null);
+      setCopiedHost(false);
       setStatusMsg(null);
     }
   }, [isOpen, initialMode, defaultRole, firebaseUser, isEmailVerified, userProfile]);
@@ -173,6 +180,8 @@ export default function AuthBookingGateModal({
       const formatted = formatGoogleAuthError(redirectError);
       setErrorMsg(formatted.message);
       setShowNewTabFallback(formatted.showNewTabOption);
+      setUnauthorizedHost(formatted.unauthorizedHost || null);
+      setFirebaseSettingsUrl(formatted.firebaseSettingsUrl || null);
       clearRedirectError();
     }
   }, [isOpen, redirectError, clearRedirectError]);
@@ -215,6 +224,9 @@ export default function AuthBookingGateModal({
   const handleGoogleAuth = async () => {
     setErrorMsg(null);
     setShowNewTabFallback(false);
+    setUnauthorizedHost(null);
+    setFirebaseSettingsUrl(null);
+    setCopiedHost(false);
     setStatusMsg(null);
     setBusy(true);
     audio.playClick();
@@ -238,6 +250,8 @@ export default function AuthBookingGateModal({
       const formatted = formatGoogleAuthError(err);
       setErrorMsg(formatted.message);
       setShowNewTabFallback(formatted.showNewTabOption);
+      setUnauthorizedHost(formatted.unauthorizedHost || null);
+      setFirebaseSettingsUrl(formatted.firebaseSettingsUrl || null);
     } finally {
       setBusy(false);
     }
@@ -612,6 +626,33 @@ export default function AuthBookingGateModal({
                 <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <span>{errorMsg}</span>
               </div>
+              {unauthorizedHost && (
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(unauthorizedHost).catch(() => {});
+                      setCopiedHost(true);
+                      setTimeout(() => setCopiedHost(false), 2000);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-amber-400 text-amber-950 text-[11px] font-bold hover:bg-amber-100 cursor-pointer"
+                  >
+                    {copiedHost ? <Check className="w-3.5 h-3.5 text-[#19C37D]" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedHost ? `Copied ${unauthorizedHost}` : `Copy "${unauthorizedHost}"`}</span>
+                  </button>
+                  {firebaseSettingsUrl && (
+                    <a
+                      href={firebaseSettingsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0A2EB8] text-white text-[11px] font-bold hover:bg-[#011C92] transition-colors"
+                    >
+                      <span>Add in Firebase Console</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              )}
               {showNewTabFallback && (
                 <a
                   href="/auth?tab=signin"

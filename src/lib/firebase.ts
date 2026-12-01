@@ -39,6 +39,8 @@ export function formatGoogleAuthError(err: unknown): {
   code: string;
   message: string;
   showNewTabOption: boolean;
+  unauthorizedHost?: string;
+  firebaseSettingsUrl?: string;
 } {
   const anyErr = err as { code?: string; message?: string } | null;
   const code = String(anyErr?.code || "");
@@ -68,8 +70,10 @@ export function formatGoogleAuthError(err: unknown): {
   if (combined.includes("unauthorized-domain")) {
     return {
       code: "auth/unauthorized-domain",
-      message: `Domain "${host}" is not authorized in Firebase Authentication → Settings → Authorized domains. Add "${host}" there or sign in with Email/Password.`,
+      message: `Domain "${host}" is not listed in Firebase Authentication → Settings → Authorized domains. Add "${host}" there (one-time setup for custom/Netlify domains) or sign in with Email/Password below.`,
       showNewTabOption: false,
+      unauthorizedHost: host,
+      firebaseSettingsUrl: `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`,
     };
   }
   if (combined.includes("operation-not-allowed")) {

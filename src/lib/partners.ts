@@ -49,6 +49,7 @@ export interface PartnerProfileRecord {
   pricing30mInr: number;
   pricing1hInr: number;
   pricing2hInr: number;
+  pricing3hInr?: number;
   womenOnlyEligible: boolean;
   verificationStatus: PartnerVerificationStatus;
   ratingAvg: number;
@@ -188,6 +189,7 @@ export interface SavePartnerApplicationInput {
   pricing30mInr: number;
   pricing1hInr: number;
   pricing2hInr: number;
+  pricing3hInr?: number;
   isActive: boolean;
   // Private KYC details
   phone: string;
@@ -246,6 +248,11 @@ export async function savePartnerApplication(
   const p30 = Math.max(0, Math.min(50000, Math.round(Number(input.pricing30mInr) || 0)));
   const p60 = Math.max(0, Math.min(50000, Math.round(Number(input.pricing1hInr) || 0)));
   const p120 = Math.max(0, Math.min(100000, Math.round(Number(input.pricing2hInr) || 0)));
+  const p180Default = p120 > 0 ? p120 + p60 : Math.round(p60 * 3);
+  const p180 = Math.max(
+    0,
+    Math.min(150000, Math.round(Number(input.pricing3hInr ?? p180Default) || 0))
+  );
 
   const cleanPhone = input.phone.replace(/[^\d+]/g, "").slice(0, FIELD_LIMITS.PHONE_MAX);
   if (cleanPhone.length < 10) {
@@ -294,6 +301,7 @@ export async function savePartnerApplication(
         pricing30mInr: p30,
         pricing1hInr: p60,
         pricing2hInr: p120,
+        pricing3hInr: p180,
         isActive: safeIsActive,
         updatedAt: serverTimestamp(),
       };
@@ -316,6 +324,7 @@ export async function savePartnerApplication(
         pricing30mInr: p30,
         pricing1hInr: p60,
         pricing2hInr: p120,
+        pricing3hInr: p180,
         womenOnlyEligible: input.gender === "female",
         verificationStatus: "pending",
         ratingAvg: 5.0,

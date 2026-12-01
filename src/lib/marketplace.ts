@@ -41,7 +41,7 @@ export interface BookingRequestRecord {
   location: string;
   requestedDate: string; // YYYY-MM-DD
   requestedStartTime: string; // HH:MM
-  durationMinutes: 30 | 60 | 120;
+  durationMinutes: 30 | 60 | 120 | 180;
   proposedPriceInr: number;
   partnerNote?: string;
   seekerNote?: string;
@@ -255,7 +255,7 @@ export async function submitAutomatedBookingRequest(input: {
   categoryId: string;
   activityTitle: string;
   location: string;
-  durationMinutes: 30 | 60 | 120;
+  durationMinutes: 30 | 60 | 120 | 180;
   proposedPriceInr: number;
   womenOnlyRequested: boolean;
   seekerNote?: string;

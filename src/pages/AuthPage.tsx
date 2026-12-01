@@ -5,24 +5,22 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  FileText,
+  ExternalLink,
   KeyRound,
   Lock,
   MailCheck,
   RefreshCw,
   ShieldCheck,
-  Upload,
-  UserCheck,
 } from "lucide-react";
 import {
   ActivityCategoryId,
-  GovtIdType,
   ProfileFormSubmission,
   UserGender,
+  UserProfile,
   UserRole,
   useAuth,
 } from "../contexts/AuthContext";
-import { uploadKycDocument } from "../lib/storage";
+import { ADMIN_EMAILS, formatGoogleAuthError } from "../lib/firebase";
 import HappyHangoutsLogo from "../components/HappyHangoutsLogo";
 import { audio } from "../utils/audio";
 
@@ -60,6 +58,8 @@ export default function AuthPage() {
     isEmailVerified,
     isAdmin,
     effectiveRole,
+    redirectError,
+    clearRedirectError,
     signInWithGoogle,
     signInWithEmail,
     registerWithEmail,
@@ -68,7 +68,6 @@ export default function AuthPage() {
     sendPasswordReset,
     verifyAdminInviteCode,
     saveProfileAfterAuth,
-    submitPostProfileKyc,
     logout,
   } = useAuth();
 
@@ -118,17 +117,10 @@ export default function AuthPage() {
     "Saturday morning",
   ]);
 
-  // Post-profile KYC fields (only started after profile creation)
-  const [showPostProfileKyc, setShowPostProfileKyc] = useState(false);
-  const [govtIdType, setGovtIdType] = useState<GovtIdType>("Aadhaar");
-  const [govtIdLast4, setGovtIdLast4] = useState("");
-  const [emergencyContact, setEmergencyContact] = useState("");
-  const [kycDocPath, setKycDocPath] = useState<string | undefined>(undefined);
-  const [uploadingKyc, setUploadingKyc] = useState(false);
-
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showNewTabFallback, setShowNewTabFallback] = useState(false);
 
   useEffect(() => {
     if (firebaseUser) {
@@ -137,14 +129,29 @@ export default function AuthPage() {
     }
   }, [firebaseUser, fullName, authEmail]);
 
-  const navigatePostAuth = (targetOverride?: string) => {
+  useEffect(() => {
+    if (redirectError) {
+      const formatted = formatGoogleAuthError(redirectError);
+      setError(formatted.message);
+      setShowNewTabFallback(formatted.showNewTabOption);
+      clearRedirectError();
+    }
+  }, [redirectError, clearRedirectError]);
+
+  const navigatePostAuth = (
+    targetOverride?: string,
+    profileOverride?: UserProfile | null,
+    emailOverride?: string | null
+  ) => {
     if (targetOverride && targetOverride.startsWith("/")) {
       navigate(targetOverride);
       return;
     }
-    if (isAdmin) {
+    const normalizedEmail = (emailOverride || firebaseUser?.email || "").toLowerCase();
+    const resolvedAdmin = isAdmin || (normalizedEmail ? ADMIN_EMAILS.includes(normalizedEmail) : false);
+    if (resolvedAdmin) {
       navigate("/admin");
-    } else if (role === "partner" || effectiveRole === "partner") {
+    } else if (profileOverride?.role === "partner" || role === "partner" || effectiveRole === "partner") {
       navigate("/partner");
     } else {
       navigate("/seeker");
@@ -154,18 +161,25 @@ export default function AuthPage() {
   const handleGoogleSignIn = async () => {
     setBusy(true);
     setError(null);
+    setShowNewTabFallback(false);
     setNotice(null);
     audio.playClick();
     try {
       const res = await signInWithGoogle();
+      if (res.redirected) {
+        setNotice("Redirecting to Google Sign-In...");
+        return;
+      }
       if (res.hasProfile) {
         audio.playSuccess();
-        navigatePostAuth(redirectTo || undefined);
+        navigatePostAuth(redirectTo || undefined, res.profile, res.user?.email);
       } else {
         setNotice("Google account connected! Complete your verified member profile below.");
       }
-    } catch (err: any) {
-      setError(err?.message || "Google sign-in could not complete.");
+    } catch (err: unknown) {
+      const formatted = formatGoogleAuthError(err);
+      setError(formatted.message);
+      setShowNewTabFallback(formatted.showNewTabOption);
     } finally {
       setBusy(false);
     }
@@ -307,56 +321,9 @@ export default function AuthPage() {
       };
       await saveProfileAfterAuth(firebaseUser, submission);
       audio.playSuccess();
-      setShowPostProfileKyc(true);
-      setNotice("Profile created! Now start your KYC check below to unlock full booking access.");
-    } catch (err: any) {
-      setError(err?.message || "Could not save your profile.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleAuthKycUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setError(null);
-    setUploadingKyc(true);
-    try {
-      const uploaded = await uploadKycDocument(file, role === "partner" ? "partner_kyc" : "seeker_kyc");
-      setKycDocPath(uploaded.storagePath);
-      audio.playSuccess();
-    } catch (err: any) {
-      setError(err?.message || "Could not upload document. Use JPG, PNG, WebP, or PDF (max 5 MB).");
-    } finally {
-      setUploadingKyc(false);
-      e.target.value = "";
-    }
-  };
-
-  const handleCompleteKyc = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firebaseUser) return;
-    setError(null);
-    setNotice(null);
-
-    const cleanLast4 = govtIdLast4.replace(/\D/g, "");
-    const cleanEmergency = emergencyContact.replace(/\D/g, "");
-    if (cleanLast4.length !== 4) return setError("Enter the last 4 digits of your Government ID.");
-    if (cleanEmergency.length < 10) return setError("Please enter a valid 10-digit emergency contact.");
-
-    setBusy(true);
-    try {
-      await submitPostProfileKyc(firebaseUser, {
-        govtIdType,
-        govtIdLast4: cleanLast4,
-        emergencyContact: cleanEmergency.slice(-10),
-        kycDocPath,
-      });
-      audio.playSuccess();
-      setShowPostProfileKyc(false);
       navigatePostAuth(redirectTo || (role === "partner" ? "/partner" : "/seeker"));
     } catch (err: any) {
-      setError(err?.message || "Could not submit KYC verification.");
+      setError(err?.message || "Could not save your profile.");
     } finally {
       setBusy(false);
     }
@@ -404,9 +371,22 @@ export default function AuthPage() {
               </div>
             )}
             {error && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-950 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <span>{error}</span>
+              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-950 space-y-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+                {showNewTabFallback && (
+                  <a
+                    href={window.location.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0A2EB8] text-white text-[11px] font-bold hover:bg-[#011C92] transition-colors"
+                  >
+                    <span>Open Sign-In in New Tab</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
               </div>
             )}
 
@@ -659,7 +639,7 @@ export default function AuthPage() {
 
                 <p className="text-xs text-[#475569] flex items-center gap-1.5">
                   <ShieldCheck className="w-4 h-4 text-[#19C37D] shrink-0" />
-                  <span>KYC verification starts cleanly right after your profile is saved.</span>
+                  <span>KYC verification can be completed anytime from your Profile once your profile is ready.</span>
                 </p>
 
                 <div className="flex items-center gap-3">
@@ -668,7 +648,7 @@ export default function AuthPage() {
                     disabled={busy}
                     className="btn flex-1"
                   >
-                    {busy ? "Creating Profile..." : "Create Profile & Start KYC →"}
+                    {busy ? "Creating Profile..." : "Create Profile & Continue →"}
                   </button>
                   <button
                     type="button"
@@ -676,101 +656,6 @@ export default function AuthPage() {
                     className="text-xs font-semibold text-[#475569] hover:text-rose-700 cursor-pointer"
                   >
                     Sign Out
-                  </button>
-                </div>
-              </form>
-            ) : firebaseUser && userProfile && showPostProfileKyc ? (
-              /* Case B2: Profile created — Start KYC step immediately after */
-              <form onSubmit={handleCompleteKyc} className="space-y-4">
-                <div className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-4 space-y-1">
-                  <p className="text-xs font-bold text-[#19C37D] uppercase tracking-wider">
-                    Profile Created · KYC Step
-                  </p>
-                  <p className="text-base font-bold text-[#0B1230]">
-                    Start KYC Verification for {userProfile.name}
-                  </p>
-                  <p className="text-xs text-[#475569]">
-                    Submit your Government ID and Emergency Contact to verify your account.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="text-xs font-semibold block mb-1">Govt ID Type *</span>
-                    <select
-                      value={govtIdType}
-                      onChange={(e) => setGovtIdType(e.target.value as GovtIdType)}
-                      className="w-full"
-                    >
-                      <option value="Aadhaar">Aadhaar</option>
-                      <option value="PAN">PAN</option>
-                      <option value="Passport">Passport</option>
-                      <option value="Driving License">Driving License</option>
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="text-xs font-semibold block mb-1">ID Last 4 Digits *</span>
-                    <input
-                      type="text"
-                      required
-                      maxLength={4}
-                      value={govtIdLast4}
-                      onChange={(e) => setGovtIdLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                      placeholder="4829"
-                      className="w-full tabular-nums"
-                    />
-                  </label>
-                  <label className="block sm:col-span-2">
-                    <span className="text-xs font-semibold block mb-1">Emergency Contact (+91) *</span>
-                    <input
-                      type="tel"
-                      required
-                      value={emergencyContact}
-                      onChange={(e) => setEmergencyContact(e.target.value.replace(/[^\d]/g, "").slice(0, 10))}
-                      placeholder="10-digit emergency number"
-                      className="w-full tabular-nums"
-                    />
-                  </label>
-                </div>
-
-                <div className="border border-dashed border-[#0A2EB8]/25 rounded-2xl p-4 bg-[#F3F7FF]/50 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#0B1230]">Upload ID Document (Optional now)</p>
-                    <p className="text-[11px] text-[#475569]">JPG, PNG, WebP or PDF (max 5 MB)</p>
-                    {kycDocPath && (
-                      <p className="text-[11px] font-semibold text-[#19C37D] flex items-center gap-1 mt-1 truncate">
-                        <FileText className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate">{kycDocPath.split("/").pop()}</span>
-                      </p>
-                    )}
-                  </div>
-                  <label className="px-3.5 py-2 rounded-full bg-white border border-[#0A2EB8]/25 text-[#0A2EB8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{uploadingKyc ? "Uploading..." : kycDocPath ? "Uploaded ✓" : "Upload ID"}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,application/pdf"
-                      onChange={handleAuthKycUpload}
-                      disabled={uploadingKyc}
-                      className="sr-only"
-                    />
-                  </label>
-                </div>
-
-                <div className="space-y-2">
-                  <button
-                    type="submit"
-                    disabled={busy || uploadingKyc}
-                    className="btn w-full"
-                  >
-                    {busy ? "Submitting KYC..." : "Submit KYC & Enter Workspace →"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigatePostAuth(redirectTo || (role === "partner" ? "/partner" : "/seeker"))}
-                    className="w-full text-xs font-semibold text-[#475569] hover:text-[#0A2EB8] cursor-pointer py-1.5"
-                  >
-                    Skip for now — complete KYC in Workspace
                   </button>
                 </div>
               </form>
@@ -793,13 +678,12 @@ export default function AuthPage() {
                 </div>
 
                 {!userProfile.kycVerified && !userProfile.govtIdLast4 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowPostProfileKyc(true)}
-                    className="w-full py-2.5 px-4 rounded-full bg-[#19C37D]/15 border border-[#19C37D] text-[#0B1230] font-bold text-xs cursor-pointer"
+                  <Link
+                    to={userProfile.role === "partner" ? "/partner" : "/seeker"}
+                    className="block w-full py-2.5 px-4 rounded-full bg-[#19C37D]/15 border border-[#19C37D] text-[#0B1230] font-bold text-xs text-center"
                   >
-                    Start KYC Verification Now →
-                  </button>
+                    Complete KYC in Profile →
+                  </Link>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -902,10 +786,27 @@ export default function AuthPage() {
                       type="button"
                       disabled={busy}
                       onClick={handleGoogleSignIn}
-                      className="w-full py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-bold text-sm shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full py-3 px-5 rounded-full bg-[#F3F7FF] hover:bg-[#e5eeff] border border-[#0A2EB8]/20 text-[#0B1230] font-bold text-sm shadow-xs flex items-center justify-center gap-2.5 cursor-pointer transition-colors"
                     >
-                      <UserCheck className="w-4 h-4" />
-                      <span>{busy ? "Authenticating..." : "Continue with Google"}</span>
+                      <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          fill="#4285F4"
+                          d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.87c2.26-2.08 3.56-5.15 3.56-8.65Z"
+                        />
+                        <path
+                          fill="#34A853"
+                          d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3a7.17 7.17 0 0 1-10.68-3.76H1.38v3.09A12 12 0 0 0 12 24Z"
+                        />
+                        <path
+                          fill="#FBBC05"
+                          d="M5.38 14.33a7.21 7.21 0 0 1 0-4.66V6.58H1.38a12 12 0 0 0 0 10.84l4-3.09Z"
+                        />
+                        <path
+                          fill="#EA4335"
+                          d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.38 6.58l4 3.09A7.17 7.17 0 0 1 12 4.77Z"
+                        />
+                      </svg>
+                      <span>{busy ? "Connecting Google..." : "Continue with Google"}</span>
                     </button>
 
                     <div className="flex items-center gap-3 text-[11px] font-semibold text-[#475569] uppercase tracking-wider">

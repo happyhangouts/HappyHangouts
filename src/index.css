@@ -29,26 +29,111 @@
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-html {
-  scroll-behavior: smooth;
-  scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
-  overflow-x: hidden;
-  max-width: 100%;
-}
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
+    overflow-x: hidden;
+    max-width: 100%;
+  }
 
-* {
-  box-sizing: border-box;
-}
+  * {
+    box-sizing: border-box;
+  }
 
-body {
-  margin: 0;
-  background: #F9FBFF;
-  color: var(--ink);
-  font: 400 16px/1.6 var(--b);
-  overflow-x: hidden;
-  max-width: 100%;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  body {
+    margin: 0;
+    background: #F9FBFF;
+    color: var(--ink);
+    font: 400 16px/1.6 var(--b);
+    overflow-x: hidden;
+    max-width: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--d);
+    line-height: 1.14;
+    margin: 0;
+    color: inherit;
+    letter-spacing: -0.025em;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--hangout-blue);
+    outline-offset: 2px;
+  }
+
+  /* Inputs */
+  select:not(.clean-input),
+  input[type="text"]:not(.clean-input),
+  input[type="email"]:not(.clean-input),
+  input[type="password"]:not(.clean-input),
+  input[type="tel"]:not(.clean-input) {
+    font-family: var(--b);
+    font-weight: 500;
+    font-size: 14px;
+    min-height: 42px;
+    background: #FFFFFF;
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    padding: 9px 14px;
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  select:not(.clean-input):focus,
+  input[type="text"]:not(.clean-input):focus,
+  input[type="email"]:not(.clean-input):focus,
+  input[type="password"]:not(.clean-input):focus,
+  input[type="tel"]:not(.clean-input):focus {
+    border-color: var(--hangout-blue);
+    box-shadow: 0 0 0 3px rgba(10, 46, 184, 0.12);
+  }
+
+  /* Custom Range Slider */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    border-radius: 9999px;
+    background: #DBE6FF;
+    accent-color: var(--hangout-blue);
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: var(--hangout-blue);
+    border: 3px solid #FFFFFF;
+    box-shadow: 0 2px 8px rgba(1, 28, 146, 0.3);
+    transition: transform 0.14s ease, background-color 0.14s ease;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.1);
+    background: var(--deep-midnight);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    background: var(--hangout-blue);
+    border: 3px solid #FFFFFF;
+    box-shadow: 0 2px 8px rgba(1, 28, 146, 0.3);
+  }
 }
 
 .scrollbar-none {
@@ -57,24 +142,6 @@ body {
 }
 .scrollbar-none::-webkit-scrollbar {
   display: none;
-}
-
-h1, h2, h3, h4 {
-  font-family: var(--d);
-  line-height: 1.14;
-  margin: 0;
-  color: inherit;
-  letter-spacing: -0.025em;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-:focus-visible {
-  outline: 2px solid var(--hangout-blue);
-  outline-offset: 2px;
 }
 
 .font-roman {
@@ -212,34 +279,6 @@ a {
   border-color: var(--ink);
 }
 
-/* Inputs */
-select:not(.clean-input),
-input[type="text"]:not(.clean-input),
-input[type="email"]:not(.clean-input),
-input[type="password"]:not(.clean-input),
-input[type="tel"]:not(.clean-input) {
-  font-family: var(--b);
-  font-weight: 500;
-  font-size: 14px;
-  min-height: 42px;
-  background: #FFFFFF;
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  padding: 9px 14px;
-  outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-select:not(.clean-input):focus,
-input[type="text"]:not(.clean-input):focus,
-input[type="email"]:not(.clean-input):focus,
-input[type="password"]:not(.clean-input):focus,
-input[type="tel"]:not(.clean-input):focus {
-  border-color: var(--hangout-blue);
-  box-shadow: 0 0 0 3px rgba(10, 46, 184, 0.12);
-}
-
 .clean-input {
   border: none !important;
   box-shadow: none !important;
@@ -252,43 +291,6 @@ input[type="tel"]:not(.clean-input):focus {
   border: none !important;
   box-shadow: none !important;
   outline: none !important;
-}
-
-/* Custom Range Slider */
-input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 6px;
-  border-radius: 9999px;
-  background: #DBE6FF;
-  accent-color: var(--hangout-blue);
-  cursor: pointer;
-}
-
-input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 9999px;
-  background: var(--hangout-blue);
-  border: 3px solid #FFFFFF;
-  box-shadow: 0 2px 8px rgba(1, 28, 146, 0.3);
-  transition: transform 0.14s ease, background-color 0.14s ease;
-}
-
-input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-  background: var(--deep-midnight);
-}
-
-input[type="range"]::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border-radius: 9999px;
-  background: var(--hangout-blue);
-  border: 3px solid #FFFFFF;
-  box-shadow: 0 2px 8px rgba(1, 28, 146, 0.3);
 }
 
 /* Minimal Celebratory Confetti Helper */

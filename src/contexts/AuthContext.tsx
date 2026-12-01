@@ -1,12 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   User,
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
 } from "firebase/auth";
@@ -31,6 +34,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  isEmbeddedInIframe,
   normalizeDocId,
 } from "../lib/firebase";
 
@@ -117,8 +121,16 @@ interface AuthContextValue {
   effectiveRole: EffectiveRole;
   partnerStatus: PartnerApprovalStatus;
   serverSession: ServerSessionInfo | null;
+  redirectError: unknown | null;
+  clearRedirectError: () => void;
   getAuthHeaders: () => Promise<Record<string, string>>;
-  signInWithGoogle: () => Promise<{ user: User; hasProfile: boolean; emailVerified: boolean }>;
+  signInWithGoogle: () => Promise<{
+    user: User | null;
+    profile: UserProfile | null;
+    hasProfile: boolean;
+    emailVerified: boolean;
+    redirected?: boolean;
+  }>;
   registerWithEmail: (input: {
     email: string;
     password: string;
@@ -158,7 +170,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [adminDocActive, setAdminDocActive] = useState(false);
   const [inviteVerifiedAdmin, setInviteVerifiedAdmin] = useState(false);
   const [serverSession, setServerSession] = useState<ServerSessionInfo | null>(null);
+  const [redirectError, setRedirectError] = useState<unknown | null>(null);
   const [authReady, setAuthReady] = useState(false);
+
+  const clearRedirectError = useCallback(() => setRedirectError(null), []);
 
   const isEmailVerified = Boolean(firebaseUser?.emailVerified);
 
@@ -201,6 +216,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let unsubProfile: (() => void) | null = null;
     let unsubPartner: (() => void) | null = null;
     let unsubAdmin: (() => void) | null = null;
+
+    // Resolve any pending Google Sign-In redirect result (when top-level fallback was used)
+    getRedirectResult(auth, browserPopupRedirectResolver)
+      .then(async (cred) => {
+        if (!cred?.user) return;
+        void syncServerSession(cred.user, false);
+        try {
+          const snap = await getDoc(doc(db, "users", cred.user.uid));
+          if (snap.exists()) {
+            setUserProfile(snap.data() as UserProfile);
+          }
+        } catch (err) {
+          console.warn("Redirect profile lookup deferred to listener:", err);
+        }
+      })
+      .catch((err) => {
+        setRedirectError(err);
+      });
 
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
@@ -336,10 +369,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInWithGoogle = async () => {
-    const cred = await signInWithPopup(auth, googleProvider);
+    setRedirectError(null);
+    let cred;
+    try {
+      cred = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+    } catch (err: any) {
+      const code = String(err?.code || "");
+      const shouldFallbackToRedirect =
+        !isEmbeddedInIframe() &&
+        (code === "auth/popup-blocked" ||
+          code === "auth/operation-not-supported-in-this-environment");
+      if (shouldFallbackToRedirect) {
+        await signInWithRedirect(auth, googleProvider, browserPopupRedirectResolver);
+        return {
+          user: null,
+          profile: null,
+          hasProfile: false,
+          emailVerified: false,
+          redirected: true,
+        };
+      }
+      throw err;
+    }
+
     const uid = cred.user.uid;
-    await syncServerSession(cred.user, false);
-    const path = `users/${uid}`;
+    void syncServerSession(cred.user, false);
+
     try {
       const existingSnap = await getDoc(doc(db, "users", uid));
       if (existingSnap.exists()) {
@@ -347,17 +402,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUserProfile(profile);
         return {
           user: cred.user,
+          profile,
           hasProfile: true,
           emailVerified: cred.user.emailVerified,
         };
       }
       return {
         user: cred.user,
+        profile: null,
         hasProfile: false,
         emailVerified: cred.user.emailVerified,
       };
     } catch (error) {
-      handleFirestoreError(error, OperationType.GET, path);
+      console.warn("Google Sign-In profile lookup deferred to live listener:", error);
+      return {
+        user: cred.user,
+        profile: null,
+        hasProfile: false,
+        emailVerified: cred.user.emailVerified,
+      };
     }
   };
 
@@ -685,6 +748,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             pricing30mInr: 99,
             pricing1hInr: 199,
             pricing2hInr: 449,
+            pricing3hInr: 649,
             womenOnlyEligible: form.gender === "female",
             verificationStatus: "pending",
             ratingAvg: 5.0,
@@ -882,6 +946,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         effectiveRole,
         partnerStatus,
         serverSession,
+        redirectError,
+        clearRedirectError,
         getAuthHeaders,
         signInWithGoogle,
         registerWithEmail,

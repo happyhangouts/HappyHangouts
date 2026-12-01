@@ -134,7 +134,7 @@ service cloud.firestore {
         'pricing2hInr', 'womenOnlyEligible', 'verificationStatus', 'ratingAvg',
         'reviewCount', 'completedCount', 'isActive', 'createdAt', 'updatedAt'
       ];
-      let optKeys = ['bio', 'avatarUrl', 'lastReviewId'];
+      let optKeys = ['bio', 'avatarUrl', 'lastReviewId', 'pricing3hInr'];
       return data.keys().hasAll(reqKeys)
         && data.keys().hasOnly(reqKeys.concat(optKeys))
         && isValidId(data.partnerId)
@@ -149,6 +149,7 @@ service cloud.firestore {
         && data.pricing30mInr is number && data.pricing30mInr >= 0 && data.pricing30mInr <= 50000
         && data.pricing1hInr is number && data.pricing1hInr >= 0 && data.pricing1hInr <= 50000
         && data.pricing2hInr is number && data.pricing2hInr >= 0 && data.pricing2hInr <= 100000
+        && (!('pricing3hInr' in data) || (data.pricing3hInr is number && data.pricing3hInr >= 0 && data.pricing3hInr <= 150000))
         && data.womenOnlyEligible is bool
         && data.verificationStatus in ['pending', 'approved', 'rejected', 'suspended']
         && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
@@ -227,8 +228,8 @@ service cloud.firestore {
         && data.location is string && data.location.size() >= 3 && data.location.size() <= 160
         && data.requestedDate is string && data.requestedDate.size() == 10 && data.requestedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.requestedStartTime is string && data.requestedStartTime.size() == 5 && data.requestedStartTime.matches('^[0-9]{2}:[0-9]{2}$')
-        && data.durationMinutes is number && data.durationMinutes in [30, 60, 120]
-        && data.proposedPriceInr is number && data.proposedPriceInr >= 0 && data.proposedPriceInr <= 100000
+        && data.durationMinutes is number && data.durationMinutes in [30, 60, 120, 180]
+        && data.proposedPriceInr is number && data.proposedPriceInr >= 0 && data.proposedPriceInr <= 150000
         && data.womenOnlyRequested is bool
         && data.status in [
           'REQUESTED', 'PARTNER_ACCEPTED', 'PARTNER_DECLINED',
@@ -242,7 +243,7 @@ service cloud.firestore {
         && (!('proposedAltDate' in data) || (data.proposedAltDate is string && data.proposedAltDate.size() <= 10))
         && (!('proposedAltTime' in data) || (data.proposedAltTime is string && data.proposedAltTime.size() <= 5))
         && (!('proposedAltLocation' in data) || (data.proposedAltLocation is string && data.proposedAltLocation.size() <= 160))
-        && (!('proposedAltPriceInr' in data) || (data.proposedAltPriceInr is number && data.proposedAltPriceInr >= 0 && data.proposedAltPriceInr <= 100000))
+        && (!('proposedAltPriceInr' in data) || (data.proposedAltPriceInr is number && data.proposedAltPriceInr >= 0 && data.proposedAltPriceInr <= 150000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -290,7 +291,8 @@ service cloud.firestore {
         (
           (data.durationKey == '30m' && data.durationLabel == '30 min') ||
           (data.durationKey == '1h' && data.durationLabel == '1 hr') ||
-          (data.durationKey == '2h' && data.durationLabel == '2 hrs')
+          (data.durationKey == '2h' && data.durationLabel == '2 hrs') ||
+          (data.durationKey == '3h' && data.durationLabel == '3 hrs')
         ) &&
         data.standardPriceInr is number &&
         data.chargedPriceInr is number &&
@@ -298,7 +300,7 @@ service cloud.firestore {
         data.platformFeeInr is number &&
         data.standardPriceInr >= 0 &&
         data.chargedPriceInr >= 0 &&
-        data.chargedPriceInr <= 100000 &&
+        data.chargedPriceInr <= 150000 &&
         data.partnerPayoutInr >= 0 &&
         data.platformFeeInr >= 0 &&
         (data.partnerPayoutInr + data.platformFeeInr) == data.chargedPriceInr
@@ -520,7 +522,7 @@ service cloud.firestore {
         && data.activityTitle is string && data.activityTitle.size() >= 3 && data.activityTitle.size() <= 140
         && data.venue is string && data.venue.size() >= 3 && data.venue.size() <= 160
         && data.scheduledWindowLabel is string && data.scheduledWindowLabel.size() >= 3 && data.scheduledWindowLabel.size() <= 80
-        && data.durationKey in ['30m', '1h', '2h']
+        && data.durationKey in ['30m', '1h', '2h', '3h']
         && data.codeEpoch is string && data.codeEpoch.size() >= 16 && data.codeEpoch.size() <= 64
         && data.expiresAtMs is number && data.expiresAtMs > 0
         && data.seekerVerified is bool
@@ -836,7 +838,7 @@ service cloud.firestore {
                 && (existing().verificationStatus == 'approved' || incoming().isActive == false)
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'displayName', 'city', 'hubs', 'bio', 'avatarUrl', 'categoryIds',
-                  'activities', 'skills', 'pricing30mInr', 'pricing1hInr', 'pricing2hInr',
+                  'activities', 'skills', 'pricing30mInr', 'pricing1hInr', 'pricing2hInr', 'pricing3hInr',
                   'isActive', 'updatedAt'
                 ])
               ) ||

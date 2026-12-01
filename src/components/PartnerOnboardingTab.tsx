@@ -89,6 +89,7 @@ export default function PartnerOnboardingTab({
   const [pricing30mInr, setPricing30mInr] = useState(99);
   const [pricing1hInr, setPricing1hInr] = useState(199);
   const [pricing2hInr, setPricing2hInr] = useState(449);
+  const [pricing3hInr, setPricing3hInr] = useState(649);
   const [isActive, setIsActive] = useState(false);
 
   // Private PII & KYC Fields
@@ -132,6 +133,10 @@ export default function PartnerOnboardingTab({
       setPricing30mInr(partnerProfile.pricing30mInr);
       setPricing1hInr(partnerProfile.pricing1hInr);
       setPricing2hInr(partnerProfile.pricing2hInr);
+      setPricing3hInr(
+        partnerProfile.pricing3hInr ??
+          ((partnerProfile.pricing2hInr || 449) + (partnerProfile.pricing1hInr || 199))
+      );
       setIsActive(partnerProfile.isActive);
     } else if (userProfile) {
       setDisplayName(userProfile.name);
@@ -300,6 +305,7 @@ export default function PartnerOnboardingTab({
         pricing30mInr,
         pricing1hInr,
         pricing2hInr,
+        pricing3hInr,
         isActive,
         phone,
         email,
@@ -684,14 +690,15 @@ export default function PartnerOnboardingTab({
               setPricing30mInr(99);
               setPricing1hInr(199);
               setPricing2hInr(449);
+              setPricing3hInr(649);
             }}
             className="text-xs font-semibold text-[#0A2EB8] hover:underline self-start sm:self-auto cursor-pointer"
           >
-            Reset to Happy Hangouts Standard (₹99 / ₹199 / ₹449)
+            Reset to Happy Hangouts Standard (₹99 / ₹199 / ₹449 / ₹649)
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
           <div className="p-3.5 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15">
             <label className="block text-xs font-bold text-[#0B1230] mb-1">
               30 Min Session (₹)
@@ -735,6 +742,21 @@ export default function PartnerOnboardingTab({
               className="w-full"
             />
             <p className="text-[11px] text-[#475569] mt-1">Platform baseline: ₹449</p>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15">
+            <label className="block text-xs font-bold text-[#0B1230] mb-1">
+              3 Hour Session (₹)
+            </label>
+            <input
+              type="number"
+              min={99}
+              max={150000}
+              value={pricing3hInr}
+              onChange={(e) => setPricing3hInr(Number(e.target.value))}
+              className="w-full"
+            />
+            <p className="text-[11px] text-[#475569] mt-1">Platform baseline: ₹649</p>
           </div>
         </div>
       </div>

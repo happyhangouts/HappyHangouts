@@ -3,6 +3,8 @@ import {
   AlertCircle,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   MapPin,
   ShieldCheck,
@@ -31,7 +33,7 @@ export interface PartnerBookingDraft {
   customTime?: string;
   selectedActivity?: string;
   selectedHub?: string;
-  durationMinutes?: 30 | 60 | 120;
+  durationMinutes?: 30 | 60 | 120 | 180;
   womenOnlyRequested?: boolean;
   seekerNote?: string;
 }
@@ -69,24 +71,30 @@ export default function PartnerDetailModal({
 
   const [selectedActivity, setSelectedActivity] = useState<string>("");
   const [selectedHub, setSelectedHub] = useState<string>("");
-  const [durationMinutes, setDurationMinutes] = useState<30 | 60 | 120>(60);
+  const [durationMinutes, setDurationMinutes] = useState<30 | 60 | 120 | 180>(60);
   const [womenOnlyRequested, setWomenOnlyRequested] = useState(false);
   const [seekerNote, setSeekerNote] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [submittedRequestId, setSubmittedRequestId] = useState<string | null>(null);
+  const [showReviews, setShowReviews] = useState(false);
 
   useEffect(() => {
     if (!partner) return;
     setSelectedActivity(
       initialDraft?.selectedActivity || partner.activities[0] || "Curated Experience"
     );
-    setSelectedHub(
-      initialDraft?.selectedHub && partner.hubs.includes(initialDraft.selectedHub)
-        ? initialDraft.selectedHub
-        : partner.hubs[0] || partner.city
-    );
+    const draftHubLower = (initialDraft?.selectedHub || "").toLowerCase();
+    const matchedPartnerHub =
+      draftHubLower && draftHubLower !== "all"
+        ? partner.hubs.find(
+            (h) =>
+              h.toLowerCase() === draftHubLower ||
+              h.toLowerCase().includes(draftHubLower.split(" ")[0])
+          )
+        : undefined;
+    setSelectedHub(matchedPartnerHub || partner.hubs[0] || partner.city);
     setDurationMinutes(initialDraft?.durationMinutes || 60);
     setWomenOnlyRequested(Boolean(initialDraft?.womenOnlyRequested));
     setCustomDate(initialDraft?.customDate || getTodayIso());
@@ -94,6 +102,7 @@ export default function PartnerDetailModal({
     setSeekerNote(initialDraft?.seekerNote || "");
     setErrorMsg(null);
     setSubmittedRequestId(null);
+    setShowReviews(false);
     setSelectedSlotId(initialDraft?.selectedSlotId || "");
 
     const unsubSlots = subscribePartnerOpenSlots(partner.partnerId, (slots) => {
@@ -121,12 +130,18 @@ export default function PartnerDetailModal({
 
   if (!partner) return null;
 
+  const pricing3h =
+    partner.pricing3hInr ??
+    Math.round((partner.pricing2hInr || partner.pricing1hInr * 2) + partner.pricing1hInr);
+
   const selectedPrice =
     durationMinutes === 30
       ? partner.pricing30mInr
       : durationMinutes === 60
       ? partner.pricing1hInr
-      : partner.pricing2hInr;
+      : durationMinutes === 120
+      ? partner.pricing2hInr
+      : pricing3h;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,31 +202,29 @@ export default function PartnerDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div className="bg-white border border-[#0B1230]/15 rounded-3xl max-w-2xl w-full shadow-[0_28px_70px_-24px_rgba(1,28,146,0.5)] overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
+    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+      <div className="bg-white border border-[#0B1230]/10 rounded-3xl max-w-3xl w-full shadow-[0_32px_80px_-24px_rgba(1,28,146,0.5)] overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
         {/* Header */}
-        <div className="hh-dark-grid text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-white/10">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="hh-dark-grid text-white px-6 sm:px-8 py-5 sm:py-6 flex items-center justify-between gap-4 border-b border-white/10">
+          <div className="flex items-center gap-4 min-w-0">
             <PartnerPhotoBadge
               unlocked={false}
               name={partner.displayName}
-              sizeClass="w-12 h-12"
+              sizeClass="w-14 h-14"
               tone="dark"
             />
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <h3 className="font-display text-lg sm:text-xl font-extrabold truncate">
                   {partner.displayName}
                 </h3>
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#19C37D] text-[#0B1230] shrink-0">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#19C37D] shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5" />
                   Verified
                 </span>
               </div>
-              <p className="text-xs text-white/80 truncate tabular-nums">
-                {partner.city} · ★ {partner.ratingAvg.toFixed(1)} ({partner.reviewCount} reviews) · {partner.completedCount} hangouts
-              </p>
-              <p className="text-[11px] font-semibold text-[#FFC83D] truncate mt-0.5">
-                Photo unlocks automatically once partner accepts your request
+              <p className="text-xs text-white/75 truncate tabular-nums mt-0.5">
+                {partner.city} · ★ {partner.ratingAvg.toFixed(1)} · {partner.completedCount} hangouts · Photo unlocks on accept
               </p>
             </div>
           </div>
@@ -219,7 +232,7 @@ export default function PartnerDetailModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             aria-label="Close partner details"
           >
             <X className="w-4 h-4" />
@@ -227,25 +240,25 @@ export default function PartnerDetailModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+        <div className="p-6 sm:p-8 overflow-y-auto space-y-6">
           {submittedRequestId ? (
-            <div className="p-6 rounded-2xl bg-[#19C37D]/15 border border-[#19C37D] text-center space-y-3">
-              <CheckCircle2 className="w-10 h-10 text-[#19C37D] mx-auto" />
-              <h4 className="font-display text-xl font-bold text-[#0B1230]">
-                Booking Request Sent Automatically!
-              </h4>
-              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed max-w-md mx-auto">
-                Request <strong className="font-mono text-[#0B1230]">{submittedRequestId}</strong> has been sent directly to{" "}
-                <strong>{partner.displayName}</strong>
-                {activeSlot
-                  ? ` and locked slot ${activeSlot.date} (${activeSlot.startTime} IST) to prevent double-booking.`
-                  : "."}{" "}
-                You&apos;ll get an instant in-app notification in your Seeker Workspace as soon as they accept or propose an alternative time.
-              </p>
+            <div className="py-8 px-4 text-center space-y-5 max-w-sm mx-auto">
+              <div className="w-12 h-12 rounded-full bg-[#19C37D]/15 text-[#108A54] flex items-center justify-center mx-auto">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h4 className="font-display text-2xl font-extrabold text-[#0B1230]">
+                  Request Sent
+                </h4>
+                <p className="text-sm text-[#475569] leading-relaxed">
+                  Sent to <strong className="text-[#0B1230]">{partner.displayName}</strong>
+                  {activeSlot ? ` for ${activeSlot.date} · ${activeSlot.startTime}` : ""}. Photo unlocks once accepted.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-6 py-2.5 rounded-full bg-[#0A2EB8] text-white font-bold text-xs cursor-pointer"
+                className="min-h-[44px] px-8 py-2.5 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] text-white font-bold text-sm cursor-pointer transition-colors"
               >
                 Done
               </button>
@@ -253,7 +266,7 @@ export default function PartnerDetailModal({
           ) : (
             <>
               {/* Bio & Skills */}
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {partner.bio && (
                   <p className="text-sm text-[#475569] leading-relaxed">
                     {partner.bio}
@@ -261,24 +274,81 @@ export default function PartnerDetailModal({
                 )}
 
                 {partner.skills.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {partner.skills.map((s) => (
-                      <span
-                        key={s}
-                        className="px-2.5 py-1 rounded-md bg-[#F3F7FF] border border-[#0A2EB8]/15 text-[11px] font-semibold text-[#011C92]"
-                      >
-                        {s}
-                      </span>
-                    ))}
+                  <p className="text-xs font-semibold text-[#011C92]">
+                    {partner.skills.join(" · ")}
+                  </p>
+                )}
+              </div>
+
+              {/* Click-to-Reveal Ratings & Seeker Reviews (Hidden by Default) */}
+              <div className="rounded-2xl border border-[#0B1230]/10 bg-[#F9FBFF]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setShowReviews((prev) => !prev);
+                  }}
+                  aria-expanded={showReviews}
+                  className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#F3F7FF] rounded-2xl transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Star className="w-4 h-4 fill-[#FFC83D] text-[#FFC83D] shrink-0" />
+                    <span className="font-display text-sm font-bold text-[#0B1230] tabular-nums">
+                      {partner.ratingAvg.toFixed(1)} rating
+                    </span>
+                    <span className="text-xs text-[#475569]">
+                      · {reviews.length} verified review{reviews.length === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0A2EB8] shrink-0">
+                    <span>{showReviews ? "Hide reviews" : "View reviews"}</span>
+                    {showReviews ? (
+                      <ChevronUp className="w-4 h-4" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4" />
+                    )}
+                  </span>
+                </button>
+
+                {showReviews && (
+                  <div className="px-5 pb-5 pt-2 border-t border-[#0B1230]/8">
+                    {reviews.length === 0 ? (
+                      <p className="text-xs text-[#64748B] py-2">
+                        No written reviews yet ({partner.completedCount} completed hangouts). Reviews unlock after a completed session.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#0B1230]/8 max-h-52 overflow-y-auto pr-1">
+                        {reviews.slice(0, 5).map((rev) => (
+                          <div
+                            key={rev.reviewId}
+                            className="py-3.5 first:pt-2 last:pb-0 text-xs space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#0B1230]">{rev.seekerName}</span>
+                              <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8] tabular-nums">
+                                <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
+                                {rev.rating.toFixed(1)}
+                              </span>
+                            </div>
+                            <p className="text-[#475569] leading-relaxed">{rev.comment}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Request Form */}
-              <form onSubmit={handleSubmit} className="space-y-4 border-t border-[#0B1230]/10 pt-4">
-                <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0A2EB8]">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Select Activity, Hub &amp; Live Availability</span>
+              {/* Request Form — Seeker Sets Terms & Hires */}
+              <form onSubmit={handleSubmit} className="space-y-4 border-t border-[#0B1230]/8 pt-5">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#0A2EB8]">
+                    <Sparkles className="w-4 h-4" />
+                    <span>Your Hangout Terms (Seeker in Command)</span>
+                  </div>
+                  <p className="text-[11px] text-[#475569] mt-0.5">
+                    Set the activity, public spot, time slot, and budget you want to pay.
+                  </p>
                 </div>
 
                 {errorMsg && (
@@ -323,11 +393,12 @@ export default function PartnerDetailModal({
                 {/* Duration & Live Partner Pricing */}
                 <div>
                   <span className="text-xs font-bold block mb-1.5">Duration &amp; Rate</span>
-                  <div className="grid grid-cols-3 gap-2.5 tabular-nums">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
                     {[
                       { mins: 30 as const, label: "30 min", price: partner.pricing30mInr },
                       { mins: 60 as const, label: "1 hr", price: partner.pricing1hInr },
                       { mins: 120 as const, label: "2 hrs", price: partner.pricing2hInr },
+                      { mins: 180 as const, label: "3 hrs", price: pricing3h },
                     ].map((opt) => (
                       <button
                         key={opt.mins}
@@ -447,54 +518,18 @@ export default function PartnerDetailModal({
                     className="w-full py-3.5 px-6 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer shadow-sm disabled:opacity-60"
                   >
                     {submitting
-                      ? "Locking Slot & Sending Request..."
+                      ? "Sending Hire Request..."
                       : firebaseUser && userProfile
-                      ? `Send Booking Request · ₹${selectedPrice}`
-                      : `Book ${partner.displayName} · ₹${selectedPrice} →`}
+                      ? `Hire ${partner.displayName} · ₹${selectedPrice}`
+                      : `Continue to Hire ${partner.displayName} · ₹${selectedPrice} →`}
                   </button>
                   {(!firebaseUser || !userProfile) && (
                     <p className="text-[11px] text-center text-[#475569]">
-                      Next: quick member onboarding &amp; KYC setup to confirm your request with {partner.displayName}.
+                      Next: quick sign-in to send your hire request to {partner.displayName}.
                     </p>
                   )}
                 </div>
               </form>
-
-              {/* Published Reviews */}
-              <div className="border-t border-[#0B1230]/10 pt-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#475569]">
-                    Published Seeker Reviews ({reviews.length})
-                  </h4>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#19C37D]">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    Verified completed hangouts
-                  </span>
-                </div>
-                {reviews.length === 0 ? (
-                  <p className="text-xs text-[#475569]">
-                    No reviews submitted yet. Reviews unlock automatically after a completed hangout.
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {reviews.slice(0, 4).map((rev) => (
-                      <div
-                        key={rev.reviewId}
-                        className="p-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/10 text-xs space-y-1"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-[#0B1230]">{rev.seekerName}</span>
-                          <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8]">
-                            <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
-                            {rev.rating.toFixed(1)}
-                          </span>
-                        </div>
-                        <p className="text-[#475569]">{rev.comment}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
             </>
           )}
         </div>

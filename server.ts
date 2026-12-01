@@ -90,6 +90,12 @@ async function startServer() {
   // JSON parser for incoming API payloads
   app.use(express.json());
 
+  // Allow Firebase Google Auth popups to retain window.opener communication across origins
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    next();
+  });
+
   // Server-verified current session check
   app.get("/api/auth/me", requireAuth, (req: AuthenticatedRequest, res: Response) => {
     const user = req.authUser!;
@@ -233,11 +239,11 @@ async function startServer() {
         }
 
         const numericAmount = Number(amountInr);
-        if (!Number.isFinite(numericAmount) || numericAmount < 0 || numericAmount > 100000) {
+        if (!Number.isFinite(numericAmount) || numericAmount < 0 || numericAmount > 150000) {
           return res.status(400).json({ error: "Invalid INR amount requested." });
         }
 
-        const allowedDurations = new Set([30, 60, 120]);
+        const allowedDurations = new Set([30, 60, 120, 180]);
         if (!allowedDurations.has(Number(durationMinutes))) {
           return res.status(400).json({ error: "Unsupported session duration." });
         }
@@ -632,6 +638,7 @@ async function startServer() {
   }
 
   function computeBluePointsForDuration(durationKey: unknown): number {
+    if (durationKey === "3h") return 300;
     if (durationKey === "2h") return 200;
     if (durationKey === "1h") return 100;
     return 50;

@@ -118,7 +118,7 @@ export async function createServerPaymentOrder(input: {
   partnerUid: string;
   partnerId: string;
   amountInr: number;
-  durationMinutes: 30 | 60 | 120;
+  durationMinutes: 30 | 60 | 120 | 180;
   preferredGateway?: "razorpay" | "stripe";
 }): Promise<ServerOrderResponse> {
   const headers = await getBearerHeaders();
@@ -134,11 +134,12 @@ export async function createServerPaymentOrder(input: {
   return data as ServerOrderResponse;
 }
 
-function durationMinutesToMeta(mins: 30 | 60 | 120): {
+function durationMinutesToMeta(mins: 30 | 60 | 120 | 180): {
   durationKey: DurationKey;
-  durationLabel: "30 min" | "1 hr" | "2 hrs";
+  durationLabel: "30 min" | "1 hr" | "2 hrs" | "3 hrs";
 } {
   if (mins === 30) return { durationKey: "30m", durationLabel: "30 min" };
+  if (mins === 180) return { durationKey: "3h", durationLabel: "3 hrs" };
   if (mins === 120) return { durationKey: "2h", durationLabel: "2 hrs" };
   return { durationKey: "1h", durationLabel: "1 hr" };
 }

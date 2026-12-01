@@ -5,27 +5,25 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  FileText,
+  ExternalLink,
   Lock,
   MailCheck,
   Phone,
   RefreshCw,
   ShieldCheck,
   Sparkles,
-  Upload,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { User } from "firebase/auth";
 import {
   ActivityCategoryId,
-  GovtIdType,
   ProfileFormSubmission,
   UserGender,
   UserRole,
   useAuth,
 } from "../contexts/AuthContext";
-import { uploadKycDocument } from "../lib/storage";
+import { formatGoogleAuthError } from "../lib/firebase";
 import { audio } from "../utils/audio";
 import type { CompanionProfile } from "../App";
 import type { PartnerProfileRecord } from "../lib/partners";
@@ -42,7 +40,7 @@ interface AuthBookingGateModalProps {
 }
 
 type ModalTab = "signup" | "signin" | "reset";
-type SignupStep = "basics" | "vibe" | "kyc";
+type SignupStep = "basics" | "vibe";
 
 const ACTIVITIES_LIST: { id: ActivityCategoryId; label: string; slot: string }[] = [
   { id: "running", label: "Running buddy", slot: "Weekday mornings" },
@@ -105,6 +103,8 @@ export default function AuthBookingGateModal({
     firebaseUser,
     userProfile,
     isEmailVerified,
+    redirectError,
+    clearRedirectError,
     signInWithGoogle,
     signInWithEmail,
     registerWithEmail,
@@ -112,7 +112,6 @@ export default function AuthBookingGateModal({
     refreshAuthUser,
     sendPasswordReset,
     saveProfileAfterAuth,
-    submitPostProfileKyc,
     logout,
   } = useAuth();
 
@@ -120,7 +119,7 @@ export default function AuthBookingGateModal({
   const [step, setStep] = useState<SignupStep>("basics");
   const [role, setRole] = useState<UserRole>(defaultRole);
 
-  // Profile Basics (created first, before KYC)
+  // Profile Basics
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -143,13 +142,6 @@ export default function AuthBookingGateModal({
     "Saturday morning",
   ]);
 
-  // Post-Profile KYC (Step 3 — only unlocked after profile is made)
-  const [govtIdType, setGovtIdType] = useState<GovtIdType>("Aadhaar");
-  const [govtIdLast4, setGovtIdLast4] = useState("");
-  const [emergencyContact, setEmergencyContact] = useState("");
-  const [kycDocPath, setKycDocPath] = useState<string | undefined>(undefined);
-  const [uploadingKyc, setUploadingKyc] = useState(false);
-
   // Sign-in / Reset state
   const [signinEmail, setSigninEmail] = useState("");
   const [signinPassword, setSigninPassword] = useState("");
@@ -157,17 +149,33 @@ export default function AuthBookingGateModal({
 
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showNewTabFallback, setShowNewTabFallback] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setTab(initialMode);
+      if (firebaseUser && isEmailVerified && !userProfile) {
+        setTab("signup");
+        setStep("basics");
+      } else {
+        setTab(initialMode);
+        setStep("basics");
+      }
       setRole(defaultRole);
-      setStep(userProfile ? "kyc" : "basics");
       setErrorMsg(null);
+      setShowNewTabFallback(false);
       setStatusMsg(null);
     }
-  }, [isOpen, initialMode, defaultRole, userProfile]);
+  }, [isOpen, initialMode, defaultRole, firebaseUser, isEmailVerified, userProfile]);
+
+  useEffect(() => {
+    if (isOpen && redirectError) {
+      const formatted = formatGoogleAuthError(redirectError);
+      setErrorMsg(formatted.message);
+      setShowNewTabFallback(formatted.showNewTabOption);
+      clearRedirectError();
+    }
+  }, [isOpen, redirectError, clearRedirectError]);
 
   useEffect(() => {
     if (firebaseUser) {
@@ -183,10 +191,6 @@ export default function AuthBookingGateModal({
       setCity(userProfile.city);
       setPreferredHub(userProfile.preferredHub);
       setInterests(userProfile.interests);
-      if (userProfile.govtIdType) setGovtIdType(userProfile.govtIdType);
-      if (userProfile.govtIdLast4) setGovtIdLast4(userProfile.govtIdLast4);
-      if (userProfile.emergencyContact) setEmergencyContact(userProfile.emergencyContact);
-      if (userProfile.kycDocPath) setKycDocPath(userProfile.kycDocPath);
       if (userProfile.upiId) setPartnerUpi(userProfile.upiId);
       if (userProfile.bio) setPartnerBio(userProfile.bio);
     }
@@ -210,30 +214,30 @@ export default function AuthBookingGateModal({
 
   const handleGoogleAuth = async () => {
     setErrorMsg(null);
+    setShowNewTabFallback(false);
     setStatusMsg(null);
     setBusy(true);
     audio.playClick();
     try {
-      const { user, hasProfile } = await signInWithGoogle();
-      if (hasProfile) {
+      const res = await signInWithGoogle();
+      if (res.redirected) {
+        setStatusMsg("Redirecting to Google Sign-In...");
+        return;
+      }
+      if (res.hasProfile) {
         audio.playSuccess();
         onAuthenticatedReady();
         return;
       }
-      if (user.displayName) setName(user.displayName);
-      if (user.email) setEmail(user.email);
+      if (res.user?.displayName) setName(res.user.displayName);
+      if (res.user?.email) setEmail(res.user.email);
       setTab("signup");
       setStep("basics");
       setStatusMsg("Google connected! Add your phone & hub to finish setting up your profile.");
-    } catch (err: any) {
-      const msg = String(err?.code || err?.message || "");
-      if (msg.includes("popup-closed-by-user")) {
-        setErrorMsg("Sign-in window closed before completing. Please try again.");
-      } else if (msg.includes("popup-blocked")) {
-        setErrorMsg("Browser blocked the popup. Allow popups for this site and try again.");
-      } else {
-        setErrorMsg(msg || "Google sign-in could not complete.");
-      }
+    } catch (err: unknown) {
+      const formatted = formatGoogleAuthError(err);
+      setErrorMsg(formatted.message);
+      setShowNewTabFallback(formatted.showNewTabOption);
     } finally {
       setBusy(false);
     }
@@ -410,10 +414,7 @@ export default function AuthBookingGateModal({
       }).catch(() => {});
 
       audio.playSuccess();
-      setStatusMsg(
-        "Your profile is live! Now let's complete your quick KYC check so your account gets verified."
-      );
-      setStep("kyc");
+      onAuthenticatedReady();
     } catch (err: any) {
       const msg = String(err?.code || err?.message || "Could not create your profile.");
       if (msg.includes("email-already-in-use")) {
@@ -428,58 +429,7 @@ export default function AuthBookingGateModal({
     }
   };
 
-  const handleKycDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setErrorMsg(null);
-    setUploadingKyc(true);
-    try {
-      const res = await uploadKycDocument(file, role === "partner" ? "partner_kyc" : "seeker_kyc");
-      setKycDocPath(res.storagePath);
-      audio.playSuccess();
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Could not upload document. Use JPG, PNG, WebP, or PDF (max 5 MB).");
-    } finally {
-      setUploadingKyc(false);
-      e.target.value = "";
-    }
-  };
-
-  const handleSubmitKyc = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!firebaseUser) return;
-    setErrorMsg(null);
-
-    const cleanLast4 = govtIdLast4.replace(/\D/g, "");
-    if (cleanLast4.length !== 4) {
-      setErrorMsg("Please enter the last 4 digits of your Government ID.");
-      return;
-    }
-    const cleanEmergency = emergencyContact.replace(/\D/g, "");
-    if (cleanEmergency.length < 10) {
-      setErrorMsg("Please enter a valid 10-digit Emergency Contact number.");
-      return;
-    }
-
-    setBusy(true);
-    audio.playClick();
-    try {
-      await submitPostProfileKyc(firebaseUser, {
-        govtIdType,
-        govtIdLast4: cleanLast4,
-        emergencyContact: cleanEmergency.slice(-10),
-        kycDocPath,
-      });
-      audio.playSuccess();
-      onAuthenticatedReady();
-    } catch (err: any) {
-      setErrorMsg(err?.message || "Could not submit KYC details.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const stepIndex = step === "basics" ? 1 : step === "vibe" ? 2 : 3;
+  const stepIndex = step === "basics" ? 1 : 2;
   const awaitingEmailInbox = Boolean(firebaseUser && !isEmailVerified);
 
   return (
@@ -498,9 +448,7 @@ export default function AuthBookingGateModal({
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FFC83D]">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>
-                  {step === "kyc" && tab === "signup"
-                    ? "Step 3 of 3 · Start KYC"
-                    : pendingPartner || pendingExperience
+                  {pendingPartner || pendingExperience
                     ? "Member Onboarding · Booking Selection Locked"
                     : "Happy Hangouts"}
                 </span>
@@ -510,8 +458,6 @@ export default function AuthBookingGateModal({
                   ? "Welcome Back"
                   : tab === "reset"
                   ? "Reset Your Password"
-                  : step === "kyc"
-                  ? "Start Your KYC Verification"
                   : step === "vibe"
                   ? "Pick Your Hangout Vibe"
                   : "Create Your Profile"}
@@ -531,13 +477,12 @@ export default function AuthBookingGateModal({
             </button>
           </div>
 
-          {/* 3-Step Visual Progress Bar during Signup */}
+          {/* 2-Step Visual Progress Bar during Signup */}
           {tab === "signup" && !awaitingEmailInbox && (
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
               {[
                 { idx: 1, label: "1. Profile" },
                 { idx: 2, label: "2. Interests" },
-                { idx: 3, label: "3. Start KYC" },
               ].map((item) => {
                 const active = stepIndex === item.idx;
                 const done = stepIndex > item.idx;
@@ -614,8 +559,8 @@ export default function AuthBookingGateModal({
           </div>
         )}
 
-        {/* Mode Tabs (hidden once profile is created and user enters KYC step) */}
-        {step !== "kyc" && !awaitingEmailInbox && tab !== "reset" && (
+        {/* Mode Tabs */}
+        {!awaitingEmailInbox && tab !== "reset" && (
           <div className="px-5 sm:px-6 pt-4 pb-1 shrink-0">
             <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F3F7FF] border border-[#0A2EB8]/10">
               <button
@@ -662,9 +607,22 @@ export default function AuthBookingGateModal({
           )}
 
           {errorMsg && (
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
+            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs font-semibold space-y-2.5">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+              {showNewTabFallback && (
+                <a
+                  href="/auth?tab=signin"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0A2EB8] text-white text-[11px] font-bold hover:bg-[#011C92] transition-colors"
+                >
+                  <span>Open Sign-In in New Tab</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
             </div>
           )}
 
@@ -1212,7 +1170,7 @@ export default function AuthBookingGateModal({
 
                 <p className="text-xs text-[#475569] flex items-center gap-2 px-1">
                   <ShieldCheck className="w-4 h-4 text-[#19C37D] shrink-0" />
-                  <span>Your profile is created first — KYC verification starts right after.</span>
+                  <span>KYC verification is done later from your Profile once your profile is set up.</span>
                 </p>
 
                 <button
@@ -1224,143 +1182,13 @@ export default function AuthBookingGateModal({
                     {busy
                       ? "Creating Profile..."
                       : role === "partner"
-                      ? "Create Partner Profile & Start KYC"
-                      : "Create Profile & Start KYC"}
+                      ? "Create Partner Profile"
+                      : "Create Profile & Continue"}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </motion.form>
-            ) : (
-              <motion.form
-                key="signup-step-3-kyc"
-                initial={{ opacity: 0, x: 12 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -12 }}
-                onSubmit={handleSubmitKyc}
-                className="space-y-4"
-              >
-                <div className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-4 flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-[#19C37D]/20 text-[#0B1230] flex items-center justify-center shrink-0">
-                    <ShieldCheck className="w-5 h-5 text-[#19C37D]" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-bold text-[#0B1230]">
-                      Profile Created for {userProfile?.name || name}
-                    </p>
-                    <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">
-                      Now complete your KYC check to verify your identity for bookings and{" "}
-                      {role === "partner" ? "hosting hangouts." : "in-person meetups."}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0B1230] mb-1">
-                      Government ID Type *
-                    </label>
-                    <select
-                      value={govtIdType}
-                      onChange={(e) => setGovtIdType(e.target.value as GovtIdType)}
-                      className="w-full"
-                    >
-                      <option value="Aadhaar">Aadhaar</option>
-                      <option value="PAN">PAN Card</option>
-                      <option value="Passport">Passport</option>
-                      <option value="Driving License">Driving License</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#0B1230] mb-1">
-                      Last 4 Digits *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={4}
-                      value={govtIdLast4}
-                      onChange={(e) => setGovtIdLast4(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                      placeholder="4829"
-                      className="w-full tabular-nums"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-[#0B1230] mb-1">
-                      Trusted Emergency Contact (+91) *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={emergencyContact}
-                      onChange={(e) =>
-                        setEmergencyContact(e.target.value.replace(/[^\d]/g, "").slice(0, 10))
-                      }
-                      placeholder="10-digit family or friend number"
-                      className="w-full tabular-nums"
-                    />
-                  </div>
-                </div>
-
-                <div className="border border-dashed border-[#0A2EB8]/25 rounded-2xl p-4 bg-[#F3F7FF]/50 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#0B1230]">
-                        Upload ID Document (Optional now)
-                      </p>
-                      <p className="text-[11px] text-[#475569]">
-                        Private encrypted storage · JPG, PNG, WebP or PDF
-                      </p>
-                    </div>
-                    <label className="px-3.5 py-2 rounded-full bg-white border border-[#0A2EB8]/25 hover:border-[#0A2EB8] text-[#0A2EB8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{uploadingKyc ? "Uploading..." : kycDocPath ? "Uploaded ✓" : "Upload ID"}</span>
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,application/pdf"
-                        onChange={handleKycDocUpload}
-                        disabled={uploadingKyc}
-                        className="sr-only"
-                      />
-                    </label>
-                  </div>
-                  {kycDocPath && (
-                    <p className="text-[11px] font-semibold text-[#19C37D] flex items-center gap-1.5 truncate">
-                      <FileText className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Attached: {kycDocPath.split("/").pop()}</span>
-                    </p>
-                  )}
-                </div>
-
-                <div className="space-y-2.5 pt-1">
-                  <button
-                    type="submit"
-                    disabled={busy || uploadingKyc}
-                    className="w-full min-h-[48px] px-6 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] disabled:opacity-60 text-[#0B1230] font-extrabold text-sm shadow-sm flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>
-                      {busy
-                        ? "Submitting KYC..."
-                        : pendingExperience
-                        ? "Submit KYC & Continue Booking →"
-                        : "Submit KYC & Finish →"}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      audio.playClick();
-                      onAuthenticatedReady();
-                    }}
-                    className="w-full min-h-[40px] text-xs font-semibold text-[#475569] hover:text-[#0A2EB8] cursor-pointer"
-                  >
-                    Skip for now — verify KYC later in my Workspace →
-                  </button>
-                </div>
-              </motion.form>
-            )}
+            ) : null}
           </AnimatePresence>
         </div>
       </motion.div>

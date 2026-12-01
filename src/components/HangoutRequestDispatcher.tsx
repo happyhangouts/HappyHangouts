@@ -1,17 +1,5 @@
 import React from "react";
-import {
-  X,
-  ShieldCheck,
-  MessageCircle,
-  Bell,
-  UserCheck,
-  CheckCircle2,
-  MapPin,
-  Clock,
-  Calendar,
-  Sparkles,
-  Loader2
-} from "lucide-react";
+import { X, CheckCircle2, MessageCircle, Sparkles, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 import { audio } from "../utils/audio";
 import { CompanionProfile } from "../App";
@@ -60,9 +48,7 @@ export default function HangoutRequestDispatcher({
   onAutoAcceptNow,
 }: HangoutRequestDispatcherProps) {
   const activePartnerName = womenOnly ? companion.womenCaptainName : companion.name;
-  const bookingModeTag = womenOnly
-    ? " [WOMEN-ONLY PREFERENCE — Female Hangout Partner]"
-    : "";
+  const bookingModeTag = womenOnly ? " (Women-Only)" : "";
 
   const waMessage =
     `Hi Happy Hangouts! Booking Request (${bookingId || "New"}):\n` +
@@ -77,204 +63,158 @@ export default function HangoutRequestDispatcher({
   const waUrl = `https://wa.me/917217813236?text=${encodeURIComponent(waMessage)}`;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-[#0B1230]/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
       <motion.div
-        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        initial={{ opacity: 0, scale: 0.97, y: 10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.96, y: 12 }}
-        className="bg-white border border-[#0B1230]/15 rounded-3xl max-w-lg w-full shadow-2xl overflow-y-auto max-h-[92vh] relative my-auto text-[#0B1230]"
+        exit={{ opacity: 0, scale: 0.97, y: 10 }}
+        transition={{ duration: 0.18 }}
+        className="bg-white border border-[#0B1230]/10 rounded-3xl max-w-md w-full shadow-[0_32px_80px_-24px_rgba(1,28,146,0.4)] p-7 sm:p-9 relative my-auto text-[#0B1230] space-y-7"
       >
-        {/* Top Header */}
-        <div className="bg-[#011C92] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
-              <Bell className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#FFC83D] block">
-                Automated In-App Dispatch
-              </span>
-              <h3 className="font-serif text-lg sm:text-xl font-bold text-white leading-tight truncate">
-                Booking Request Dispatched
-              </h3>
-            </div>
-          </div>
+        {/* Minimal Header */}
+        <button
+          type="button"
+          onClick={() => {
+            audio.playClick();
+            onClose();
+          }}
+          className="absolute top-5 right-5 w-11 h-11 rounded-full hover:bg-[#F3F7FF] text-[#475569] hover:text-[#0B1230] flex items-center justify-center transition-colors cursor-pointer"
+          aria-label="Close"
+        >
+          <X className="w-4 h-4" />
+        </button>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-full bg-white/15 hover:bg-white/25 transition-colors cursor-pointer text-white shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+        <div className="space-y-3 pr-8">
+          <div className="w-11 h-11 rounded-full bg-[#19C37D]/15 text-[#108A54] flex items-center justify-center">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-display text-2xl font-extrabold text-[#0B1230] tracking-tight">
+              Request Sent
+            </h3>
+            <p className="text-sm text-[#475569] leading-relaxed">
+              Sent to <strong className="text-[#0B1230]">{activePartnerName}</strong>. Photo unlocks once they accept.
+            </p>
+          </div>
         </div>
 
-        {/* Main Content */}
-        <div className="p-5 sm:p-6 space-y-5">
-          {/* Team Notified Confirmation Banner */}
-          <div className="bg-[#19C37D]/10 border border-[#19C37D]/40 rounded-2xl p-4 flex items-start gap-3">
-            <CheckCircle2 className="w-5 h-5 text-[#19C37D] shrink-0 mt-0.5" />
-            <div className="text-xs leading-relaxed text-[#0B1230]">
-              <p className="font-bold text-sm text-[#0B1230] mb-1">
-                Notification dispatched to +91 72178 13236 &amp; happyhangouts.life@gmail.com
-              </p>
-              <p>
-                <strong>{seekerName}</strong> wants to hire{" "}
-                <strong>{activePartnerName}</strong> for{" "}
-                <strong>{companion.experienceTitle}</strong> ({durationLabel} · ₹
-                {durationPrice}) on{" "}
-                <strong>
-                  {meetingDate} · {meetingTime}
-                </strong>{" "}
-                at <strong>{meetingLocation}</strong>.
-              </p>
-            </div>
+        {/* Clean Hairline Summary (Zero nested cards) */}
+        <dl className="border-y border-[#0B1230]/10 divide-y divide-[#0B1230]/8 text-sm">
+          <div className="py-3.5 flex items-baseline justify-between gap-4">
+            <dt className="text-xs font-medium text-[#64748B] shrink-0">Experience</dt>
+            <dd className="font-semibold text-[#0B1230] text-right truncate">
+              {companion.experienceTitle}
+            </dd>
           </div>
 
-          {/* Structured Request Details */}
-          <div className="bg-[#F8FAFC] border border-[#0B1230]/10 rounded-2xl p-4 space-y-2.5 text-xs">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#0B1230]/8">
-              <span className="text-[#475569] font-medium">Requested Activity</span>
-              <span className="font-bold text-[#0B1230] text-right">
-                {companion.experienceTitle}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#475569] font-medium">Hangout Partner</span>
-              <span className="font-bold text-[#0A2EB8] text-right">
-                {activePartnerName}
-                {womenOnly ? " (Women-Only)" : ""}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#475569] font-medium inline-flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                Time Period
-              </span>
-              <span className="font-semibold text-[#0B1230] text-right">
-                {meetingDate} · {meetingTime}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#475569] font-medium inline-flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                Duration &amp; Rate
-              </span>
-              <span className="font-bold text-[#0B1230] tabular-nums">
-                {durationLabel} · ₹{durationPrice}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[#475569] font-medium inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                Location
-              </span>
-              <span className="font-semibold text-[#0B1230] text-right">
-                {meetingLocation}
-              </span>
-            </div>
-
-            {happyKeyPin && (
-              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#0B1230]/8">
-                <span className="text-[#475569] font-medium">Check-In PIN</span>
-                <span className="font-mono font-bold text-[#0A2EB8] tabular-nums">
-                  {happyKeyPin}
-                </span>
-              </div>
-            )}
+          <div className="py-3.5 flex items-baseline justify-between gap-4">
+            <dt className="text-xs font-medium text-[#64748B] shrink-0">When</dt>
+            <dd className="font-semibold text-[#0B1230] text-right">
+              {meetingDate} · {meetingTime}
+            </dd>
           </div>
 
-          {/* Automated Coordination Steps */}
-          <div className="space-y-2 text-xs text-[#475569] bg-white border border-[#0B1230]/10 rounded-2xl p-4">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#0A2EB8] block">
-              How Automated Confirmation Works
-            </span>
-            <p>
-              1. Your request routes directly to Hangout Partner{" "}
-              <strong className="text-[#0B1230]">{activePartnerName}</strong> for {meetingTime}.
-            </p>
-            <p>
-              2. As soon as your Partner accepts or proposes an updated slot, your Seeker Workspace updates automatically in real time so you can approve final terms &amp; proceed.
-            </p>
-            <p>
-              3. Requests require 2+ hours notice, and cancellations are locked within 1 hour of start time.
-            </p>
+          <div className="py-3.5 flex items-baseline justify-between gap-4">
+            <dt className="text-xs font-medium text-[#64748B] shrink-0">Where</dt>
+            <dd className="font-semibold text-[#0B1230] text-right">
+              {meetingLocation}
+            </dd>
           </div>
 
-          {/* Actions */}
-          <div className="space-y-2.5 pt-1">
-            {bookingId && canAutoAccept && onAutoAcceptNow && (
-              <button
-                type="button"
-                disabled={autoAcceptBusy}
-                onClick={() => {
-                  audio.playClick();
-                  onAutoAcceptNow();
-                }}
-                className="w-full min-h-[46px] py-3.5 px-5 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] disabled:opacity-60 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md"
-              >
-                {autoAcceptBusy ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Auto-Accepting Booking...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4 text-[#FFC83D]" />
-                    <span>Auto-Accept &amp; Open Happy Key →</span>
-                  </>
-                )}
-              </button>
-            )}
+          <div className="py-3.5 flex items-baseline justify-between gap-4">
+            <dt className="text-xs font-medium text-[#64748B] shrink-0">Total</dt>
+            <dd className="font-display font-extrabold text-[#0B1230] tabular-nums text-right">
+              {durationLabel} · ₹{durationPrice}
+            </dd>
+          </div>
 
+          {happyKeyPin && (
+            <div className="py-3.5 flex items-baseline justify-between gap-4">
+              <dt className="text-xs font-medium text-[#64748B] shrink-0">Check-In PIN</dt>
+              <dd className="font-mono font-bold text-[#0A2EB8] tabular-nums">
+                {happyKeyPin}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {/* Actions */}
+        <div className="space-y-3">
+          {bookingId && canAutoAccept && onAutoAcceptNow ? (
+            <button
+              type="button"
+              disabled={autoAcceptBusy}
+              onClick={() => {
+                audio.playClick();
+                onAutoAcceptNow();
+              }}
+              className="w-full min-h-[48px] py-3 px-6 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] disabled:opacity-60 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              {autoAcceptBusy ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Opening Happy Key...</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 text-[#FFC83D]" />
+                  <span>Auto-Accept &amp; Open Happy Key</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                audio.playClick();
+                onClose();
+              }}
+              className="w-full min-h-[48px] py-3 px-6 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer transition-colors"
+            >
+              Done
+            </button>
+          )}
+
+          <div className="flex items-center justify-between gap-3 pt-1">
             <a
               href={waUrl}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => audio.playClick()}
-              className="w-full py-3.5 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[44px] px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A2EB8] hover:underline whitespace-nowrap"
             >
-              <MessageCircle className="w-4 h-4" />
-              <span>Notify Official Number on WhatsApp (+91 72178 13236)</span>
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>WhatsApp Team</span>
             </a>
 
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  audio.playClick();
-                  onClose();
-                  if (onMatchAnother) onMatchAnother();
-                }}
-                className="py-2.5 px-4 rounded-full border border-[#0B1230]/15 hover:border-[#0A2EB8] text-xs font-semibold text-[#0B1230] flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <UserCheck className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                <span>Browse More</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  audio.playClick();
-                  onClose();
-                }}
-                className="py-2.5 px-4 rounded-full border border-[#0B1230]/15 hover:border-[#0A2EB8] text-xs font-semibold text-[#0B1230] cursor-pointer"
-              >
-                Done
-              </button>
+            <div className="flex items-center gap-3">
+              {onMatchAnother && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    onClose();
+                    onMatchAnother();
+                  }}
+                  className="min-h-[44px] px-3 text-xs font-semibold text-[#475569] hover:text-[#0B1230] cursor-pointer whitespace-nowrap"
+                >
+                  Browse More
+                </button>
+              )}
+              {bookingId && canAutoAccept && onAutoAcceptNow && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    onClose();
+                  }}
+                  className="min-h-[44px] px-4 rounded-full border border-[#0B1230]/15 hover:border-[#0B1230]/35 text-xs font-bold text-[#0B1230] cursor-pointer whitespace-nowrap"
+                >
+                  Done
+                </button>
+              )}
             </div>
           </div>
-        </div>
-
-        {/* Safety Footer */}
-        <div className="bg-[#F8FAFC] border-t border-[#0B1230]/8 p-3 text-center text-[11px] text-[#475569] flex items-center justify-center gap-1.5 font-medium">
-          <ShieldCheck className="w-3.5 h-3.5 text-[#19C37D] shrink-0" />
-          <span>Public Venues Only · Automated In-App Workflow · ₹99 / ₹199 / ₹449</span>
         </div>
       </motion.div>
     </div>

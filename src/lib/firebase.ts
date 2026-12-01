@@ -1,5 +1,10 @@
 import { initializeApp } from "firebase/app";
-import { getAuth, GoogleAuthProvider } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+} from "firebase/auth";
 import { getFirestore, doc, getDocFromServer } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
 import firebaseConfig from "../../firebase-applet-config.json";
@@ -13,9 +18,99 @@ export const ADMIN_EMAILS = ["happyhangouts.life@gmail.com", "mubaarqaan@gmail.c
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Memory fallback is handled automatically by Firebase Auth in restricted contexts
+});
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope("email");
+googleProvider.addScope("profile");
 googleProvider.setCustomParameters({ prompt: "select_account" });
+
+export function isEmbeddedInIframe(): boolean {
+  try {
+    return typeof window !== "undefined" && window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function formatGoogleAuthError(err: unknown): {
+  code: string;
+  message: string;
+  showNewTabOption: boolean;
+} {
+  const anyErr = err as { code?: string; message?: string } | null;
+  const code = String(anyErr?.code || "");
+  const rawMessage = String(anyErr?.message || "");
+  const combined = `${code} ${rawMessage}`.toLowerCase();
+  const inIframe = isEmbeddedInIframe();
+  const host = typeof window !== "undefined" ? window.location.hostname : "this domain";
+
+  if (combined.includes("popup-blocked")) {
+    return {
+      code: code || "auth/popup-blocked",
+      message: inIframe
+        ? "Your browser blocked the Google Sign-In popup inside the preview frame. Allow popups for this site or open in a new tab to sign in."
+        : "Your browser blocked the Google Sign-In popup. Allow popups for this site and try again.",
+      showNewTabOption: inIframe,
+    };
+  }
+  if (combined.includes("popup-closed-by-user") || combined.includes("cancelled-popup-request")) {
+    return {
+      code: code || "auth/popup-closed-by-user",
+      message: inIframe
+        ? "Google sign-in popup closed before completing. Try again, allow popups, or open in a new tab to sign in."
+        : "Google sign-in window closed before completing. Please try again.",
+      showNewTabOption: inIframe,
+    };
+  }
+  if (combined.includes("unauthorized-domain")) {
+    return {
+      code: "auth/unauthorized-domain",
+      message: `Domain "${host}" is not authorized in Firebase Authentication → Settings → Authorized domains. Add "${host}" there or sign in with Email/Password.`,
+      showNewTabOption: false,
+    };
+  }
+  if (combined.includes("operation-not-allowed")) {
+    return {
+      code: "auth/operation-not-allowed",
+      message:
+        "Google Sign-In is currently disabled in Firebase Console (Authentication → Sign-in method → Google). Enable it or sign in with Email/Password.",
+      showNewTabOption: false,
+    };
+  }
+  if (combined.includes("account-exists-with-different-credential")) {
+    return {
+      code: "auth/account-exists-with-different-credential",
+      message:
+        "An account with this email already exists with a password. Sign in using your email and password below.",
+      showNewTabOption: false,
+    };
+  }
+  if (combined.includes("network-request-failed")) {
+    return {
+      code: "auth/network-request-failed",
+      message: "Network connection interrupted during Google Sign-In. Please check your connection and try again.",
+      showNewTabOption: false,
+    };
+  }
+  if (combined.includes("internal-error")) {
+    return {
+      code: "auth/internal-error",
+      message: inIframe
+        ? "Browser privacy settings blocked the Google Sign-In popup in this frame. Open in a new tab to sign in with Google."
+        : "Google Sign-In hit a browser storage or cookie block. Please allow cookies for accounts.google.com and try again.",
+      showNewTabOption: inIframe,
+    };
+  }
+
+  return {
+    code: code || "auth/unknown",
+    message: rawMessage || "Google sign-in could not complete. Please try again.",
+    showNewTabOption: inIframe,
+  };
+}
 
 // Startup connectivity verification per firebase-integration-rpc reference
 async function testConnection() {
@@ -117,16 +212,17 @@ export function normalizeDocId(raw: string): string {
   return cleaned.length >= 2 ? cleaned : `id_${Date.now()}`;
 }
 
-export type DurationKey = "30m" | "1h" | "2h";
+export type DurationKey = "30m" | "1h" | "2h" | "3h";
 
 export function getPricingBreakdown(durationKey: DurationKey, _isTrialEligible: boolean = false) {
   const map: Record<
     DurationKey,
-    { label: "30 min" | "1 hr" | "2 hrs"; standardPriceInr: number; partnerShare: number; platformFee: number }
+    { label: "30 min" | "1 hr" | "2 hrs" | "3 hrs"; standardPriceInr: number; partnerShare: number; platformFee: number }
   > = {
     "30m": { label: "30 min", standardPriceInr: 99, partnerShare: 89, platformFee: 10 },
     "1h": { label: "1 hr", standardPriceInr: 199, partnerShare: 179, platformFee: 20 },
     "2h": { label: "2 hrs", standardPriceInr: 449, partnerShare: 404, platformFee: 45 },
+    "3h": { label: "3 hrs", standardPriceInr: 649, partnerShare: 584, platformFee: 65 },
   };
   const cfg = map[durationKey];
   return {

@@ -167,12 +167,15 @@ export function isBookingCancelledOrClosed(status?: string): boolean {
 export function getBluePointsForDuration(durationKey: DurationKey): number {
   if (durationKey === "30m") return 50;
   if (durationKey === "2h") return 200;
+  if (durationKey === "3h") return 300;
   return 100;
 }
 
 export function computeMeetingExpiryMs(booking: BookingRecord): number {
   const durationBufferMs =
-    booking.durationKey === "2h"
+    booking.durationKey === "3h"
+      ? 15 * 60 * 60 * 1000
+      : booking.durationKey === "2h"
       ? 14 * 60 * 60 * 1000
       : 12 * 60 * 60 * 1000;
 

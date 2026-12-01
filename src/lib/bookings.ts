@@ -78,7 +78,7 @@ export interface BookingRecord {
   startHour: string;
   slotLabel: string;
   durationKey: DurationKey;
-  durationLabel: "30 min" | "1 hr" | "2 hrs";
+  durationLabel: "30 min" | "1 hr" | "2 hrs" | "3 hrs";
   standardPriceInr: number;
   chargedPriceInr: number;
   isFirstFree: boolean;

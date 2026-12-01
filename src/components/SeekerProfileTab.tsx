@@ -207,7 +207,7 @@ export default function SeekerProfileTab({
               Become a Verified Hangout Partner
             </h2>
             <p className="text-xs text-white/80">
-              Take home ₹89 (30m), ₹179 (1h), or ₹404 (2h) per session with Blue Light safety protection.
+              Take home ₹89 (30m), ₹179 (1h), ₹404 (2h), or ₹584 (3h) per session with Blue Light safety protection.
             </p>
           </div>
           <button

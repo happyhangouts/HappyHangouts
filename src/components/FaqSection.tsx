@@ -76,12 +76,12 @@ const FAQ_DATA: FaqItem[] = [
     id: "pay-free-launch",
     category: "payment",
     categoryLabel: "Payment",
-    question: "What are the hangout prices for 30 min, 1 hr, and 2 hrs?",
+    question: "What are the hangout prices from 30 min up to 3 hrs?",
     answer:
-      "Pricing is fixed and transparent across every Hangout Partner: ₹99 for 30 minutes, ₹199 for 1 hour, and ₹449 for 2 hours. No subscriptions or hidden platform fees. Personal café or shared court bills stay separate.",
+      "Pricing adapts from 30 minutes up to 3 hours depending on your hangout plan: ₹99 for 30 minutes, ₹199 for 1 hour, ₹449 for 2 hours, and ₹649 for 3 hours (verified partners can also customize rates). No subscriptions or hidden platform fees. Personal café or shared court bills stay separate.",
     highlights: [
-      "30 min: ₹99 · Affordable starter",
-      "1 hr: ₹199 · 2 hrs: ₹449",
+      "30 min: ₹99 · 1 hr: ₹199",
+      "2 hrs: ₹449 · 3 hrs: ₹649",
       "No subscriptions or hidden fees"
     ]
   },

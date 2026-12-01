@@ -137,7 +137,7 @@ export default function AdminPortal({
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | BookingStatus>("all");
-  const [durationFilter, setDurationFilter] = useState<"all" | "30m" | "1h" | "2h">("all");
+  const [durationFilter, setDurationFilter] = useState<"all" | "30m" | "1h" | "2h" | "3h">("all");
   const [womenOnlyOnly, setWomenOnlyOnly] = useState(false);
   const [cityFilter, setCityFilter] = useState<"all" | "Gurugram" | "Delhi">("all");
   const [userRoleFilter, setUserRoleFilter] = useState<"all" | "seeker" | "partner">("all");
@@ -1286,6 +1286,7 @@ export default function AdminPortal({
                       <option value="30m">30 min · ₹99</option>
                       <option value="1h">1 hr · ₹199</option>
                       <option value="2h">2 hrs · ₹449</option>
+                      <option value="3h">3 hrs · ₹649</option>
                     </select>
                     <select
                       value={cityFilter}
@@ -1637,7 +1638,7 @@ export default function AdminPortal({
                               city: cp.city,
                               hubsText: cp.hubs.join(", "),
                               activitiesText: cp.activities.join(" · "),
-                              ratesText: `₹${cp.pricing30mInr} / ₹${cp.pricing1hInr} / ₹${cp.pricing2hInr}`,
+                              ratesText: `₹${cp.pricing30mInr} / ₹${cp.pricing1hInr} / ₹${cp.pricing2hInr} / ₹${cp.pricing3hInr ?? (cp.pricing2hInr + cp.pricing1hInr)}`,
                               docCount: kycDocCounts[cp.partnerId] ?? 0,
                               docPaths: kycDocPathsByPartner[cp.partnerId] || [],
                               status: cp.verificationStatus,
@@ -1653,7 +1654,7 @@ export default function AdminPortal({
                               city: p.city,
                               hubsText: p.hub,
                               activitiesText: p.experienceTitle,
-                              ratesText: "₹99 / ₹199 / ₹449",
+                              ratesText: "₹99 / ₹199 / ₹449 / ₹649",
                               docCount: 0,
                               docPaths: [] as string[],
                               status: p.kycStatus,
@@ -2304,9 +2305,13 @@ export default function AdminPortal({
                         <span>1 Hour Hangout</span>
                         <span className="font-bold">₹199 · Partner ₹179 · Fee ₹20 (10%)</span>
                       </div>
-                      <div className="flex justify-between py-2">
+                      <div className="flex justify-between py-2 border-b border-slate-100">
                         <span>2 Hours Hangout</span>
                         <span className="font-bold">₹449 · Partner ₹404 · Fee ₹45 (10%)</span>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <span>3 Hours Hangout</span>
+                        <span className="font-bold">₹649 · Partner ₹584 · Fee ₹65 (10%)</span>
                       </div>
                     </div>
                   </div>

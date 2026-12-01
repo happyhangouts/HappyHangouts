@@ -19,6 +19,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { BookingRecord } from "../lib/bookings";
 import {
   HangoutSessionRecord,
+  getBluePointsForDuration,
   raiseHangoutDispute,
   requestOrConfirmEndHangout,
   selfTestConfirmPeerEndHangout,
@@ -394,7 +395,7 @@ export default function ActiveHangoutPanel({
           <p className="text-xs font-bold text-[#0A2EB8] mt-1 tabular-nums">
             {session.bluePointsAwarded > 0
               ? `+${session.bluePointsAwarded} Blue Points`
-              : "100 Blue Points on End"}
+              : `${getBluePointsForDuration(session.durationKey)} Blue Points on End`}
           </p>
         </div>
       </div>

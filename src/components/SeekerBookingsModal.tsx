@@ -322,7 +322,7 @@ export default function SeekerBookingsModal({
 
             {bookings.length === 0 && requests.length === 0 ? (
               <div className="p-8 text-center text-sm text-[#0B1230]/70">
-                You haven&apos;t booked any experience yet. Pick one of our verified Hangout Partners — starting at ₹99 for 30 min, ₹199 for 1 hr, and ₹449 for 2 hrs!
+                You haven&apos;t booked any experience yet. Pick one of our verified Hangout Partners — from ₹99 for 30 min, ₹199 for 1 hr, ₹449 for 2 hrs, or ₹649 for 3 hrs!
               </div>
             ) : bookings.length > 0 ? (
               <div className="space-y-3">

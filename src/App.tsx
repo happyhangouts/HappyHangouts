@@ -35,7 +35,9 @@ import PartnerPortal from "./components/PartnerPortal";
 import SeekerBookingsModal from "./components/SeekerBookingsModal";
 import ReportExperienceModal from "./components/ReportExperienceModal";
 import PartnerDetailModal, { PartnerBookingDraft } from "./components/PartnerDetailModal";
-import ExperiencePartnerPickerModal from "./components/ExperiencePartnerPickerModal";
+import ExperiencePartnerPickerModal, {
+  SeekerPickerPreferences,
+} from "./components/ExperiencePartnerPickerModal";
 import ProtectedRoute from "./components/ProtectedRoute";
 import PaymentCheckoutModal from "./components/PaymentCheckoutModal";
 import ReviewModal from "./components/ReviewModal";
@@ -46,7 +48,13 @@ import SeekerHomeTab from "./components/SeekerHomeTab";
 import SeekerBookingsTab from "./components/SeekerBookingsTab";
 import SeekerBlueLightTab from "./components/SeekerBlueLightTab";
 import SeekerProfileTab from "./components/SeekerProfileTab";
-import { UnifiedPartnerCardItem } from "./lib/seekerDiscovery";
+import {
+  SEEKER_TIME_SLOTS,
+  SeekerTimeSlotFilter,
+  UnifiedPartnerCardItem,
+  getCuratedPartnerReviews,
+  inferSlotKeysFromTime,
+} from "./lib/seekerDiscovery";
 import {
   BookingRequestRecord,
   ReviewRecord,
@@ -129,7 +137,7 @@ export interface CompanionProfile {
   badge?: string;
 }
 
-export type HangoutDurationKey = "30m" | "1h" | "2h";
+export type HangoutDurationKey = "30m" | "1h" | "2h" | "3h";
 
 const DURATION_OPTIONS: {
   id: HangoutDurationKey;
@@ -140,7 +148,8 @@ const DURATION_OPTIONS: {
 }[] = [
   { id: "30m", pillLabel: "30 min · ₹99", shortLabel: "30 min", cardLabel: "₹99 · 30 min", price: 99 },
   { id: "1h", pillLabel: "1 hr · ₹199", shortLabel: "1 hr", cardLabel: "₹199 · 1 hr", price: 199 },
-  { id: "2h", pillLabel: "2 hrs · ₹449", shortLabel: "2 hrs", cardLabel: "₹449 · 2 hrs", price: 449 }
+  { id: "2h", pillLabel: "2 hrs · ₹449", shortLabel: "2 hrs", cardLabel: "₹449 · 2 hrs", price: 449 },
+  { id: "3h", pillLabel: "3 hrs · ₹649", shortLabel: "3 hrs", cardLabel: "₹649 · 3 hrs", price: 649 }
 ];
 
 export const COMPANIONS: CompanionProfile[] = [
@@ -428,6 +437,8 @@ function MarketplaceHome() {
   const [activeTab, setActiveTab] = useState<SeekerPrimaryTab>("home");
   const [discoveryCategory, setDiscoveryCategory] = useState("all");
   const [selectedCity, setSelectedCity] = useState<"all" | "Gurugram" | "Delhi">("all");
+  const [selectedHub, setSelectedHub] = useState<string>("all");
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<SeekerTimeSlotFilter>("all");
   const [womenOnlyFilter, setWomenOnlyFilter] = useState(false);
   const [selectedDuration, setSelectedDuration] = useState<HangoutDurationKey>("1h");
   const [searchQuery, setSearchQuery] = useState("");
@@ -458,6 +469,7 @@ function MarketplaceHome() {
   const [authDefaultRole, setAuthDefaultRole] = useState<"seeker" | "partner">("seeker");
   const [pendingBookingCompanion, setPendingBookingCompanion] = useState<CompanionProfile | null>(null);
   const [pendingWomenOnlyOverride, setPendingWomenOnlyOverride] = useState<boolean>(false);
+  const [pendingCuratedPrefs, setPendingCuratedPrefs] = useState<SeekerPickerPreferences | null>(null);
 
   const [adminOpen, setAdminOpen] = useState(false);
   const [partnerPortalOpen, setPartnerPortalOpen] = useState(false);
@@ -487,6 +499,7 @@ function MarketplaceHome() {
   const [bookingDate, setBookingDate] = useState("Tomorrow (Weekday)");
   const [bookingTime, setBookingTime] = useState("Weekday evenings");
   const [bookingStartHour, setBookingStartHour] = useState("5:00 PM");
+  const [bookingDuration, setBookingDuration] = useState<HangoutDurationKey>("1h");
   const [bookingLocation, setBookingLocation] = useState("");
   const [bookingWomenOnly, setBookingWomenOnly] = useState(false);
   const [womenOnlyConfirmed, setWomenOnlyConfirmed] = useState(false);
@@ -587,7 +600,9 @@ function MarketplaceHome() {
 
   const activeDuration =
     DURATION_OPTIONS.find((d) => d.id === selectedDuration) || DURATION_OPTIONS[1];
-  const activeModalPricing = getPricingBreakdown(selectedDuration, false);
+  const modalDurationOpt =
+    DURATION_OPTIONS.find((d) => d.id === bookingDuration) || DURATION_OPTIONS[1];
+  const activeModalPricing = getPricingBreakdown(bookingDuration, false);
 
   const openSlotCountsByPartner = useMemo(() => {
     const map: Record<string, number> = {};
@@ -626,11 +641,31 @@ function MarketplaceHome() {
     [seekerReviews]
   );
 
+  const slotsByPartnerMap = useMemo(() => {
+    const map: Record<string, PartnerAvailabilitySlotRecord[]> = {};
+    for (const s of openAvailabilitySlots) {
+      if (!map[s.partnerId]) map[s.partnerId] = [];
+      map[s.partnerId].push(s);
+    }
+    return map;
+  }, [openAvailabilitySlots]);
+
+  const reviewsCountByPartner = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const r of publishedReviews) {
+      map[r.partnerId] = (map[r.partnerId] || 0) + 1;
+    }
+    return map;
+  }, [publishedReviews]);
+
   const getPartnerDurationPrice = (p: PartnerProfileRecord) =>
     selectedDuration === "30m"
       ? p.pricing30mInr
       : selectedDuration === "2h"
       ? p.pricing2hInr
+      : selectedDuration === "3h"
+      ? p.pricing3hInr ??
+        Math.round((p.pricing2hInr || p.pricing1hInr * 2) + p.pricing1hInr)
       : p.pricing1hInr;
 
   // Unified experience list: Live Approved Partner experiences + Curated NCR experiences
@@ -648,7 +683,13 @@ function MarketplaceHome() {
           COMPANIONS.find((c) => c.act === matchedAct && c.city === p.city) ||
           COMPANIONS.find((c) => c.act === matchedAct) ||
           COMPANIONS[0];
-        const openCount = openSlotCountsByPartner[p.partnerId] || 0;
+        const partnerSlots = slotsByPartnerMap[p.partnerId] || [];
+        const openCount = partnerSlots.length;
+        const matchingSlotKeys = Array.from(
+          new Set(
+            partnerSlots.flatMap((s) => inferSlotKeysFromTime(s.startTime, s.dayOfWeek))
+          )
+        );
         const expTitle =
           p.activities.length > 0
             ? p.activities.slice(0, 2).join(" & ")
@@ -661,9 +702,13 @@ function MarketplaceHome() {
           subtitle: templateExp.categoryLabel || p.activities[0] || "Verified Experience",
           city: p.city,
           hub: p.hubs[0] || p.city,
+          hubs: p.hubs,
+          slotKey: matchingSlotKeys[0],
+          matchingSlotKeys,
           slotLabel:
             openCount > 0 ? `${openCount} live slot(s) open` : "Flexible public meetup",
           rating: p.ratingAvg || 5.0,
+          reviewCount: p.reviewCount || reviewsCountByPartner[p.partnerId] || 0,
           completedCount: p.completedCount || 0,
           bio:
             p.bio ||
@@ -687,6 +732,7 @@ function MarketplaceHome() {
       return true;
     }).map((c) => {
       const displayName = womenOnlyFilter ? c.womenCaptainName : c.name;
+      const primaryHub = c.location.split(",")[0] || c.city;
       return {
         kind: "curated" as const,
         key: `curated:${c.id}`,
@@ -694,9 +740,13 @@ function MarketplaceHome() {
         experienceTitle: c.experienceTitle,
         subtitle: c.categoryLabel,
         city: c.city,
-        hub: c.location.split(",")[0] || c.city,
+        hub: primaryHub,
+        hubs: [primaryHub, c.city],
+        slotKey: c.slotKey,
+        matchingSlotKeys: [c.slotKey],
         slotLabel: c.slotLabel,
         rating: c.rating,
+        reviewCount: getCuratedPartnerReviews(c.id).length,
         completedCount: 18,
         bio: c.vibeText,
         goals: c.goals,
@@ -713,7 +763,8 @@ function MarketplaceHome() {
     return [...liveItems, ...curatedItems];
   }, [
     approvedPartners,
-    openSlotCountsByPartner,
+    slotsByPartnerMap,
+    reviewsCountByPartner,
     selectedCity,
     womenOnlyFilter,
     selectedDuration,
@@ -729,33 +780,44 @@ function MarketplaceHome() {
 
   const launchBookingModal = (
     companion: CompanionProfile,
-    womenOnlyPref = womenOnlyFilter
+    womenOnlyPref = womenOnlyFilter,
+    prefs?: SeekerPickerPreferences | null
   ) => {
+    const chosenHub =
+      prefs?.hub && prefs.hub !== "all"
+        ? prefs.hub
+        : selectedHub !== "all"
+        ? selectedHub
+        : null;
+    const chosenSlotId =
+      prefs?.slotFilter && prefs.slotFilter !== "all"
+        ? prefs.slotFilter
+        : selectedTimeSlot !== "all"
+        ? selectedTimeSlot
+        : companion.slotKey;
+    const chosenSlotMeta =
+      SEEKER_TIME_SLOTS.find((s) => s.id === chosenSlotId) || SEEKER_TIME_SLOTS[0];
+
+    const chosenDurationKey = prefs?.durationKey || selectedDuration;
+    const chosenDurationOpt =
+      DURATION_OPTIONS.find((d) => d.id === chosenDurationKey) || DURATION_OPTIONS[1];
+
     setBookingCompanion(companion);
-    setBookingLocation(companion.location);
-    setBookingTime(companion.slotLabel);
-    setBookingStartHour(
-      companion.slotKey === "weekday_mornings" || companion.slotKey === "sunday_morning"
-        ? "7:30 AM"
-        : companion.slotKey === "saturday_morning"
-        ? "6:30 AM"
-        : "5:00 PM"
+    setBookingDuration(chosenDurationKey);
+    setBookingLocation(chosenHub ? `${chosenHub}, ${companion.city}` : companion.location);
+    setBookingTime(
+      chosenSlotId !== "all" ? chosenSlotMeta.shortLabel : companion.slotLabel
     );
+    setBookingStartHour(chosenSlotMeta.defaultStartHour);
     setBookingWomenOnly(womenOnlyPref);
     setWomenOnlyConfirmed(womenOnlyPref && userProfile?.gender === "female");
     setBookingError(null);
-    setBookingDate(
-      companion.slotKey === "saturday_morning" || companion.slotKey === "saturday_evening"
-        ? "This Saturday"
-        : companion.slotKey === "sunday_morning"
-        ? "This Sunday"
-        : "Tomorrow (Weekday)"
-    );
+    setBookingDate(chosenSlotMeta.defaultDayLabel);
     setBookingSuccess(false);
     setIsDispatching(false);
     setActiveBookingId(null);
     setActiveHappyKeyPin(null);
-    analytics.trackBookingClick(companion.name, companion.location, activeDuration.price);
+    analytics.trackBookingClick(companion.name, companion.location, chosenDurationOpt.price);
   };
 
   const handleRequestSelectedPartner = (item: UnifiedPartnerCardItem | null) => {
@@ -786,7 +848,8 @@ function MarketplaceHome() {
 
   const handleBookSelectedCuratedPartner = (
     companion: CompanionProfile,
-    womenOnlyPreferred: boolean
+    womenOnlyPreferred: boolean,
+    prefs?: SeekerPickerPreferences
   ) => {
     setPickerExperience(null);
     if (!firebaseUser || !userProfile) {
@@ -794,12 +857,13 @@ function MarketplaceHome() {
       setPendingPartnerDraft(null);
       setPendingBookingCompanion(companion);
       setPendingWomenOnlyOverride(womenOnlyPreferred);
+      setPendingCuratedPrefs(prefs || null);
       setAuthInitialMode("signup");
       setAuthDefaultRole("seeker");
       setAuthModalOpen(true);
       return;
     }
-    launchBookingModal(companion, womenOnlyPreferred);
+    launchBookingModal(companion, womenOnlyPreferred, prefs);
   };
 
   const handleConfirmBooking = async () => {
@@ -865,7 +929,7 @@ function MarketplaceHome() {
         dayLabel: bookingDate,
         startHour: bookingStartHour,
         slotLabel: bookingTime,
-        durationKey: selectedDuration,
+        durationKey: bookingDuration,
         isFirstFree: false,
         womenOnly: bookingWomenOnly,
         womenOnlyConfirmed: bookingWomenOnly ? womenOnlyConfirmed : false,
@@ -1300,7 +1364,14 @@ function MarketplaceHome() {
             discoveryCategory={discoveryCategory}
             onDiscoveryCategoryChange={setDiscoveryCategory}
             selectedCity={selectedCity}
-            onCityChange={setSelectedCity}
+            onCityChange={(city) => {
+              setSelectedCity(city);
+              setSelectedHub("all");
+            }}
+            selectedHub={selectedHub}
+            onHubChange={setSelectedHub}
+            selectedTimeSlot={selectedTimeSlot}
+            onTimeSlotChange={setSelectedTimeSlot}
             selectedDuration={selectedDuration}
             onDurationChange={setSelectedDuration}
             womenOnlyFilter={womenOnlyFilter}
@@ -1534,8 +1605,8 @@ function MarketplaceHome() {
             meetingLocation={bookingLocation}
             meetingDate={bookingDate}
             meetingTime={`${bookingTime} · ${bookingStartHour}`}
-            durationPrice={activeDuration.price}
-            durationLabel={activeDuration.shortLabel}
+            durationPrice={activeCreatedBooking?.chargedPriceInr ?? activeModalPricing.chargedPriceInr}
+            durationLabel={activeCreatedBooking?.durationLabel ?? modalDurationOpt.shortLabel}
             bookingId={activeBookingId}
             happyKeyPin={activeHappyKeyPin}
             isFirstFree={false}
@@ -1622,13 +1693,16 @@ function MarketplaceHome() {
                 />
                 <div className="min-w-0">
                   <span className="text-[11px] font-semibold text-[#0A2EB8] block">
-                    {bookingCompanion.categoryLabel} · {bookingCompanion.slotLabel}
+                    Step 5 · Confirm Your Hire Terms ({bookingCompanion.categoryLabel})
                   </span>
                   <h3 className="font-display text-lg sm:text-xl font-bold text-[#0B1230] leading-snug">
-                    {bookingCompanion.experienceTitle}
+                    Hire{" "}
+                    {bookingWomenOnly
+                      ? bookingCompanion.womenCaptainName
+                      : bookingCompanion.name}
                   </h3>
                   <p className="text-xs text-[#475569] mt-0.5 truncate">
-                    {bookingCompanion.location} · {bookingCompanion.rating}★
+                    {bookingCompanion.experienceTitle} · {bookingCompanion.rating}★ ({getCuratedPartnerReviews(bookingCompanion.id).length} reviews)
                   </p>
                 </div>
               </div>
@@ -1763,6 +1837,35 @@ function MarketplaceHome() {
                     />
                   </div>
 
+                  <div>
+                    <label className="block text-xs font-semibold text-[#0B1230] mb-1.5">
+                      Session Duration &amp; Budget
+                    </label>
+                    <div className="grid grid-cols-4 gap-2 tabular-nums">
+                      {DURATION_OPTIONS.map((opt) => {
+                        const active = bookingDuration === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              audio.playClick();
+                              setBookingDuration(opt.id);
+                            }}
+                            className={`p-2.5 rounded-xl border text-center cursor-pointer transition-colors ${
+                              active
+                                ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
+                                : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/15"
+                            }`}
+                          >
+                            <div className="text-[11px] font-bold">{opt.shortLabel}</div>
+                            <div className="text-xs font-extrabold mt-0.5">₹{opt.price}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <div className="p-3.5 bg-[#F8FAFC] border border-[#0B1230]/10 rounded-xl flex items-center justify-between text-xs">
                     <span className="text-[#475569]">Rate ({activeModalPricing.durationLabel})</span>
                     <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums">
@@ -1783,8 +1886,12 @@ function MarketplaceHome() {
                     className="btn w-full py-3.5 text-sm min-h-[46px]"
                   >
                     {bookingSubmitting
-                      ? "Sending Request..."
-                      : `Send Request (${bookingStartHour} · ₹${activeModalPricing.chargedPriceInr})`}
+                      ? "Sending Hire Offer..."
+                      : `Hire ${
+                          bookingWomenOnly
+                            ? bookingCompanion.womenCaptainName
+                            : bookingCompanion.name
+                        } (${bookingStartHour} · ₹${activeModalPricing.chargedPriceInr})`}
                   </button>
                 </div>
               )}
@@ -1821,9 +1928,11 @@ function MarketplaceHome() {
           if (pendingBookingCompanion) {
             const target = pendingBookingCompanion;
             const womenPref = pendingWomenOnlyOverride;
+            const prefsTarget = pendingCuratedPrefs;
             setPendingBookingCompanion(null);
             setPendingWomenOnlyOverride(false);
-            launchBookingModal(target, womenPref);
+            setPendingCuratedPrefs(null);
+            launchBookingModal(target, womenPref, prefsTarget);
           }
         }}
       />
@@ -1872,13 +1981,38 @@ function MarketplaceHome() {
         publishedReviews={publishedReviews}
         selectedDuration={selectedDuration}
         womenOnlyDefault={womenOnlyFilter}
+        selectedCityDefault={selectedCity}
+        selectedHubDefault={selectedHub}
+        selectedTimeSlotDefault={selectedTimeSlot}
         onClose={() => setPickerExperience(null)}
-        onSelectLivePartner={(partner) => {
+        onSelectLivePartner={(partner, prefs) => {
+          const effectiveDur = prefs?.durationKey || selectedDuration;
           const durationMinutes =
-            selectedDuration === "30m" ? 30 : selectedDuration === "2h" ? 120 : 60;
+            effectiveDur === "30m"
+              ? 30
+              : effectiveDur === "2h"
+              ? 120
+              : effectiveDur === "3h"
+              ? 180
+              : 60;
+          const slotPref =
+            prefs?.slotFilter && prefs.slotFilter !== "all"
+              ? prefs.slotFilter
+              : selectedTimeSlot;
+          const slotMeta =
+            SEEKER_TIME_SLOTS.find((s) => s.id === slotPref) || SEEKER_TIME_SLOTS[0];
+          const chosenHub =
+            prefs?.hub && prefs.hub !== "all"
+              ? prefs.hub
+              : selectedHub !== "all"
+              ? selectedHub
+              : undefined;
           setActivePartnerDraft({
             durationMinutes,
             womenOnlyRequested: womenOnlyFilter,
+            selectedHub: chosenHub,
+            customTime:
+              slotPref !== "all" ? slotMeta.defaultStartTime24 : undefined,
           });
           setPickerExperience(null);
           setSelectedLivePartner(partner);

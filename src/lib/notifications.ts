@@ -24,7 +24,13 @@ export type NotificationType =
   | "BOOKING_CONFIRMED"
   | "PARTNER_APPROVED"
   | "REFUND_UPDATE"
-  | "ADMIN_BROADCAST";
+  | "ADMIN_BROADCAST"
+  | "MEETING_VERIFIED"
+  | "BLUE_LIGHT_STARTED"
+  | "END_REQUESTED"
+  | "HANGOUT_COMPLETED"
+  | "SOS_ALERT"
+  | "DISPUTE_ALERT";
 
 export interface NotificationRecord {
   notificationId: string;

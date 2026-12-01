@@ -107,13 +107,13 @@ export default function GoogleHangoutsMap({
   }
 
   return (
-    <div className="relative w-full h-[360px] sm:h-[440px] lg:h-[500px] rounded-2xl sm:rounded-[24px] overflow-hidden border-[3px] border-[#0b1f5c] shadow-[5px_5px_0_#0b1f5c] sm:shadow-[6px_6px_0_#0b1f5c] bg-[#eaf3ff]">
+    <div className="relative w-full h-[360px] sm:h-[440px] lg:h-[500px] rounded-3xl overflow-hidden border border-[#0A2EB8]/20 shadow-md bg-[#F3F7FF]">
       <APIProvider apiKey={apiKey} libraries={["marker"]}>
         <Map
           defaultCenter={{ lat: defaultCenter.lat, lng: defaultCenter.lng }}
           defaultZoom={defaultCenter.zoom}
           mapId="DEMO_MAP_ID"
-          internalUsageAttributionIds={["gmp_mcp_codeassist_v1_aistudio", "gmp_git_agentskills_v1"]}
+          internalUsageAttributionIds={["gmp_mcp_codeassist_v1_aistudio"]}
           gestureHandling="greedy"
           disableDefaultUI={false}
           className="w-full h-full"
@@ -145,23 +145,22 @@ export default function GoogleHangoutsMap({
                 <div className={`relative group cursor-pointer transition-transform duration-200 ${
                   isSelected ? "scale-110 z-50" : "hover:scale-105 z-20"
                 }`}>
-                  <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border-[2.5px] border-[#0b1f5c] shadow-[3px_3px_0_#0b1f5c] text-white font-extrabold text-xs transition-colors ${
+                  <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border-2 border-white shadow-md text-white font-bold text-xs transition-colors ${
                     isSelected 
-                      ? "bg-[#ffc933] text-[#0b1f5c]" 
+                      ? "bg-[#FFC83D] text-[#0B1230]" 
                       : spot.city === "Gurugram" 
-                      ? "bg-[#1f4ee0]" 
+                      ? "bg-[#0A2EB8]" 
                       : spot.city === "Delhi" 
-                      ? "bg-[#ff6b4a]" 
-                      : "bg-[#0b1f5c]"
+                      ? "bg-[#011C92]" 
+                      : "bg-[#0B1230]"
                   }`}>
                     <span className="text-sm">{spot.icon}</span>
-                    <span className="font-mono tracking-tight font-black">{spot.currentActive}</span>
-                    <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></div>
+                    <span className="font-mono tracking-tight font-bold tabular-nums">{spot.currentActive}</span>
                   </div>
 
                   {/* Little pin triangle needle */}
                   <div className={`w-0 h-0 mx-auto border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[8px] -mt-[1px] ${
-                    isSelected ? "border-t-[#ffc933]" : "border-t-[#0b1f5c]"
+                    isSelected ? "border-t-[#FFC83D]" : "border-t-[#0A2EB8]"
                   }`}></div>
                 </div>
               </AdvancedMarker>

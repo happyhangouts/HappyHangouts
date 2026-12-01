@@ -52,11 +52,24 @@ const FAQ_DATA: FaqItem[] = [
     categoryLabel: "Security & Privacy",
     question: "Are my personal photos, phone number, and details kept private?",
     answer:
-      "Yes. Phone numbers, emails, and partner photos never appear in public browsing. Happy Hangouts leads with the experience and venue; check-in coordination unlocks privately once your Hangout Partner accepts.",
+      "Yes. Phone numbers, emails, and private KYC IDs never appear in public browsing. Happy Hangouts leads with verified public hubs and experiences; check-in coordination unlocks privately once your Hangout Partner accepts.",
     highlights: [
-      "Zero public profile browsing",
-      "No exposed phone numbers",
-      "4-digit Happy Key check-in PIN"
+      "Private phone & KYC protection",
+      "Screened public cafés, parks & courts",
+      "Mutual two-way code check-in"
+    ]
+  },
+  {
+    id: "sec-blue-light",
+    category: "security",
+    categoryLabel: "Security & Privacy",
+    question: "What is the Happy Hangouts Blue Light and how does it protect both people?",
+    answer:
+      "Every confirmed hangout issues separate 6-character meeting codes to the Hangout Seeker and Hangout Partner. When you meet at the public venue, each person enters the other's code. Only when both codes match does the live Blue Light turn on for both screens—logging official start time, enabling 1-tap SOS, and requiring mutual confirmation to end.",
+    highlights: [
+      "Visible to both Seeker & Partner",
+      "One person alone cannot start or end",
+      "Earns +100 Blue Points on completion"
     ]
   },
   {
@@ -139,20 +152,23 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
   });
 
   return (
-    <section id="faq" className="py-16 sm:py-24 bg-[#F8FAFC] border-t border-[#0B1230]/8 text-left">
+    <section id="faq" className="py-16 sm:py-24 bg-[#F3F7FF]/65 border-t border-[#0B1230]/8 text-left">
       <div className="wrap max-w-4xl space-y-8">
         {/* Clean Editorial Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2 max-w-xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#0A2EB8]">
+            <p className="text-xs font-bold tracking-[0.14em] uppercase text-[#0A2EB8]">
               Frequently Asked Questions
             </p>
-            <h2 className="font-serif text-3xl sm:text-4xl font-normal text-[#0B1230] tracking-tight">
+            <h2
+              className="font-display text-3xl sm:text-4xl font-bold text-[#0B1230] tracking-tight"
+              style={{ textWrap: "balance" }}
+            >
               Security, payment &amp; refunds
             </h2>
           </div>
 
-          <div className="relative w-full md:w-64 shrink-0">
+          <div className="relative w-full md:w-72 shrink-0">
             <input
               type="text"
               placeholder="Search questions..."
@@ -165,7 +181,7 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
         </div>
 
         {/* Category Filter Segmented Control */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+        <div className="inline-flex items-center gap-1 p-1 bg-white border border-[#0B1230]/10 rounded-xl overflow-x-auto max-w-full scrollbar-none">
           {[
             { id: "all", label: "All Topics" },
             { id: "security", label: "Security & Privacy" },
@@ -181,10 +197,10 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
                   audio.playClick();
                   setActiveCategory(tab.id as "all" | FaqCategory);
                 }}
-                className={`px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer min-h-[36px] border ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? "bg-[#0B1230] text-white border-[#0B1230]"
-                    : "bg-white text-[#475569] border-[#0B1230]/12 hover:border-[#0A2EB8] hover:text-[#0A2EB8]"
+                    ? "bg-[#0B1230] text-white"
+                    : "text-[#475569] hover:text-[#0B1230] hover:bg-[#F3F7FF]/70"
                 }`}
               >
                 {tab.label}
@@ -194,7 +210,7 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
         </div>
 
         {/* Clean Accordion List */}
-        <div className="divide-y divide-[#0B1230]/8 bg-white border border-[#0B1230]/10 rounded-2xl overflow-hidden">
+        <div className="divide-y divide-[#0B1230]/8 bg-white border border-[#0B1230]/12 rounded-2xl overflow-hidden shadow-[0_8px_30px_-20px_rgba(11,18,48,0.12)]">
           {filteredFaqs.length === 0 ? (
             <div className="text-center py-12 space-y-2.5">
               <HelpCircle className="w-6 h-6 text-[#475569]/60 mx-auto" />

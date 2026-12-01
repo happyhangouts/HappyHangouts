@@ -54,6 +54,7 @@ export interface PartnerProfileRecord {
   ratingAvg: number;
   reviewCount: number;
   completedCount: number;
+  lastReviewId?: string;
   isActive: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;

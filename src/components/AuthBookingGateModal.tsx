@@ -29,6 +29,7 @@ import { uploadKycDocument } from "../lib/storage";
 import { audio } from "../utils/audio";
 import type { CompanionProfile } from "../App";
 import type { PartnerProfileRecord } from "../lib/partners";
+import PartnerPhotoBadge from "./PartnerPhotoBadge";
 
 interface AuthBookingGateModalProps {
   isOpen: boolean;
@@ -482,16 +483,16 @@ export default function AuthBookingGateModal({
   const awaitingEmailInbox = Boolean(firebaseUser && !isEmailVerified);
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#011C92]/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 16 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.96, y: 16 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className="bg-white border border-[#0A2EB8]/15 rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden max-h-[94vh] flex flex-col my-auto text-[#0B1230]"
+        className="bg-white border border-[#0B1230]/12 rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden max-h-[94vh] flex flex-col my-auto text-[#0B1230]"
       >
         {/* Brand Header */}
-        <div className="bg-gradient-to-r from-[#011C92] via-[#0624A3] to-[#0A2EB8] text-white px-5 sm:px-6 pt-5 pb-4 shrink-0">
+        <div className="hh-dark-grid text-white px-5 sm:px-6 pt-5 pb-4 shrink-0 border-b border-white/10">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#FFC83D]">
@@ -565,53 +566,47 @@ export default function AuthBookingGateModal({
           )}
         </div>
 
-        {/* Selected Partner / Experience Strip */}
+        {/* Selected Experience / Host Strip (Partner photos hidden until acceptance) */}
         {(pendingPartner || pendingExperience) && (
           <div className="bg-[#F3F7FF] border-b border-[#0A2EB8]/12 px-5 sm:px-6 py-3 flex items-center gap-3 shrink-0">
             {pendingPartner ? (
               <>
-                <div className="w-11 h-11 rounded-xl bg-white border border-[#0A2EB8]/15 overflow-hidden flex items-center justify-center shrink-0">
-                  {pendingPartner.avatarUrl ? (
-                    <img
-                      src={pendingPartner.avatarUrl}
-                      alt={pendingPartner.displayName}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <ShieldCheck className="w-5 h-5 text-[#0A2EB8]" />
-                  )}
-                </div>
+                <PartnerPhotoBadge
+                  unlocked={false}
+                  name={pendingPartner.displayName}
+                  sizeClass="w-11 h-11"
+                  roundedClass="rounded-xl"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold text-[#0A2EB8] uppercase tracking-wider truncate">
-                    Selected Partner · ★ {pendingPartner.ratingAvg.toFixed(1)} ({pendingPartner.reviewCount} reviews)
+                    Selected Host · ★ {pendingPartner.ratingAvg.toFixed(1)} ({pendingPartner.reviewCount} reviews)
                   </p>
                   <p className="text-sm font-bold text-[#0B1230] truncate">
                     {pendingPartner.displayName}
                     {pendingExperience ? ` · ${pendingExperience.experienceTitle}` : ""}
                   </p>
                   <p className="text-xs text-[#475569] truncate">
-                    {pendingPartner.city} · {pendingPartner.hubs.slice(0, 2).join(", ")} · From ₹{pendingPartner.pricing30mInr}
+                    {pendingPartner.city} · {pendingPartner.hubs.slice(0, 2).join(", ")} · Photo unlocks on accept
                   </p>
                 </div>
               </>
             ) : pendingExperience ? (
               <>
                 <img
-                  src={pendingExperience.partnerPhoto || pendingExperience.interestPhoto}
-                  alt={pendingExperience.partnerPhotoAlt || pendingExperience.interestPhotoAlt}
+                  src={pendingExperience.interestPhoto}
+                  alt={pendingExperience.interestPhotoAlt}
                   referrerPolicy="no-referrer"
                   className="w-11 h-11 rounded-xl object-cover border border-[#0A2EB8]/15 shrink-0"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold text-[#0A2EB8] uppercase tracking-wider truncate">
-                    Selected Partner: {pendingExperience.name} · ★ {pendingExperience.rating}
+                    {pendingExperience.categoryLabel} · ★ {pendingExperience.rating}
                   </p>
                   <p className="text-sm font-bold text-[#0B1230] truncate">
                     {pendingExperience.experienceTitle}
                   </p>
                   <p className="text-xs text-[#475569] truncate">
-                    {pendingExperience.location} · {pendingExperience.slotLabel}
+                    {pendingExperience.location} · Photo unlocks on accept
                   </p>
                 </div>
               </>

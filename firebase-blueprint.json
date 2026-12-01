@@ -82,6 +82,8 @@
           "enum": ["active", "suspended"]
         },
         "emailVerified": { "type": "boolean" },
+        "bluePoints": { "type": "number" },
+        "lastBluePointsSessionId": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -160,6 +162,7 @@
         "ratingAvg": { "type": "number" },
         "reviewCount": { "type": "number" },
         "completedCount": { "type": "number" },
+        "lastReviewId": { "type": "string", "maxLength": 128 },
         "isActive": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -484,7 +487,13 @@
             "BOOKING_CONFIRMED",
             "PARTNER_APPROVED",
             "REFUND_UPDATE",
-            "ADMIN_BROADCAST"
+            "ADMIN_BROADCAST",
+            "MEETING_VERIFIED",
+            "BLUE_LIGHT_STARTED",
+            "END_REQUESTED",
+            "HANGOUT_COMPLETED",
+            "SOS_ALERT",
+            "DISPUTE_ALERT"
           ]
         },
         "title": { "type": "string", "minLength": 2, "maxLength": 120 },
@@ -653,6 +662,202 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "HangoutSession": {
+      "title": "HangoutSession",
+      "description": "Two-way verified real-world meeting, Blue Light activation, live consent location, SOS/dispute, and mutual completion state (contains zero private meeting codes).",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "partnerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "activityTitle": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "venue": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "scheduledWindowLabel": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "durationKey": { "type": "string", "enum": ["30m", "1h", "2h"] },
+        "codeEpoch": { "type": "string", "minLength": 16, "maxLength": 64 },
+        "expiresAtMs": { "type": "number" },
+        "seekerVerified": { "type": "boolean" },
+        "partnerVerified": { "type": "boolean" },
+        "seekerVerifiedAtMs": { "type": "number" },
+        "partnerVerifiedAtMs": { "type": "number" },
+        "seekerVerifiedProof": { "type": "string", "maxLength": 128 },
+        "partnerVerifiedProof": { "type": "string", "maxLength": 128 },
+        "blueLightActive": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "AWAITING_CODES",
+            "PARTIAL_VERIFICATION",
+            "ACTIVE_BLUE_LIGHT",
+            "END_REQUESTED",
+            "DISPUTED",
+            "COMPLETED",
+            "CANCELLED",
+            "EXPIRED"
+          ]
+        },
+        "activationProof": { "type": "string", "maxLength": 128 },
+        "startedAtMs": { "type": "number" },
+        "endedAtMs": { "type": "number" },
+        "endRequestedBy": { "type": "string", "enum": ["seeker", "partner"] },
+        "seekerConfirmedEnd": { "type": "boolean" },
+        "partnerConfirmedEnd": { "type": "boolean" },
+        "seekerEndProof": { "type": "string", "maxLength": 128 },
+        "partnerEndProof": { "type": "string", "maxLength": 128 },
+        "seekerLocationShared": { "type": "boolean" },
+        "partnerLocationShared": { "type": "boolean" },
+        "seekerLat": { "type": "number" },
+        "seekerLng": { "type": "number" },
+        "seekerLocUpdatedAtMs": { "type": "number" },
+        "partnerLat": { "type": "number" },
+        "partnerLng": { "type": "number" },
+        "partnerLocUpdatedAtMs": { "type": "number" },
+        "sosStatus": { "type": "string", "enum": ["NONE", "ACTIVE", "RESOLVED"] },
+        "sosAlertsCount": { "type": "number" },
+        "disputeReason": { "type": "string", "maxLength": 300 },
+        "disputeRaisedBy": { "type": "string", "enum": ["seeker", "partner"] },
+        "adminResolutionNote": { "type": "string", "maxLength": 300 },
+        "bluePointsAwarded": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingId",
+        "seekerUid",
+        "partnerUid",
+        "partnerId",
+        "seekerName",
+        "partnerName",
+        "activityTitle",
+        "venue",
+        "scheduledWindowLabel",
+        "durationKey",
+        "codeEpoch",
+        "expiresAtMs",
+        "seekerVerified",
+        "partnerVerified",
+        "blueLightActive",
+        "status",
+        "seekerConfirmedEnd",
+        "partnerConfirmedEnd",
+        "seekerLocationShared",
+        "partnerLocationShared",
+        "sosStatus",
+        "sosAlertsCount",
+        "bluePointsAwarded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ParticipantMeetingCode": {
+      "title": "ParticipantMeetingCode",
+      "description": "Strictly owner-private individual meeting verification code subcollection (peer and Admin cannot read).",
+      "type": "object",
+      "properties": {
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["seeker", "partner"] },
+        "code": { "type": "string", "minLength": 6, "maxLength": 6 },
+        "codeEpoch": { "type": "string", "minLength": 16, "maxLength": 64 },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingId",
+        "participantUid",
+        "role",
+        "code",
+        "codeEpoch",
+        "expiresAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HangoutAuditEvent": {
+      "title": "HangoutAuditEvent",
+      "description": "Append-only chronological audit timeline of hangout verification, Blue Light, safety, and completion events.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorRole": { "type": "string", "enum": ["seeker", "partner", "admin", "system"] },
+        "actorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "SESSION_INITIALIZED",
+            "CODE_CLAIMED",
+            "LEG_VERIFIED",
+            "BLUE_LIGHT_ACTIVATED",
+            "LOCATION_TOGGLED",
+            "END_REQUESTED",
+            "END_CONFIRMED",
+            "HANGOUT_COMPLETED",
+            "SOS_TRIGGERED",
+            "DISPUTE_OPENED",
+            "ADMIN_RESOLVED",
+            "SESSION_CANCELLED",
+            "SESSION_EXPIRED"
+          ]
+        },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "eventId",
+        "bookingId",
+        "actorUid",
+        "actorRole",
+        "actorName",
+        "eventType",
+        "summary",
+        "createdAt"
+      ]
+    },
+    "SafetyAlert": {
+      "title": "SafetyAlert",
+      "description": "Real-time SOS emergency alert or completion dispute escalated by a verified participant for Admin action.",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "reporterRole": { "type": "string", "enum": ["seeker", "partner"] },
+        "alertType": { "type": "string", "enum": ["SOS", "DISPUTE"] },
+        "status": { "type": "string", "enum": ["OPEN", "ACKNOWLEDGED", "RESOLVED"] },
+        "venue": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "details": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "adminNotes": { "type": "string", "maxLength": 300 },
+        "resolvedByEmail": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "alertId",
+        "bookingId",
+        "seekerUid",
+        "partnerUid",
+        "reporterUid",
+        "reporterName",
+        "reporterRole",
+        "alertType",
+        "status",
+        "venue",
+        "details",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -715,6 +920,22 @@
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/ContentReport" },
       "description": "Community safety reports for Admin moderation."
+    },
+    "/hangout_sessions/{bookingId}": {
+      "schema": { "$ref": "#/entities/HangoutSession" },
+      "description": "Two-way verified meeting status, Blue Light beacon state, location-sharing consent, and mutual completion."
+    },
+    "/hangout_sessions/{bookingId}/participant_codes/{participantUid}": {
+      "schema": { "$ref": "#/entities/ParticipantMeetingCode" },
+      "description": "Strictly owner-only private meeting code document; inaccessible to peer and Admin."
+    },
+    "/hangout_sessions/{bookingId}/audit_events/{eventId}": {
+      "schema": { "$ref": "#/entities/HangoutAuditEvent" },
+      "description": "Immutable hangout session lifecycle audit events."
+    },
+    "/safety_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SafetyAlert" },
+      "description": "SOS alerts and disputed hangout resolution queue for Admin."
     }
   }
 }

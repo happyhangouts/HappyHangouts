@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Happy Hangouts App (Demo)</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f6ff;--brand:#2f4bff;--ink:#0b1033;--card:#fff;--bd:#e4e6fa;--acc:#2f4bff;--soft:#eceeff;--ok:#12805a;--pop:#ff5a4d;--muted:#5a6290;--bar:#0b1033;--sh:0 2px 0 rgba(11,16,51,.05),0 14px 30px rgba(47,75,255,.10);--d:'Bricolage Grotesque','Trebuchet MS',Arial,sans-serif;--b:'DM Sans',Helvetica,Arial,sans-serif;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#080b1a;--ink:#f2f4ff;--card:#121730;--bd:#222a4d;--acc:#8ea2ff;--soft:#1a2142;--ok:#4cc38a;--muted:#a4adcf;--bar:#121730;--sh:0 2px 0 rgba(0,0,0,.3)}}
+:root[data-theme="dark"]{--bg:#080b1a;--ink:#f2f4ff;--card:#121730;--bd:#222a4d;--acc:#8ea2ff;--soft:#1a2142;--ok:#4cc38a;--muted:#a4adcf;--bar:#121730;--sh:0 2px 0 rgba(0,0,0,.3)}
+html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 70px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.55 var(--b)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--brand);z-index:60}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:var(--brand);color:#fff}
+.w{max-width:560px;margin:0 auto;padding:0 18px}
+header .w{display:flex;justify-content:space-between;align-items:center;padding-top:12px;padding-bottom:12px}
+.logo{font:800 21px var(--d);letter-spacing:-.02em}
+.loc{border:1.5px solid rgba(255,255,255,.6);border-radius:999px;padding:2px 12px;font-size:13px;font-weight:600}
+#hero{background:radial-gradient(380px 240px at 105% 108%,rgba(255,106,77,.6),transparent 70%),linear-gradient(170deg,#2f4bff 0%,#3a3fe0 50%,#6a45ff 100%);color:#fff;border-radius:0 0 38px 38px;padding:10px 0 34px}
+.m2{font-size:13px;font-weight:600;opacity:.85}
+.sent{font:800 33px/1.5 var(--d);letter-spacing:-.025em;margin-top:8px}
+.sent select{font:inherit;color:#0b1233;background:#fff;border:0;border-radius:14px;padding:0 10px;margin:2px 0;-webkit-appearance:none;appearance:none;cursor:pointer;max-width:100%;box-shadow:0 3px 0 rgba(11,18,51,.25)}
+main.w{padding-bottom:10px}
+h2,h3{font-family:var(--d);font-weight:800;letter-spacing:-.02em;margin:0 0 10px}h2{font-size:26px}h3{font-size:20px}
+.trust{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding-top:18px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.pk{position:relative;aspect-ratio:4/5;border:3px solid transparent;border-radius:26px;padding:14px;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;color:#0b1233;cursor:pointer;overflow:hidden;font-family:var(--b);transition:transform .15s}
+.pk.on{border-color:#0b1233;transform:scale(1.03)}
+.ini{position:absolute;top:-10px;right:10px;font:800 130px/1 var(--d);opacity:.35}
+.pp{position:absolute;top:12px;left:12px;background:#0b1233;color:#fff;border-radius:99px;padding:3px 11px;font-size:13px;font-weight:700}
+.nm2{font:800 24px/1.1 var(--d);letter-spacing:-.02em}.sb{font-size:13px;font-weight:500;text-transform:capitalize}
+.sel{position:absolute;right:10px;bottom:10px;width:30px;height:30px;border-radius:50%;background:#0b1233;color:#fff;display:grid;place-items:center;font-weight:700}
+.cd{margin:10px 0}.cd summary{cursor:pointer;color:var(--acc);font-weight:600}
+.cta{position:sticky;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--ink);color:var(--bg);border-radius:22px;padding:10px 10px 10px 18px;margin:12px 0;display:flex;align-items:center;justify-content:space-between;box-shadow:var(--sh)}
+.cta b{font:800 24px var(--d)}
+.btn,.pill{cursor:pointer;font-family:var(--b)}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:14px;padding:12px 18px;font-weight:700;font-size:15px;margin:4px 6px 4px 0}
+.btn.r{background:transparent;color:#d6402a;border:1.5px solid #d6402a}
+.btn.y{background:var(--pop);color:#0b1233;margin:0}
+.pill{background:transparent;color:var(--ink);border:1.5px solid var(--bd);border-radius:999px;padding:7px 14px;margin:3px 4px 3px 0;font-weight:600;font-size:14px;text-transform:capitalize}
+.pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:22px;padding:16px;margin:14px 0;box-shadow:var(--sh)}
+select,input{font:500 15px var(--b);background:var(--card);color:var(--ink);border:1.5px solid var(--bd);border-radius:12px;padding:10px;margin:3px 4px 3px 0;max-width:100%}
+.m{color:var(--muted);font-size:14px}
+.ban{background:var(--soft);border-radius:14px;padding:10px 12px;font-weight:600;margin:10px 0}
+.tk{border-radius:24px;overflow:hidden;background:var(--card);margin:14px 0;box-shadow:var(--sh);border:1px solid var(--bd)}
+.tt{background:var(--brand);color:#fff;padding:16px 18px}
+.bn{font:800 30px/1.1 var(--d);letter-spacing:-.02em;margin:2px 0 8px;text-transform:capitalize}
+.perf{border-top:2px dashed var(--bd);position:relative}
+.perf::before,.perf::after{content:"";position:absolute;top:-11px;width:20px;height:20px;border-radius:50%;background:var(--bg)}
+.perf::before{left:-10px}.perf::after{right:-10px}
+.tb{padding:12px 18px 14px}
+.st{display:inline-block;border-radius:99px;padding:1px 10px;font-size:12px;font-weight:700;text-transform:capitalize;background:var(--soft);color:var(--ink)}
+.tt .st{background:#fff;color:#0b1233}
+.bc{height:34px;margin:8px 0;border-radius:3px;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 5px,var(--ink) 5px 6px,transparent 6px 10px);opacity:.85}
+.pg{display:flex;gap:4px;margin:0 0 8px}.pg i{flex:1;height:4px;border-radius:9px;background:var(--bd)}.pg i.f{background:var(--brand)}
+.k{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.k div{border:1px solid var(--bd);border-radius:16px;padding:12px;font-size:13px;color:var(--muted)}
+.k b{display:block;font:800 24px var(--d);color:var(--ink)}
+.note{background:var(--soft);border-radius:14px;padding:10px 12px;margin:12px 0}
+.demo{text-align:center;font-size:13px;color:var(--muted);padding:6px 0 110px}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--bar);padding-bottom:env(safe-area-inset-bottom,0px)}
+.bar{display:flex;max-width:560px;margin:0 auto}
+.tab{flex:1;border:0;background:transparent;color:#fff;opacity:.6;padding:15px 4px;font:700 14px var(--b);cursor:pointer}
+.tab.on{opacity:1;box-shadow:inset 0 -3px 0 var(--pop)}
+</style></head><body>
+<header><div class="w"><span class="logo">Happy Hangouts</span><span class="loc">Gurugram</span></div></header>
+<div id="hero"></div>
+<main class="w" id="app"></main>
+<div class="w"><p class="demo">Interactive demo: data stays in this browser. No real payments, OTP or KYC. Names are samples.</p></div>
+<nav id="tabs"></nav>
+<script>
+const $=s=>document.querySelector(s);
+const PR={30:199,60:299,120:499},EXT={30:100,60:200},NX={30:60,60:120},DL={30:"30 min",60:"1 hr",120:"2 hrs"};
+const P=[
+{id:"p1",n:"Aarav",e:"🏸",a:"badminton",r:4.9,z:"Sector 29",b:"Club-level doubles player. Happy to rally with beginners too.",l:"Hindi, English",h:42},
+{id:"p2",n:"Meera",e:"☕",a:"cafe",r:4.8,z:"Cyber Hub",b:"Book lover and chai enthusiast. Great for slow, easy conversations.",l:"Hindi, English",h:31},
+{id:"p3",n:"Kabir",e:"🥾",a:"trek",r:4.9,z:"Aravallis",b:"Weekend trek leader who knows the best sunrise spots near Gurugram.",l:"Hindi, English",h:27},
+{id:"p4",n:"Sana",e:"🗣️",a:"language",r:4.7,z:"DLF Phase 2",b:"French and English conversation practice, without the textbook.",l:"French, English, Hindi",h:19},
+{id:"p5",n:"Rohan",e:"🎲",a:"games",r:4.6,z:"Golf Course Rd",b:"Catan, chess and Ludo wars. Bad loser, good company.",l:"Hindi, English",h:24},
+{id:"p6",n:"Ishita",e:"🎸",a:"music",r:4.8,z:"Sector 56",b:"Guitar jams and open-mic buddy. Bring your playlist.",l:"Hindi, English, Punjabi",h:22},
+{id:"p7",n:"Dev",e:"🏃",a:"run",r:4.5,z:"Sector 52",b:"5K pacer and early riser. Runs here are social, not competitive.",l:"Hindi, English",h:35},
+{id:"p8",n:"Tara",e:"☕",a:"cafe",r:4.9,z:"Sohna Road",b:"Brunch buddy and new-in-city guide who knows the hidden cafés.",l:"Hindi, English, Bengali",h:48},
+{id:"p9",n:"Neil",e:"🏸",a:"badminton",r:4.7,z:"Sector 43",b:"Coach-level doubles partner. Fitness-friendly sessions.",l:"Hindi, English",h:29},
+{id:"p10",n:"Zoya",e:"🥾",a:"trek",r:5.0,z:"Damdama Lake",b:"Nature walks with photo stops. Quiet or chatty, you choose.",l:"Hindi, English, Urdu",h:33}];
+const V=[{id:"v1",n:"Demo Café, Cyber Hub",c:"CYB101"},{id:"v2",n:"Demo Café, Golf Course Rd",c:"GCR202"},{id:"v3",n:"Demo Court, Sector 29",c:"SPT303"},{id:"v4",n:"Demo Park, Sector 52",c:"PRK404"},{id:"v5",n:"Demo Studio, Sector 56",c:"STD505"}];
+let S=null;try{S=JSON.parse(localStorage.getItem("hh_app"))}catch(e){}
+S=S||{fee:20,vfee:75,vshare:50,n:1,b:[],sos:[],used:false};
+let U={role:"seeker",dur:60,act:"all",pid:null,vid:"v1",hrs:3,code:"",pp:"p1",msg:""};
+function seed(){const D=[["p1","v3",60,3,"requested","Rohit"],["p2","v1",30,1,"requested","Priya",1],["p3","v4",120,24,"requested","Ankit"],["p6","v5",60,3,"requested","Simran"],["p8","v2",60,3,"accepted","Vikram"],["p4","v1",60,24,"confirmed","Neha"],["p5","v2",120,1,"active","Arjun",0,1],["p1","v3",60,24,"completed","Kavya",0,1,5,1],["p7","v4",60,1,"cancelled","Mehul"],["p10","v4",120,24,"completed","Tanya",0,1,5,0]];
+ D.forEach(d=>{const st=d[4],cn=d[6]||0,paid=["confirmed","active","completed"].includes(st)?PR[d[2]]-(cn?199:0):st=="cancelled"?PR[d[2]]:0;S.b.push({id:S.n++,pid:d[0],vid:d[1],dur:d[2],hrs:d[3],coupon:!!cn,status:st,by:d[5],paid,refund:st=="cancelled"?paid/2:0,chk:!!d[7],rating:d[8]||0,out:!!d[9]})});S.seeded=true}
+const save=()=>{try{localStorage.setItem("hh_app",JSON.stringify(S))}catch(e){}};
+if(!S.seeded)seed();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const inr=n=>"₹"+Math.round(n).toLocaleString("en-IN");
+const pn=id=>P.find(p=>p.id==id),vn=id=>V.find(v=>v.id==id),bk=id=>S.b.find(b=>b.id==id);
+const gross=b=>PR[b.dur],cdisc=b=>b.coupon?199:0;
+const pshare=b=>gross(b)*(1-S.fee/100)+(b.chk?S.vfee*S.vshare/100:0);
+const cp=()=>U.code.trim().toUpperCase()=="FIRST30"&&U.dur==30&&!S.used;
+function act(a,x,y){
+ if(a=="role")U.role=x;
+ else if(a=="dur"){U.dur=x}
+ else if(a=="actf")U.act=x;
+ else if(a=="pid")U.pid=x;
+ else if(a=="vid")U.vid=x;
+ else if(a=="hrs")U.hrs=+x;
+ else if(a=="pp")U.pp=x;
+ else if(a=="book"){
+  if(!U.pid){U.msg="Pick a partner first.";}
+  else{const c=cp();if(c)S.used=true;
+   S.b.push({id:S.n++,pid:U.pid,vid:U.vid,dur:U.dur,hrs:U.hrs,coupon:c,by:"You",status:"requested",paid:0,refund:0,chk:false,rating:0,out:false});
+   U.msg=c?"Request sent. FIRST30 applied.":"Request sent. The partner has 2 hours to respond.";U.pid=null;U.code=""}}
+ else if(a=="cfg"){S.fee=x=="fee"?+y:S.fee;S.vfee=x=="vfee"?+y:S.vfee;S.vshare=x=="vshare"?+y:S.vshare}
+ else if(a=="reset"){S={fee:20,vfee:75,vshare:50,n:1,b:[],sos:[],used:false};seed();U.msg=""}
+ else{const b=bk(x);if(b){
+  if(a=="acc")b.status="accepted";
+  if(a=="rej"){b.status="rejected";if(b.coupon)S.used=false}
+  if(a=="pay"){b.paid=gross(b)-cdisc(b);b.status="confirmed";U.msg="Test payment recorded. Booking confirmed.";boom()}
+  if(a=="cancel"){const full=b.hrs>=2;b.refund=b.status=="confirmed"?(full?b.paid:b.paid/2):0;b.status="cancelled";if(b.coupon)S.used=false;U.msg=b.refund?"Cancelled. Refund "+inr(b.refund)+(full?" (full, 2+ hours before).":" (50%, under 2 hours)."):"Cancelled. Nothing was charged."}
+  if(a=="chk"){const i=document.getElementById("ck"+x);if(i&&i.value.trim().toUpperCase()==vn(b.vid).c){b.chk=true;U.msg="Venue check-in verified."}else U.msg="Wrong venue code."}
+  if(a=="start"){if(b.chk)b.status="active";else U.msg="Check in at the venue first."}
+  if(a=="ext"&&NX[b.dur]){b.paid+=EXT[b.dur];b.dur=NX[b.dur];U.msg="Extended. Extra paid in test mode."}
+  if(a=="sos"){S.sos.push({id:b.id,t:new Date().toLocaleTimeString()});U.msg="SOS logged for admin. In the real app this also shares live location with a trusted contact."}
+  if(a=="end"){b.status="completed";boom()}
+  if(a=="rate")b.rating=+y;
+  if(a=="out")b.out=true}}
+ save();draw()}
+function stars(b){return b.rating?"You rated "+"★".repeat(b.rating):[1,2,3,4,5].map(i=>`<button class="pill" onclick="act('rate',${b.id},${i})">${i}★</button>`).join("")}
+const IDX=["requested","accepted","confirmed","active","completed"];const pg=i=>i<0?"":'<div class="pg">'+[0,1,2,3,4].map(k=>`<i class="${k<=i?"f":""}"></i>`).join("")+"</div>";
+function boom(){}
+function card(b,r){const p=pn(b.pid),v=vn(b.vid),s=b.status;let a="";
+ if(r=="seeker"){
+  if(s=="requested")a=`<button class="btn r" onclick="act('cancel',${b.id})">Cancel</button>`;
+  if(s=="accepted")a=`<button class="btn b" onclick="act('pay',${b.id})">Pay ${inr(gross(b)-cdisc(b))} (test)</button><button class="btn r" onclick="act('cancel',${b.id})">Cancel</button><div class="m">Pay within 30 minutes or the slot is released.</div>`;
+  if(s=="confirmed")a=`<input id="ck${b.id}" placeholder="Venue code" size="9"><button class="btn" onclick="act('chk',${b.id})">Check in</button><button class="btn b" onclick="act('start',${b.id})">Start</button><button class="btn r" onclick="act('cancel',${b.id})">Cancel</button><div class="m">Demo code: ${v.c} (a QR in the real app)</div>`;
+  if(s=="active")a=(NX[b.dur]?`<button class="btn" onclick="act('ext',${b.id})">Extend +${inr(EXT[b.dur])}</button>`:"")+`<button class="btn r" onclick="act('sos',${b.id})">SOS</button><button class="btn b" onclick="act('end',${b.id})">End hangout</button>`;
+  if(s=="completed")a=stars(b)}
+ if(r=="partner"){
+  if(s=="requested")a=`<button class="btn b" onclick="act('acc',${b.id})">Accept</button><button class="btn r" onclick="act('rej',${b.id})">Reject</button>`;
+  if(s=="completed")a=`You earn ${inr(pshare(b))}`+(b.rating?` · rated ${b.rating}★`:"")}
+ if(r=="admin"&&s=="completed")a=b.out?"Payout marked paid":`<button class="btn" onclick="act('out',${b.id})">Mark payout paid</button>`;
+ return `<div class="tk"><div class="tt"><div class="m2">${DL[b.dur]} hangout · #${b.id}</div><div class="bn">${esc(p.n)} · ${p.a}</div><span class="st ${s}">${s}</span></div><div class="perf"></div><div class="tb">${pg(IDX.indexOf(s))}${b.by&&b.by!="You"&&r!="seeker"?`<div class="m">Requested by ${esc(b.by)}</div>`:""}<div class="m">${esc(v.n)}${["requested","accepted","confirmed"].includes(s)?" · starts in "+(b.hrs>=24?"1 day":b.hrs+" h"):""}${b.coupon?" · FIRST30":""}${b.chk?" · checked in":""}</div><div>Seeker pays ${inr(gross(b)-cdisc(b))} of ${inr(gross(b))}${b.refund?" · refunded "+inr(b.refund):""}</div>${["confirmed","active"].includes(s)?'<div class="bc"></div>':""}${a}</div></div>`}
+const AL={all:"hang out",badminton:"play badminton",cafe:"have chai and chat",trek:"go trekking",language:"practice a language",games:"play board games",music:"jam with music",run:"go for a run"},vs=v=>v.n.split(", ")[1]||v.n,opt=(l,cur,f)=>l.map(o=>`<option value="${o[0]}" ${cur==o[0]?"selected":""}>${o[1]}</option>`).join("");
+function heroS(){return `<div class="w"><div class="m2">Akele kyun? Happy Hangouts hai na.</div><div class="sent">I want to <select onchange="act('actf',this.value)">${opt(Object.keys(AL).map(k=>[k,AL[k]]),U.act)}</select> <select onchange="act('hrs',this.value)">${opt([[1,"in 1 hour"],[3,"in 3 hours"],[24,"tomorrow"]],U.hrs)}</select> for <select onchange="act('dur',+this.value)">${opt([30,60,120].map(d=>[d,DL[d]+" · "+inr(PR[d])]),U.dur)}</select> at <select onchange="act('vid',this.value)">${opt(V.map(v=>[v.id,esc(vs(v))]),U.vid)}</select>.</div></div>`}
+function seeker(){const c=cp(),pl=P.filter(p=>U.act=="all"||p.a==U.act),CL=["#ffb199,#ff7aa8","#ffe08a,#ffb26b","#8ff0cf,#7cc4ff","#c9b8ff,#ffa6d2","#9fd0ff,#b9a6ff","#ffc4b8,#ffe08a","#8ff0e4,#8fb0ff","#ffa38f,#d3a6ff","#ffe58f,#9ff0cf","#9fe3ff,#c9b8ff"],sel=pn(U.pid);
+ return `<div class="trust"><span>✓ ID-verified partners</span><span>✓ Public places only</span><span>✓ Pay in the app</span></div>
+ <h2 style="margin-top:18px">${pl.length} ${pl.length==1?"person is":"people are"} ready to join you</h2>
+ <div class="g">${pl.map(p=>`<button class="pk ${U.pid==p.id?"on":""}" style="background:linear-gradient(150deg,${CL[P.indexOf(p)%10]})" onclick="act('pid','${p.id}')"><span class="pp">${inr(PR[U.dur])}</span><span class="ini">${esc(p.n[0])}</span><span class="nm2">${esc(p.n)}</span><span class="sb">${p.a} · ${esc(p.z)}</span><span class="sb">★ ${p.r} · ✓ verified</span>${U.pid==p.id?'<span class="sel">✓</span>':""}</button>`).join("")||'<p class="m">Nobody for this activity yet. Try another.</p>'}</div>
+ ${sel?`<div class="card"><div class="m">About ${esc(sel.n)} · sample profile</div><div style="font-weight:600;margin:4px 0">${esc(sel.b)}</div><div class="m">Speaks ${esc(sel.l)} · ${sel.h} hangouts done</div></div>`:""}
+ <details class="cd"><summary>Have a code?</summary><input value="${esc(U.code)}" oninput="U.code=this.value" placeholder="Coupon code" size="14"><button class="pill" onclick="draw()">Apply</button>${c?" ✔ first 30 min free":""}</details>
+ <div class="cta"><div><b>${inr(PR[U.dur]-(c?199:0))}</b> <span class="m2">${DL[U.dur]}${sel?" with "+esc(sel.n):""}</span></div><button class="btn y" onclick="act('book')">Request hangout</button></div>
+ ${U.msg?`<div class="ban">${esc(U.msg)}</div>`:""}
+ <div class="m">Venue food and drinks are not included. Phone numbers are never shared: chat opens after acceptance (placeholder).</div>
+ <h2 style="margin-top:26px">My hangout passes</h2>${S.b.filter(b=>(b.by||"You")=="You").slice().reverse().map(b=>card(b,"seeker")).join("")||'<p class="m">No passes yet. Pick someone above and request your first hangout.</p>'}`}
+function partner(){const mine=S.b.filter(b=>b.pid==U.pp),done=mine.filter(b=>b.status=="completed"),tot=done.reduce((s,b)=>s+pshare(b),0),pd=done.filter(b=>b.out).reduce((s,b)=>s+pshare(b),0);
+ return `<div class="card"><h2>Partner dashboard</h2>${P.map(p=>`<button class="pill ${U.pp==p.id?"on":""}" onclick="act('pp','${p.id}')">${p.e} ${esc(p.n)}</button>`).join("")}
+ <div class="m">KYC: approved (demo) · Your Passion. Your People. Your Opportunity.</div>
+ <div class="k"><div>Completed<b>${done.length}</b></div><div>Earned<b>${inr(tot)}</b></div><div>Paid out<b>${inr(pd)}</b></div><div>Pending<b>${inr(tot-pd)}</b></div></div>
+ <div class="m">Earnings are not guaranteed. Payouts are marked paid by admin 24 hours after completion (demo).</div><div><b>${esc(U.msg)}</b></div></div>
+ <h3>Requests and bookings</h3>${mine.slice().reverse().map(b=>card(b,"partner")).join("")||'<p class="m">No requests yet. Make one from the Seeker tab.</p>'}`}
+function admin(){const d=S.b.filter(b=>b.status=="completed"),sum=f=>d.reduce((s,b)=>s+f(b),0),cn=S.b.filter(b=>b.status=="cancelled");
+ const gv=sum(gross),fee=gv*S.fee/100,vf=sum(b=>b.chk?S.vfee:0),po=sum(pshare),cc=sum(cdisc),kept=cn.reduce((s,b)=>s+(b.paid-b.refund),0);
+ const cnt=s=>S.b.filter(b=>b.status==s).length;
+ return `<div class="card"><h2>Admin dashboard</h2><div class="k"><div>Bookings<b>${S.b.length}</b></div><div>Completed<b>${cnt("completed")}</b></div><div>Cancelled<b>${cnt("cancelled")}</b></div><div>Active now<b>${cnt("active")}</b></div><div>Booking value<b>${inr(gv)}</b></div><div>Platform fee<b>${inr(fee)}</b></div><div>Venue fees<b>${inr(vf)}</b></div><div>Partner payouts<b>${inr(po)}</b></div><div>Coupon value given<b>${inr(cc)}</b></div><div>Kept on late cancels<b>${inr(kept)}</b></div></div></div>
+ <div class="card"><h3>Settings</h3><div>Platform fee % <input type="number" value="${S.fee}" min="0" max="50" onchange="act('cfg','fee',this.value)" size="4"></div><div>Venue fee per verified visit ₹ <input type="number" value="${S.vfee}" min="0" onchange="act('cfg','vfee',this.value)"></div><div>Partner share of venue fee % <input type="number" value="${S.vshare}" min="0" max="100" onchange="act('cfg','vshare',this.value)"></div><div class="m">Prices: 30 min ₹199 · 1 hr ₹299 · 2 hrs ₹499. Extensions +₹100 and +₹200. Demo venue codes: ${V.map(v=>v.c).join(", ")}</div></div>
+ <div class="card"><h3>SOS alerts (${S.sos.length})</h3>${S.sos.map(s=>`<div>⚠ Booking #${s.id} at ${esc(s.t)}</div>`).join("")||'<span class="m">None</span>'}</div>
+ <h3>All bookings</h3>${S.b.slice().reverse().map(b=>card(b,"admin")).join("")||'<p class="m">No bookings yet.</p>'}
+ <button class="btn r" onclick="act('reset')">Reset demo data</button>
+ <div class="note m">Coming soon (placeholders): Blue Light, Blue Points, Happy Key, Happy Journey, Community Hangouts, Challenges, voice calls, real KYC, real payouts.</div>`}
+function draw(){$("#tabs").innerHTML='<div class="bar">'+[["seeker","Explore"],["partner","Partner"],["admin","Admin"]].map(t=>`<button class="tab ${U.role==t[0]?"on":""}" onclick="act('role','${t[0]}')">${t[1]}</button>`).join("")+'</div>';
+ $("#hero").innerHTML=U.role=="seeker"?heroS():`<div class="w"><div class="m2">${U.role=="partner"?"For Hangout Partners":"Admin"}</div><div class="sent">${U.role=="partner"?"Your passion.<br>Your people.<br>Your opportunity.":"Run the show."}</div></div>`;
+ $("#app").innerHTML=U.role=="seeker"?seeker():U.role=="partner"?partner():admin()}
+draw();
+</script></body></html>

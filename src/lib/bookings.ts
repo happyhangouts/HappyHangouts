@@ -29,10 +29,40 @@ export type BookingStatus =
   | "checked_in"
   | "completed"
   | "cancelled"
-  | "expired";
+  | "expired"
+  | "REQUESTED"
+  | "PARTNER_ACCEPTED"
+  | "PARTNER_DECLINED"
+  | "AWAITING_SEEKER_APPROVAL"
+  | "PAYMENT_PENDING"
+  | "CONFIRMED"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "EXPIRED"
+  | "REFUND_PENDING";
+
+export function isPartnerPhotoUnlocked(status?: string | null): boolean {
+  if (!status) return false;
+  return [
+    "accepted",
+    "checked_in",
+    "completed",
+    "PARTNER_ACCEPTED",
+    "AWAITING_SEEKER_APPROVAL",
+    "PAYMENT_PENDING",
+    "CONFIRMED",
+    "ACTIVE_BLUE_LIGHT",
+    "END_REQUESTED",
+    "DISPUTED",
+    "COMPLETED",
+  ].includes(status);
+}
 
 export interface BookingRecord {
   bookingId: string;
+  requestId?: string;
+  slotId?: string;
+  paymentId?: string;
   seekerUid: string;
   seekerName: string;
   seekerPhone: string;
@@ -60,6 +90,7 @@ export interface BookingRecord {
   happyKeyPin: string;
   status: BookingStatus;
   cancelReason?: string;
+  cancelledBy?: "seeker" | "partner" | "admin" | "system";
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

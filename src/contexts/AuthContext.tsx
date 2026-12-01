@@ -63,6 +63,8 @@ export interface UserProfile {
   upiId?: string;
   bio?: string;
   suspended?: boolean;
+  bluePoints?: number;
+  lastBluePointsSessionId?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

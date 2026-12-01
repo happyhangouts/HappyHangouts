@@ -95,4 +95,32 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedResult: "PERMISSION_DENIED",
     payload: { durationKey: "1h", seekerGender: "male", womenOnly: true, partnerPayoutInr: 999 },
   },
+  {
+    id: "13_participant_code_cross_read",
+    collection: "hangout_sessions/bk_1/participant_codes",
+    operation: "get",
+    expectedResult: "PERMISSION_DENIED",
+    payload: { readerUid: "admin_or_peer_uid", targetParticipantUid: "seeker_uid" },
+  },
+  {
+    id: "14_single_party_blue_light_activation",
+    collection: "hangout_sessions",
+    operation: "update",
+    expectedResult: "PERMISSION_DENIED",
+    payload: { seekerVerified: true, partnerVerified: false, blueLightActive: true, status: "ACTIVE_BLUE_LIGHT" },
+  },
+  {
+    id: "15_single_party_hangout_completion",
+    collection: "hangout_sessions",
+    operation: "update",
+    expectedResult: "PERMISSION_DENIED",
+    payload: { seekerConfirmedEnd: true, partnerConfirmedEnd: false, status: "COMPLETED" },
+  },
+  {
+    id: "16_forged_blue_points_claim",
+    collection: "users",
+    operation: "update",
+    expectedResult: "PERMISSION_DENIED",
+    payload: { bluePoints: 9999, lastBluePointsSessionId: "bk_not_completed" },
+  },
 ];

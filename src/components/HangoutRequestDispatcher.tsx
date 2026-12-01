@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   MapPin,
   Clock,
-  Calendar
+  Calendar,
+  Sparkles,
+  Loader2
 } from "lucide-react";
 import { motion } from "motion/react";
 import { audio } from "../utils/audio";
@@ -33,6 +35,9 @@ interface HangoutRequestDispatcherProps {
   onPartnerAccepted?: (companionId: string) => void;
   onClose: () => void;
   onMatchAnother?: () => void;
+  canAutoAccept?: boolean;
+  autoAcceptBusy?: boolean;
+  onAutoAcceptNow?: () => void;
   triggerBoom?: (msg?: string) => void;
 }
 
@@ -49,7 +54,10 @@ export default function HangoutRequestDispatcher({
   seekerName = "Member",
   seekerPhone = "",
   onClose,
-  onMatchAnother
+  onMatchAnother,
+  canAutoAccept = false,
+  autoAcceptBusy = false,
+  onAutoAcceptNow,
 }: HangoutRequestDispatcherProps) {
   const activePartnerName = womenOnly ? companion.womenCaptainName : companion.name;
   const bookingModeTag = womenOnly
@@ -200,6 +208,30 @@ export default function HangoutRequestDispatcher({
 
           {/* Actions */}
           <div className="space-y-2.5 pt-1">
+            {bookingId && canAutoAccept && onAutoAcceptNow && (
+              <button
+                type="button"
+                disabled={autoAcceptBusy}
+                onClick={() => {
+                  audio.playClick();
+                  onAutoAcceptNow();
+                }}
+                className="w-full min-h-[46px] py-3.5 px-5 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] disabled:opacity-60 text-white font-extrabold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-md"
+              >
+                {autoAcceptBusy ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Auto-Accepting Booking...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-[#FFC83D]" />
+                    <span>Auto-Accept &amp; Open Happy Key →</span>
+                  </>
+                )}
+              </button>
+            )}
+
             <a
               href={waUrl}
               target="_blank"

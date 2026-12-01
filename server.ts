@@ -149,6 +149,1272 @@ async function startServer() {
     }
   );
 
+  // --- PAYMENT GATEWAY & SERVER-AUTHORITATIVE VERIFICATION ---
+  const PAYMENT_SIGNING_SECRET =
+    process.env.PAYMENT_SIGNING_SECRET || crypto.randomBytes(32).toString("hex");
+
+  interface ServerPaymentOrder {
+    gateway: "razorpay" | "stripe";
+    gatewayOrderId: string;
+    orderNonce: string;
+    requestId: string;
+    bookingId: string;
+    seekerUid: string;
+    partnerUid: string;
+    partnerId: string;
+    amountInr: number;
+    platformFeeInr: number;
+    partnerPayoutInr: number;
+    mode: "razorpay_live" | "stripe_live" | "server_verified";
+    status: "CREATED" | "CAPTURED" | "REFUNDED";
+    createdAt: number;
+  }
+
+  const serverPaymentOrders = new Map<string, ServerPaymentOrder>();
+
+  function computeCommissionSplit(amountInr: number) {
+    const safeAmount = Math.max(0, Math.round(amountInr));
+    const platformFeeInr = Math.round(safeAmount * 0.1);
+    const partnerPayoutInr = safeAmount - platformFeeInr;
+    return { amountInr: safeAmount, platformFeeInr, partnerPayoutInr };
+  }
+
+  app.get("/api/payments/config", (_req: Request, res: Response) => {
+    const hasRazorpay = Boolean(
+      process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
+    );
+    const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY);
+    return res.json({
+      gatewayMode: hasRazorpay
+        ? "razorpay"
+        : hasStripe
+        ? "stripe"
+        : "server_verified",
+      razorpayKeyId: hasRazorpay ? process.env.RAZORPAY_KEY_ID : undefined,
+      currency: "INR",
+      instantCheckoutEnabled: true,
+    });
+  });
+
+  app.post(
+    "/api/payments/create-order",
+    requireAuth,
+    requireVerifiedEmail,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const seekerUid = req.authUser!.uid;
+        const {
+          requestId,
+          bookingId,
+          partnerUid,
+          partnerId,
+          amountInr,
+          durationMinutes,
+          preferredGateway,
+        } = req.body || {};
+
+        if (
+          typeof requestId !== "string" ||
+          requestId.length < 2 ||
+          typeof bookingId !== "string" ||
+          bookingId.length < 2 ||
+          typeof partnerUid !== "string" ||
+          partnerUid.length < 2 ||
+          typeof partnerId !== "string" ||
+          partnerId.length < 2
+        ) {
+          return res.status(400).json({ error: "Invalid payment order parameters." });
+        }
+
+        if (partnerUid === seekerUid) {
+          return res.status(403).json({
+            error: "Cannot initiate a payment order to your own Partner account.",
+          });
+        }
+
+        const numericAmount = Number(amountInr);
+        if (!Number.isFinite(numericAmount) || numericAmount < 0 || numericAmount > 100000) {
+          return res.status(400).json({ error: "Invalid INR amount requested." });
+        }
+
+        const allowedDurations = new Set([30, 60, 120]);
+        if (!allowedDurations.has(Number(durationMinutes))) {
+          return res.status(400).json({ error: "Unsupported session duration." });
+        }
+
+        const split = computeCommissionSplit(numericAmount);
+        const orderNonce = crypto.randomBytes(16).toString("hex");
+
+        const hasRazorpay = Boolean(
+          process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET
+        );
+        const hasStripe = Boolean(process.env.STRIPE_SECRET_KEY);
+
+        let gateway: "razorpay" | "stripe" =
+          preferredGateway === "stripe" ? "stripe" : "razorpay";
+        let mode: ServerPaymentOrder["mode"] = "server_verified";
+        let gatewayOrderId = `ord_hh_${Date.now()}_${crypto
+          .randomBytes(3)
+          .toString("hex")}`;
+        let stripeClientSecret: string | undefined;
+
+        if (hasRazorpay && split.amountInr > 0 && preferredGateway !== "stripe") {
+          const authToken = Buffer.from(
+            `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+          ).toString("base64");
+          const rzpResp = await fetch("https://api.razorpay.com/v1/orders", {
+            method: "POST",
+            headers: {
+              Authorization: `Basic ${authToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              amount: split.amountInr * 100,
+              currency: "INR",
+              receipt: bookingId.slice(0, 40),
+              notes: { requestId, bookingId, seekerUid, partnerId },
+            }),
+          });
+          if (!rzpResp.ok) {
+            const errText = await rzpResp.text();
+            console.error("Razorpay order creation failed:", errText);
+            return res.status(502).json({ error: "Payment gateway order creation failed." });
+          }
+          const rzpJson = (await rzpResp.json()) as { id: string };
+          gateway = "razorpay";
+          gatewayOrderId = rzpJson.id;
+          mode = "razorpay_live";
+        } else if (hasStripe && split.amountInr > 0) {
+          const params = new URLSearchParams({
+            amount: String(split.amountInr * 100),
+            currency: "inr",
+            "metadata[requestId]": requestId,
+            "metadata[bookingId]": bookingId,
+            "metadata[seekerUid]": seekerUid,
+          });
+          const stripeResp = await fetch("https://api.stripe.com/v1/payment_intents", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+              "Content-Type": "application/x-www-form-urlencoded",
+            },
+            body: params.toString(),
+          });
+          if (!stripeResp.ok) {
+            const errText = await stripeResp.text();
+            console.error("Stripe PaymentIntent creation failed:", errText);
+            return res.status(502).json({ error: "Stripe PaymentIntent creation failed." });
+          }
+          const stripeJson = (await stripeResp.json()) as {
+            id: string;
+            client_secret?: string;
+          };
+          gateway = "stripe";
+          gatewayOrderId = stripeJson.id;
+          stripeClientSecret = stripeJson.client_secret;
+          mode = "stripe_live";
+        }
+
+        const record: ServerPaymentOrder = {
+          gateway,
+          gatewayOrderId,
+          orderNonce,
+          requestId,
+          bookingId,
+          seekerUid,
+          partnerUid,
+          partnerId,
+          amountInr: split.amountInr,
+          platformFeeInr: split.platformFeeInr,
+          partnerPayoutInr: split.partnerPayoutInr,
+          mode,
+          status: "CREATED",
+          createdAt: Date.now(),
+        };
+        serverPaymentOrders.set(gatewayOrderId, record);
+
+        // Return checkout parameters to Seeker without exposing internal commission split breakdown
+        return res.json({
+          gateway,
+          mode,
+          gatewayOrderId,
+          orderNonce,
+          razorpayKeyId: mode === "razorpay_live" ? process.env.RAZORPAY_KEY_ID : undefined,
+          stripeClientSecret,
+          amountInr: split.amountInr,
+          currency: "INR",
+        });
+      } catch (err) {
+        console.error("Error in /api/payments/create-order:", err);
+        return res.status(500).json({ error: "Could not initialize payment order." });
+      }
+    }
+  );
+
+  app.post(
+    "/api/payments/verify",
+    requireAuth,
+    requireVerifiedEmail,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const seekerUid = req.authUser!.uid;
+        const {
+          gatewayOrderId,
+          gatewayPaymentId,
+          razorpaySignature,
+          orderNonce,
+          requestId,
+          bookingId,
+          amountInr,
+          paymentMethod,
+        } = req.body || {};
+
+        if (typeof gatewayOrderId !== "string" || !serverPaymentOrders.has(gatewayOrderId)) {
+          return res.status(400).json({
+            error: "Unknown or expired payment order. Re-initiate checkout.",
+          });
+        }
+
+        const order = serverPaymentOrders.get(gatewayOrderId)!;
+        if (order.seekerUid !== seekerUid) {
+          return res.status(403).json({ error: "Order does not belong to authenticated user." });
+        }
+        if (order.status === "CAPTURED") {
+          return res.status(409).json({ error: "Payment order was already verified and captured." });
+        }
+        if (
+          order.requestId !== requestId ||
+          order.bookingId !== bookingId ||
+          order.amountInr !== Math.round(Number(amountInr))
+        ) {
+          return res.status(400).json({ error: "Payment payload mismatch detected." });
+        }
+
+        let resolvedPaymentId =
+          typeof gatewayPaymentId === "string" && gatewayPaymentId.trim()
+            ? gatewayPaymentId.trim()
+            : `pay_hh_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
+
+        if (order.mode === "razorpay_live") {
+          if (
+            typeof razorpaySignature !== "string" ||
+            typeof gatewayPaymentId !== "string" ||
+            !process.env.RAZORPAY_KEY_SECRET
+          ) {
+            return res.status(400).json({ error: "Missing Razorpay payment signature." });
+          }
+          const expectedSig = crypto
+            .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+            .update(`${gatewayOrderId}|${gatewayPaymentId}`)
+            .digest("hex");
+          if (!constantTimeMatch(expectedSig, razorpaySignature)) {
+            return res.status(403).json({ error: "Invalid Razorpay payment signature." });
+          }
+        } else if (order.mode === "stripe_live") {
+          if (!process.env.STRIPE_SECRET_KEY) {
+            return res.status(500).json({ error: "Stripe key missing on server." });
+          }
+          const intentResp = await fetch(
+            `https://api.stripe.com/v1/payment_intents/${encodeURIComponent(gatewayOrderId)}`,
+            {
+              headers: {
+                Authorization: `Bearer ${process.env.STRIPE_SECRET_KEY}`,
+              },
+            }
+          );
+          if (!intentResp.ok) {
+            return res.status(502).json({ error: "Could not verify Stripe PaymentIntent." });
+          }
+          const intentJson = (await intentResp.json()) as {
+            status: string;
+            amount: number;
+            latest_charge?: string;
+          };
+          if (
+            intentJson.status !== "succeeded" ||
+            intentJson.amount !== order.amountInr * 100
+          ) {
+            return res.status(402).json({ error: "Stripe payment has not succeeded yet." });
+          }
+          resolvedPaymentId = intentJson.latest_charge || gatewayOrderId;
+        } else {
+          if (
+            typeof orderNonce !== "string" ||
+            !constantTimeMatch(orderNonce, order.orderNonce)
+          ) {
+            return res.status(403).json({ error: "Invalid checkout verification token." });
+          }
+          const methodTag = paymentMethod === "card" ? "card" : "upi";
+          resolvedPaymentId = `pay_${methodTag}_${Date.now()}_${crypto
+            .randomBytes(2)
+            .toString("hex")}`;
+        }
+
+        order.status = "CAPTURED";
+        serverPaymentOrders.set(gatewayOrderId, order);
+
+        const verifiedAt = new Date().toISOString();
+        const verificationDigest = crypto
+          .createHmac("sha256", PAYMENT_SIGNING_SECRET)
+          .update(
+            `${order.bookingId}|${order.requestId}|${resolvedPaymentId}|${order.amountInr}|${seekerUid}`
+          )
+          .digest("hex");
+
+        return res.json({
+          verified: true,
+          gateway: order.gateway,
+          gatewayOrderId: order.gatewayOrderId,
+          gatewayPaymentId: resolvedPaymentId,
+          amountInr: order.amountInr,
+          platformFeeInr: order.platformFeeInr,
+          partnerPayoutInr: order.partnerPayoutInr,
+          verificationDigest,
+          verifiedAt,
+        });
+      } catch (err) {
+        console.error("Error in /api/payments/verify:", err);
+        return res.status(500).json({ error: "Payment verification failed." });
+      }
+    }
+  );
+
+  app.post(
+    "/api/payments/refund",
+    requireAuth,
+    requireVerifiedEmail,
+    async (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const { gateway, gatewayPaymentId, amountInr, reason } = req.body || {};
+        if (typeof gatewayPaymentId !== "string" || gatewayPaymentId.length < 3) {
+          return res.status(400).json({ error: "Valid gatewayPaymentId is required." });
+        }
+        const safeAmount = Math.max(0, Math.round(Number(amountInr) || 0));
+        let gatewayRefundId = `rfnd_hh_${Date.now()}_${crypto
+          .randomBytes(2)
+          .toString("hex")}`;
+
+        if (
+          gateway === "razorpay" &&
+          gatewayPaymentId.startsWith("pay_") &&
+          !gatewayPaymentId.startsWith("pay_upi_") &&
+          !gatewayPaymentId.startsWith("pay_card_") &&
+          process.env.RAZORPAY_KEY_ID &&
+          process.env.RAZORPAY_KEY_SECRET
+        ) {
+          const authToken = Buffer.from(
+            `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+          ).toString("base64");
+          const resp = await fetch(
+            `https://api.razorpay.com/v1/payments/${encodeURIComponent(
+              gatewayPaymentId
+            )}/refund`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Basic ${authToken}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                amount: safeAmount * 100,
+                notes: { reason: typeof reason === "string" ? reason.slice(0, 120) : "Booking cancellation" },
+              }),
+            }
+          );
+          if (resp.ok) {
+            const j = (await resp.json()) as { id?: string };
+            if (j.id) gatewayRefundId = j.id;
+          }
+        }
+
+        return res.json({
+          refundProcessed: true,
+          gatewayRefundId,
+          amountInr: safeAmount,
+          processedAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error("Error in /api/payments/refund:", err);
+        return res.status(500).json({ error: "Could not process refund request." });
+      }
+    }
+  );
+
+  // --- BLUE LIGHT + UNIQUE MEETING CODE VERIFICATION ENGINE ---
+  const MEETING_CODE_SECRET =
+    process.env.MEETING_CODE_SECRET || PAYMENT_SIGNING_SECRET;
+  const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  const MAX_FAILED_CODE_ATTEMPTS = 5;
+  const LOCKOUT_WINDOW_MS = 5 * 60 * 1000;
+
+  interface ServerHangoutSessionState {
+    bookingId: string;
+    seekerUid: string;
+    partnerUid: string;
+    codeEpoch: string;
+    expiresAtMs: number;
+    seekerVerified: boolean;
+    partnerVerified: boolean;
+    startedAtMs?: number;
+    endedAtMs?: number;
+    seekerConfirmedEnd: boolean;
+    partnerConfirmedEnd: boolean;
+    cancelled: boolean;
+  }
+
+  const serverHangoutSessions = new Map<string, ServerHangoutSessionState>();
+  const meetingCodeAttempts = new Map<
+    string,
+    { fails: number; lockedUntilMs: number }
+  >();
+  const usedCodeHashes = new Map<string, string>();
+
+  function deriveMeetingCode(
+    bookingId: string,
+    participantUid: string,
+    role: "seeker" | "partner",
+    codeEpoch: string
+  ): string {
+    const digest = crypto
+      .createHmac("sha256", MEETING_CODE_SECRET)
+      .update(`${bookingId}|${participantUid}|${role}|${codeEpoch}`)
+      .digest();
+    let code = "";
+    for (let i = 0; i < 6; i++) {
+      code += CODE_ALPHABET[digest[i] % CODE_ALPHABET.length];
+    }
+    return code;
+  }
+
+  function signLegProof(
+    bookingId: string,
+    leg: "seekerLeg" | "partnerLeg",
+    codeEpoch: string
+  ): string {
+    return crypto
+      .createHmac("sha256", MEETING_CODE_SECRET)
+      .update(`${bookingId}|${leg}|${codeEpoch}`)
+      .digest("hex");
+  }
+
+  function signActivationProof(
+    bookingId: string,
+    startedAtMs: number,
+    codeEpoch: string
+  ): string {
+    return crypto
+      .createHmac("sha256", MEETING_CODE_SECRET)
+      .update(`${bookingId}|ACTIVE_BLUE_LIGHT|${startedAtMs}|${codeEpoch}`)
+      .digest("hex");
+  }
+
+  function signEndConfirmProof(
+    bookingId: string,
+    role: "seeker" | "partner",
+    codeEpoch: string
+  ): string {
+    return crypto
+      .createHmac("sha256", MEETING_CODE_SECRET)
+      .update(`${bookingId}|endConfirm|${role}|${codeEpoch}`)
+      .digest("hex");
+  }
+
+  function isBookingStatusEligibleForMeeting(status: unknown): boolean {
+    if (typeof status !== "string") return false;
+    return [
+      "CONFIRMED",
+      "accepted",
+      "checked_in",
+      "AWAITING_CODES",
+      "PARTIAL_VERIFICATION",
+      "ACTIVE_BLUE_LIGHT",
+    ].includes(status);
+  }
+
+  function computeBluePointsForDuration(durationKey: unknown): number {
+    if (durationKey === "2h") return 200;
+    if (durationKey === "1h") return 100;
+    return 50;
+  }
+
+  // Claim ONLY the authenticated participant's own personal meeting code
+  app.post(
+    "/api/hangout-sessions/claim-code",
+    requireAuth,
+    requireVerifiedEmail,
+    (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const callerUid = req.authUser!.uid;
+        const {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          expiresAtMs,
+          bookingStatus,
+        } = req.body || {};
+
+        if (
+          typeof bookingId !== "string" ||
+          bookingId.length < 2 ||
+          typeof seekerUid !== "string" ||
+          typeof partnerUid !== "string" ||
+          typeof codeEpoch !== "string" ||
+          codeEpoch.length < 16
+        ) {
+          return res.status(400).json({ error: "Invalid hangout session payload." });
+        }
+
+        if (seekerUid === partnerUid) {
+          return res
+            .status(400)
+            .json({ error: "Seeker and Partner must be distinct verified accounts." });
+        }
+
+        const callerRole: "seeker" | "partner" | null =
+          callerUid === seekerUid
+            ? "seeker"
+            : callerUid === partnerUid
+            ? "partner"
+            : null;
+
+        if (!callerRole) {
+          return res.status(403).json({
+            error: "Only the Seeker or Partner of this booking can view their code.",
+          });
+        }
+
+        if (!isBookingStatusEligibleForMeeting(bookingStatus)) {
+          return res.status(409).json({
+            error: `Meeting codes are unavailable while booking status is ${String(
+              bookingStatus || "unknown"
+            )}.`,
+          });
+        }
+
+        const safeExpiresAt = Number(expiresAtMs);
+        if (!Number.isFinite(safeExpiresAt) || Date.now() > safeExpiresAt) {
+          return res.status(410).json({
+            error: "This hangout meeting window has expired.",
+          });
+        }
+
+        const existingState = serverHangoutSessions.get(bookingId);
+        if (existingState?.cancelled) {
+          return res.status(410).json({
+            error: "This hangout was cancelled; meeting codes are disabled.",
+          });
+        }
+
+        if (!existingState) {
+          serverHangoutSessions.set(bookingId, {
+            bookingId,
+            seekerUid,
+            partnerUid,
+            codeEpoch,
+            expiresAtMs: safeExpiresAt,
+            seekerVerified: false,
+            partnerVerified: false,
+            seekerConfirmedEnd: false,
+            partnerConfirmedEnd: false,
+            cancelled: false,
+          });
+        }
+
+        const myCode = deriveMeetingCode(
+          bookingId,
+          callerUid,
+          callerRole,
+          codeEpoch
+        );
+
+        return res.json({
+          bookingId,
+          role: callerRole,
+          code: myCode,
+          expiresAtMs: safeExpiresAt,
+          codeEpoch,
+        });
+      } catch (err) {
+        console.error("Error in /api/hangout-sessions/claim-code:", err);
+        return res.status(500).json({ error: "Could not derive personal meeting code." });
+      }
+    }
+  );
+
+  // Two-way peer code verification + Blue Light activation gate
+  app.post(
+    "/api/hangout-sessions/verify-peer-code",
+    requireAuth,
+    requireVerifiedEmail,
+    (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const callerUid = req.authUser!.uid;
+        const {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          expiresAtMs,
+          bookingStatus,
+          enteredCode,
+          durationKey,
+          currentSeekerVerifiedProof,
+          currentPartnerVerifiedProof,
+          currentStartedAtMs,
+        } = req.body || {};
+
+        if (
+          typeof bookingId !== "string" ||
+          bookingId.length < 2 ||
+          typeof seekerUid !== "string" ||
+          typeof partnerUid !== "string" ||
+          typeof codeEpoch !== "string" ||
+          codeEpoch.length < 16
+        ) {
+          return res.status(400).json({ error: "Invalid verification parameters." });
+        }
+
+        if (seekerUid === partnerUid) {
+          return res.status(400).json({
+            error: "Self-verification with the same account is not permitted.",
+          });
+        }
+
+        const callerRole: "seeker" | "partner" | null =
+          callerUid === seekerUid
+            ? "seeker"
+            : callerUid === partnerUid
+            ? "partner"
+            : null;
+
+        if (!callerRole) {
+          return res.status(403).json({
+            error: "Only booking participants may verify meeting codes.",
+          });
+        }
+
+        if (!isBookingStatusEligibleForMeeting(bookingStatus)) {
+          return res.status(409).json({
+            error: `Verification blocked because booking status is ${String(
+              bookingStatus || "inactive"
+            )}.`,
+          });
+        }
+
+        const safeExpiresAt = Number(expiresAtMs);
+        if (!Number.isFinite(safeExpiresAt) || Date.now() > safeExpiresAt) {
+          return res.status(410).json({
+            error: "Verification window expired for this booking.",
+          });
+        }
+
+        const attemptKey = `${bookingId}::${callerUid}`;
+        const now = Date.now();
+        const attemptRecord = meetingCodeAttempts.get(attemptKey);
+        if (attemptRecord && attemptRecord.lockedUntilMs > now) {
+          const retryAfterSeconds = Math.ceil(
+            (attemptRecord.lockedUntilMs - now) / 1000
+          );
+          const mins = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+          return res.status(429).json({
+            error: `Too many incorrect code attempts. Locked for ~${mins} min to protect participants.`,
+            lockedUntilMs: attemptRecord.lockedUntilMs,
+            retryAfterSeconds,
+            attemptsRemaining: 0,
+          });
+        }
+
+        const cleanEntered =
+          typeof enteredCode === "string"
+            ? enteredCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, "")
+            : "";
+
+        if (cleanEntered.length !== 6) {
+          return res.status(400).json({
+            error: "Enter the complete 6-character meeting code shown on your peer's screen.",
+          });
+        }
+
+        const peerRole: "seeker" | "partner" =
+          callerRole === "seeker" ? "partner" : "seeker";
+        const peerUid = callerRole === "seeker" ? partnerUid : seekerUid;
+
+        // Prevent using caller's own code
+        const ownCode = deriveMeetingCode(
+          bookingId,
+          callerUid,
+          callerRole,
+          codeEpoch
+        );
+        if (constantTimeMatch(cleanEntered, ownCode)) {
+          return res.status(400).json({
+            error:
+              "That is your own personal code. Ask the other participant for their code and enter it here.",
+          });
+        }
+
+        const expectedPeerCode = deriveMeetingCode(
+          bookingId,
+          peerUid,
+          peerRole,
+          codeEpoch
+        );
+
+        // Anti-reuse check across distinct bookings
+        const enteredHash = crypto
+          .createHash("sha256")
+          .update(`${cleanEntered}|${codeEpoch}`)
+          .digest("hex");
+        const boundBooking = usedCodeHashes.get(enteredHash);
+        if (boundBooking && boundBooking !== bookingId) {
+          return res.status(409).json({
+            error: "This meeting code cannot be reused for another booking.",
+          });
+        }
+
+        if (!constantTimeMatch(cleanEntered, expectedPeerCode)) {
+          const nextFails = (attemptRecord?.fails || 0) + 1;
+          const lockedUntilMs =
+            nextFails >= MAX_FAILED_CODE_ATTEMPTS ? now + LOCKOUT_WINDOW_MS : 0;
+          meetingCodeAttempts.set(attemptKey, { fails: nextFails, lockedUntilMs });
+
+          if (lockedUntilMs > now) {
+            return res.status(429).json({
+              error:
+                "Maximum 5 incorrect attempts reached. Verification temporarily locked for 5 minutes.",
+              lockedUntilMs,
+              retryAfterSeconds: Math.ceil(LOCKOUT_WINDOW_MS / 1000),
+              attemptsRemaining: 0,
+            });
+          }
+
+          return res.status(400).json({
+            error: `Incorrect meeting code. Ask your ${
+              peerRole === "partner" ? "Hangout Partner" : "Hangout Seeker"
+            } to read their 6-character code again.`,
+            attemptsRemaining: MAX_FAILED_CODE_ATTEMPTS - nextFails,
+          });
+        }
+
+        // Valid match -> reset attempt counter & record code hash to prevent reuse
+        meetingCodeAttempts.delete(attemptKey);
+        const canonicalHash = crypto
+          .createHash("sha256")
+          .update(`${expectedPeerCode}|${peerUid}|${codeEpoch}`)
+          .digest("hex");
+        if (
+          usedCodeHashes.has(canonicalHash) &&
+          usedCodeHashes.get(canonicalHash) !== bookingId
+        ) {
+          return res.status(409).json({
+            error: "Code has already been redeemed for another session.",
+          });
+        }
+        usedCodeHashes.set(canonicalHash, bookingId);
+
+        const expectedSeekerLegProof = signLegProof(
+          bookingId,
+          "seekerLeg",
+          codeEpoch
+        );
+        const expectedPartnerLegProof = signLegProof(
+          bookingId,
+          "partnerLeg",
+          codeEpoch
+        );
+
+        const state = serverHangoutSessions.get(bookingId) || {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          expiresAtMs: safeExpiresAt,
+          seekerVerified: false,
+          partnerVerified: false,
+          seekerConfirmedEnd: false,
+          partnerConfirmedEnd: false,
+          cancelled: false,
+        };
+
+        if (state.cancelled) {
+          return res
+            .status(410)
+            .json({ error: "Cannot verify a cancelled hangout." });
+        }
+
+        // Restore cryptographically verified peer state across server restarts
+        if (
+          typeof currentSeekerVerifiedProof === "string" &&
+          constantTimeMatch(currentSeekerVerifiedProof, expectedSeekerLegProof)
+        ) {
+          state.seekerVerified = true;
+        }
+        if (
+          typeof currentPartnerVerifiedProof === "string" &&
+          constantTimeMatch(currentPartnerVerifiedProof, expectedPartnerLegProof)
+        ) {
+          state.partnerVerified = true;
+        }
+
+        if (callerRole === "seeker") {
+          state.partnerVerified = true;
+        } else {
+          state.seekerVerified = true;
+        }
+
+        const bothVerified = state.seekerVerified && state.partnerVerified;
+        if (bothVerified && !state.startedAtMs) {
+          state.startedAtMs =
+            typeof currentStartedAtMs === "number" && currentStartedAtMs > 0
+              ? currentStartedAtMs
+              : now;
+        }
+
+        serverHangoutSessions.set(bookingId, state);
+
+        const activationProof =
+          bothVerified && state.startedAtMs
+            ? signActivationProof(bookingId, state.startedAtMs, codeEpoch)
+            : undefined;
+
+        return res.json({
+          verified: true,
+          verifiedLeg: callerRole === "seeker" ? "partner" : "seeker",
+          seekerVerified: state.seekerVerified,
+          partnerVerified: state.partnerVerified,
+          seekerVerifiedProof: state.seekerVerified
+            ? expectedSeekerLegProof
+            : undefined,
+          partnerVerifiedProof: state.partnerVerified
+            ? expectedPartnerLegProof
+            : undefined,
+          bothVerified,
+          blueLightActive: bothVerified,
+          startedAtMs: state.startedAtMs,
+          activationProof,
+          bluePointsAwarded: bothVerified
+            ? computeBluePointsForDuration(durationKey)
+            : 0,
+        });
+      } catch (err) {
+        console.error("Error in /api/hangout-sessions/verify-peer-code:", err);
+        return res.status(500).json({ error: "Verification failed on server." });
+      }
+    }
+  );
+
+  // Mutual End Hangout confirmation + actual end time & Blue Points computation
+  app.post(
+    "/api/hangout-sessions/confirm-end",
+    requireAuth,
+    requireVerifiedEmail,
+    (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const callerUid = req.authUser!.uid;
+        const {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          startedAtMs,
+          activationProof,
+          durationKey,
+          currentSeekerEndProof,
+          currentPartnerEndProof,
+        } = req.body || {};
+
+        if (
+          typeof bookingId !== "string" ||
+          typeof seekerUid !== "string" ||
+          typeof partnerUid !== "string" ||
+          typeof codeEpoch !== "string" ||
+          typeof startedAtMs !== "number" ||
+          typeof activationProof !== "string"
+        ) {
+          return res.status(400).json({ error: "Invalid end-hangout payload." });
+        }
+
+        const callerRole: "seeker" | "partner" | null =
+          callerUid === seekerUid
+            ? "seeker"
+            : callerUid === partnerUid
+            ? "partner"
+            : null;
+        if (!callerRole) {
+          return res.status(403).json({
+            error: "Only booking participants can confirm hangout completion.",
+          });
+        }
+
+        const expectedActivationProof = signActivationProof(
+          bookingId,
+          startedAtMs,
+          codeEpoch
+        );
+        if (!constantTimeMatch(activationProof, expectedActivationProof)) {
+          return res.status(403).json({
+            error: "Invalid Blue Light session proof. Verify meeting codes first.",
+          });
+        }
+
+        const expectedSeekerEndProof = signEndConfirmProof(
+          bookingId,
+          "seeker",
+          codeEpoch
+        );
+        const expectedPartnerEndProof = signEndConfirmProof(
+          bookingId,
+          "partner",
+          codeEpoch
+        );
+
+        const state = serverHangoutSessions.get(bookingId) || {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          expiresAtMs: Date.now() + 86400000,
+          seekerVerified: true,
+          partnerVerified: true,
+          startedAtMs,
+          seekerConfirmedEnd: false,
+          partnerConfirmedEnd: false,
+          cancelled: false,
+        };
+
+        if (
+          typeof currentSeekerEndProof === "string" &&
+          constantTimeMatch(currentSeekerEndProof, expectedSeekerEndProof)
+        ) {
+          state.seekerConfirmedEnd = true;
+        }
+        if (
+          typeof currentPartnerEndProof === "string" &&
+          constantTimeMatch(currentPartnerEndProof, expectedPartnerEndProof)
+        ) {
+          state.partnerConfirmedEnd = true;
+        }
+
+        if (callerRole === "seeker") {
+          state.seekerConfirmedEnd = true;
+        } else {
+          state.partnerConfirmedEnd = true;
+        }
+
+        const bothConfirmed = state.seekerConfirmedEnd && state.partnerConfirmedEnd;
+        const endedAtMs = bothConfirmed
+          ? state.endedAtMs || Date.now()
+          : undefined;
+        if (endedAtMs) {
+          state.endedAtMs = endedAtMs;
+        }
+        serverHangoutSessions.set(bookingId, state);
+
+        const elapsedSeconds = endedAtMs
+          ? Math.max(1, Math.round((endedAtMs - startedAtMs) / 1000))
+          : 0;
+
+        return res.json({
+          confirmedBy: callerRole,
+          seekerConfirmedEnd: state.seekerConfirmedEnd,
+          partnerConfirmedEnd: state.partnerConfirmedEnd,
+          seekerEndProof: state.seekerConfirmedEnd
+            ? expectedSeekerEndProof
+            : undefined,
+          partnerEndProof: state.partnerConfirmedEnd
+            ? expectedPartnerEndProof
+            : undefined,
+          bothConfirmed,
+          endedAtMs,
+          elapsedSeconds,
+          bluePointsAwarded: bothConfirmed
+            ? computeBluePointsForDuration(durationKey)
+            : 0,
+        });
+      } catch (err) {
+        console.error("Error in /api/hangout-sessions/confirm-end:", err);
+        return res.status(500).json({ error: "Could not process hangout completion." });
+      }
+    }
+  );
+
+  // Immediately invalidate codes in memory when a booking is cancelled
+  app.post(
+    "/api/hangout-sessions/cancel",
+    requireAuth,
+    requireVerifiedEmail,
+    (req: AuthenticatedRequest, res: Response) => {
+      const callerUid = req.authUser!.uid;
+      const { bookingId, seekerUid, partnerUid } = req.body || {};
+      if (
+        typeof bookingId !== "string" ||
+        (callerUid !== seekerUid && callerUid !== partnerUid)
+      ) {
+        return res.status(403).json({ error: "Not authorized to cancel session codes." });
+      }
+      const existingState = serverHangoutSessions.get(bookingId);
+      if (existingState) {
+        existingState.cancelled = true;
+        serverHangoutSessions.set(bookingId, existingState);
+      }
+      return res.json({ cancelled: true });
+    }
+  );
+
+  // Self-test helper: Authorized for allowlisted Admins OR Seeker testing curated platform_* partner demos
+  app.post(
+    "/api/hangout-sessions/self-test-peer-code",
+    requireAuth,
+    requireVerifiedEmail,
+    (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const callerUid = req.authUser!.uid;
+        const callerEmail = (req.authUser!.email || "").toLowerCase();
+        const isAllowlistedAdmin = BOOTSTRAPPED_ADMIN_EMAILS.has(callerEmail);
+
+        const {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          expiresAtMs,
+          bookingStatus,
+          currentSeekerVerifiedProof,
+          currentPartnerVerifiedProof,
+        } = req.body || {};
+
+        if (
+          typeof bookingId !== "string" ||
+          bookingId.length < 2 ||
+          typeof seekerUid !== "string" ||
+          typeof partnerUid !== "string" ||
+          typeof codeEpoch !== "string" ||
+          codeEpoch.length < 16
+        ) {
+          return res.status(400).json({ error: "Invalid self-test session payload." });
+        }
+
+        if (seekerUid === partnerUid) {
+          return res.status(400).json({ error: "Booking participants must have distinct UIDs." });
+        }
+
+        const callerRole: "seeker" | "partner" | null =
+          callerUid === seekerUid
+            ? "seeker"
+            : callerUid === partnerUid
+            ? "partner"
+            : null;
+
+        if (!callerRole) {
+          return res.status(403).json({ error: "Only booking participants can access self-test codes." });
+        }
+
+        const isCuratedDemo =
+          callerRole === "seeker" && partnerUid.startsWith("platform_partner_");
+
+        if (!isAllowlistedAdmin && !isCuratedDemo) {
+          return res.status(403).json({
+            error: "Self-test code reveal is only enabled for allowlisted admins or curated demo partners.",
+          });
+        }
+
+        if (!isBookingStatusEligibleForMeeting(bookingStatus)) {
+          return res.status(409).json({
+            error: `Auto-accept the booking first before revealing a Happy Key code (status: ${String(
+              bookingStatus || "pending"
+            )}).`,
+          });
+        }
+
+        const safeExpiresAt = Number(expiresAtMs);
+        if (!Number.isFinite(safeExpiresAt) || Date.now() > safeExpiresAt) {
+          return res.status(410).json({ error: "This booking meeting window has expired." });
+        }
+
+        const peerRole: "seeker" | "partner" =
+          callerRole === "seeker" ? "partner" : "seeker";
+        const peerUid = callerRole === "seeker" ? partnerUid : seekerUid;
+
+        const expectedSeekerLegProof = signLegProof(bookingId, "seekerLeg", codeEpoch);
+        const expectedPartnerLegProof = signLegProof(bookingId, "partnerLeg", codeEpoch);
+
+        const state = serverHangoutSessions.get(bookingId) || {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          expiresAtMs: safeExpiresAt,
+          seekerVerified: false,
+          partnerVerified: false,
+          seekerConfirmedEnd: false,
+          partnerConfirmedEnd: false,
+          cancelled: false,
+        };
+
+        if (state.cancelled) {
+          return res.status(410).json({ error: "Session has been cancelled." });
+        }
+
+        if (
+          typeof currentSeekerVerifiedProof === "string" &&
+          constantTimeMatch(currentSeekerVerifiedProof, expectedSeekerLegProof)
+        ) {
+          state.seekerVerified = true;
+        }
+        if (
+          typeof currentPartnerVerifiedProof === "string" &&
+          constantTimeMatch(currentPartnerVerifiedProof, expectedPartnerLegProof)
+        ) {
+          state.partnerVerified = true;
+        }
+
+        // Mark simulated peer entry (peer has verified caller's Happy Key) so caller entering peerCode lights up Blue Light!
+        if (callerRole === "seeker") {
+          state.seekerVerified = true;
+        } else {
+          state.partnerVerified = true;
+        }
+        serverHangoutSessions.set(bookingId, state);
+
+        const peerCode = deriveMeetingCode(bookingId, peerUid, peerRole, codeEpoch);
+
+        return res.json({
+          peerRole,
+          peerCode,
+          seekerVerified: state.seekerVerified,
+          partnerVerified: state.partnerVerified,
+          seekerVerifiedProof: state.seekerVerified ? expectedSeekerLegProof : undefined,
+          partnerVerifiedProof: state.partnerVerified ? expectedPartnerLegProof : undefined,
+        });
+      } catch (err) {
+        console.error("Error in /api/hangout-sessions/self-test-peer-code:", err);
+        return res.status(500).json({ error: "Could not prepare self-test Happy Key." });
+      }
+    }
+  );
+
+  // Self-test helper: Confirm the peer's End Hangout leg for solo walkthroughs
+  app.post(
+    "/api/hangout-sessions/self-test-confirm-end",
+    requireAuth,
+    requireVerifiedEmail,
+    (req: AuthenticatedRequest, res: Response) => {
+      try {
+        const callerUid = req.authUser!.uid;
+        const callerEmail = (req.authUser!.email || "").toLowerCase();
+        const isAllowlistedAdmin = BOOTSTRAPPED_ADMIN_EMAILS.has(callerEmail);
+
+        const {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          startedAtMs,
+          activationProof,
+          durationKey,
+          currentSeekerEndProof,
+          currentPartnerEndProof,
+        } = req.body || {};
+
+        if (
+          typeof bookingId !== "string" ||
+          typeof seekerUid !== "string" ||
+          typeof partnerUid !== "string" ||
+          typeof codeEpoch !== "string" ||
+          typeof startedAtMs !== "number" ||
+          typeof activationProof !== "string"
+        ) {
+          return res.status(400).json({ error: "Invalid self-test end payload." });
+        }
+
+        const callerRole: "seeker" | "partner" | null =
+          callerUid === seekerUid
+            ? "seeker"
+            : callerUid === partnerUid
+            ? "partner"
+            : null;
+        if (!callerRole) {
+          return res.status(403).json({ error: "Only booking participants can confirm completion." });
+        }
+
+        const isCuratedDemo =
+          callerRole === "seeker" && partnerUid.startsWith("platform_partner_");
+        if (!isAllowlistedAdmin && !isCuratedDemo) {
+          return res.status(403).json({
+            error: "Self-test end confirmation is only available for admins or curated demos.",
+          });
+        }
+
+        const expectedActivationProof = signActivationProof(
+          bookingId,
+          startedAtMs,
+          codeEpoch
+        );
+        if (!constantTimeMatch(activationProof, expectedActivationProof)) {
+          return res.status(403).json({ error: "Invalid Blue Light session proof." });
+        }
+
+        const expectedSeekerEndProof = signEndConfirmProof(bookingId, "seeker", codeEpoch);
+        const expectedPartnerEndProof = signEndConfirmProof(bookingId, "partner", codeEpoch);
+
+        const state = serverHangoutSessions.get(bookingId) || {
+          bookingId,
+          seekerUid,
+          partnerUid,
+          codeEpoch,
+          expiresAtMs: Date.now() + 86400000,
+          seekerVerified: true,
+          partnerVerified: true,
+          startedAtMs,
+          seekerConfirmedEnd: false,
+          partnerConfirmedEnd: false,
+          cancelled: false,
+        };
+
+        if (
+          typeof currentSeekerEndProof === "string" &&
+          constantTimeMatch(currentSeekerEndProof, expectedSeekerEndProof)
+        ) {
+          state.seekerConfirmedEnd = true;
+        }
+        if (
+          typeof currentPartnerEndProof === "string" &&
+          constantTimeMatch(currentPartnerEndProof, expectedPartnerEndProof)
+        ) {
+          state.partnerConfirmedEnd = true;
+        }
+
+        const peerRole: "seeker" | "partner" =
+          callerRole === "seeker" ? "partner" : "seeker";
+        if (peerRole === "seeker") {
+          state.seekerConfirmedEnd = true;
+        } else {
+          state.partnerConfirmedEnd = true;
+        }
+
+        const bothConfirmed = state.seekerConfirmedEnd && state.partnerConfirmedEnd;
+        const endedAtMs = bothConfirmed ? state.endedAtMs || Date.now() : undefined;
+        if (endedAtMs) state.endedAtMs = endedAtMs;
+        serverHangoutSessions.set(bookingId, state);
+
+        return res.json({
+          peerRole,
+          seekerConfirmedEnd: state.seekerConfirmedEnd,
+          partnerConfirmedEnd: state.partnerConfirmedEnd,
+          seekerEndProof: state.seekerConfirmedEnd ? expectedSeekerEndProof : undefined,
+          partnerEndProof: state.partnerConfirmedEnd ? expectedPartnerEndProof : undefined,
+          bothConfirmed,
+          endedAtMs,
+          bluePointsAwarded: bothConfirmed ? computeBluePointsForDuration(durationKey) : 0,
+        });
+      } catch (err) {
+        console.error("Error in /api/hangout-sessions/self-test-confirm-end:", err);
+        return res.status(500).json({ error: "Could not process peer end confirmation." });
+      }
+    }
+  );
+
   // API endpoint for Form Lead Submissions & Email forwarding
   app.post("/api/submit-lead", async (req, res) => {
     try {

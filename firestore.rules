@@ -68,7 +68,8 @@ service cloud.firestore {
       ];
       let optKeys = [
         'govtIdType', 'govtIdLast4', 'emergencyContact', 'kycStatus', 'kycDocPath',
-        'upiId', 'bio', 'suspended', 'partnerStatus', 'accountStatus', 'emailVerified'
+        'upiId', 'bio', 'suspended', 'partnerStatus', 'accountStatus', 'emailVerified',
+        'bluePoints', 'lastBluePointsSessionId'
       ];
       return data.keys().hasAll(reqKeys)
         && data.keys().hasOnly(reqKeys.concat(optKeys))
@@ -94,6 +95,8 @@ service cloud.firestore {
         && (!('partnerStatus' in data) || (data.partnerStatus in ['none', 'pending', 'approved', 'rejected', 'suspended']))
         && (!('accountStatus' in data) || (data.accountStatus in ['active', 'suspended']))
         && (!('emailVerified' in data) || (data.emailVerified is bool))
+        && (!('bluePoints' in data) || (data.bluePoints is number && data.bluePoints >= 0 && data.bluePoints <= 1000000))
+        && (!('lastBluePointsSessionId' in data) || isValidId(data.lastBluePointsSessionId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -131,7 +134,7 @@ service cloud.firestore {
         'pricing2hInr', 'womenOnlyEligible', 'verificationStatus', 'ratingAvg',
         'reviewCount', 'completedCount', 'isActive', 'createdAt', 'updatedAt'
       ];
-      let optKeys = ['bio', 'avatarUrl'];
+      let optKeys = ['bio', 'avatarUrl', 'lastReviewId'];
       return data.keys().hasAll(reqKeys)
         && data.keys().hasOnly(reqKeys.concat(optKeys))
         && isValidId(data.partnerId)
@@ -154,6 +157,7 @@ service cloud.firestore {
         && data.isActive is bool
         && (!('bio' in data) || (data.bio is string && data.bio.size() <= 500))
         && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && (!('lastReviewId' in data) || isValidId(data.lastReviewId))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -413,7 +417,9 @@ service cloud.firestore {
         && data.recipientRole in ['seeker', 'partner', 'admin']
         && data.type in [
           'BOOKING_REQUEST', 'PARTNER_PROPOSAL', 'PAYMENT_REQUIRED',
-          'BOOKING_CONFIRMED', 'PARTNER_APPROVED', 'REFUND_UPDATE', 'ADMIN_BROADCAST'
+          'BOOKING_CONFIRMED', 'PARTNER_APPROVED', 'REFUND_UPDATE', 'ADMIN_BROADCAST',
+          'MEETING_VERIFIED', 'BLUE_LIGHT_STARTED', 'END_REQUESTED',
+          'HANGOUT_COMPLETED', 'SOS_ALERT', 'DISPUTE_ALERT'
         ]
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
         && data.body is string && data.body.size() >= 2 && data.body.size() <= 400
@@ -485,6 +491,189 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidHangoutSession(data) {
+      let reqKeys = [
+        'bookingId', 'seekerUid', 'partnerUid', 'partnerId', 'seekerName', 'partnerName',
+        'activityTitle', 'venue', 'scheduledWindowLabel', 'durationKey', 'codeEpoch',
+        'expiresAtMs', 'seekerVerified', 'partnerVerified', 'blueLightActive', 'status',
+        'seekerConfirmedEnd', 'partnerConfirmedEnd', 'seekerLocationShared',
+        'partnerLocationShared', 'sosStatus', 'sosAlertsCount', 'bluePointsAwarded',
+        'createdAt', 'updatedAt'
+      ];
+      let optKeys = [
+        'seekerVerifiedAtMs', 'partnerVerifiedAtMs', 'seekerVerifiedProof', 'partnerVerifiedProof',
+        'activationProof', 'startedAtMs', 'endedAtMs', 'endRequestedBy',
+        'seekerEndProof', 'partnerEndProof',
+        'seekerLat', 'seekerLng', 'seekerLocUpdatedAtMs',
+        'partnerLat', 'partnerLng', 'partnerLocUpdatedAtMs',
+        'disputeReason', 'disputeRaisedBy', 'adminResolutionNote'
+      ];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.bookingId)
+        && isValidId(data.seekerUid)
+        && isValidId(data.partnerUid)
+        && data.seekerUid != data.partnerUid
+        && isValidId(data.partnerId)
+        && data.seekerName is string && data.seekerName.size() >= 2 && data.seekerName.size() <= 100
+        && data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 100
+        && data.activityTitle is string && data.activityTitle.size() >= 3 && data.activityTitle.size() <= 140
+        && data.venue is string && data.venue.size() >= 3 && data.venue.size() <= 160
+        && data.scheduledWindowLabel is string && data.scheduledWindowLabel.size() >= 3 && data.scheduledWindowLabel.size() <= 80
+        && data.durationKey in ['30m', '1h', '2h']
+        && data.codeEpoch is string && data.codeEpoch.size() >= 16 && data.codeEpoch.size() <= 64
+        && data.expiresAtMs is number && data.expiresAtMs > 0
+        && data.seekerVerified is bool
+        && data.partnerVerified is bool
+        && data.blueLightActive is bool
+        && data.status in [
+          'AWAITING_CODES', 'PARTIAL_VERIFICATION', 'ACTIVE_BLUE_LIGHT',
+          'END_REQUESTED', 'DISPUTED', 'COMPLETED', 'CANCELLED', 'EXPIRED'
+        ]
+        && data.seekerConfirmedEnd is bool
+        && data.partnerConfirmedEnd is bool
+        && data.seekerLocationShared is bool
+        && data.partnerLocationShared is bool
+        && data.sosStatus in ['NONE', 'ACTIVE', 'RESOLVED']
+        && data.sosAlertsCount is number && data.sosAlertsCount >= 0 && data.sosAlertsCount <= 100
+        && data.bluePointsAwarded is number && data.bluePointsAwarded >= 0 && data.bluePointsAwarded <= 5000
+        && (!('seekerVerifiedAtMs' in data) || data.seekerVerifiedAtMs is number)
+        && (!('partnerVerifiedAtMs' in data) || data.partnerVerifiedAtMs is number)
+        && (!('seekerVerifiedProof' in data) || (data.seekerVerifiedProof is string && data.seekerVerifiedProof.size() <= 128))
+        && (!('partnerVerifiedProof' in data) || (data.partnerVerifiedProof is string && data.partnerVerifiedProof.size() <= 128))
+        && (!('activationProof' in data) || (data.activationProof is string && data.activationProof.size() <= 128))
+        && (!('startedAtMs' in data) || data.startedAtMs is number)
+        && (!('endedAtMs' in data) || data.endedAtMs is number)
+        && (!('endRequestedBy' in data) || (data.endRequestedBy in ['seeker', 'partner']))
+        && (!('seekerEndProof' in data) || (data.seekerEndProof is string && data.seekerEndProof.size() <= 128))
+        && (!('partnerEndProof' in data) || (data.partnerEndProof is string && data.partnerEndProof.size() <= 128))
+        && (!('seekerLat' in data) || data.seekerLat is number)
+        && (!('seekerLng' in data) || data.seekerLng is number)
+        && (!('seekerLocUpdatedAtMs' in data) || data.seekerLocUpdatedAtMs is number)
+        && (!('partnerLat' in data) || data.partnerLat is number)
+        && (!('partnerLng' in data) || data.partnerLng is number)
+        && (!('partnerLocUpdatedAtMs' in data) || data.partnerLocUpdatedAtMs is number)
+        && (!('disputeReason' in data) || (data.disputeReason is string && data.disputeReason.size() <= 300))
+        && (!('disputeRaisedBy' in data) || (data.disputeRaisedBy in ['seeker', 'partner']))
+        && (!('adminResolutionNote' in data) || (data.adminResolutionNote is string && data.adminResolutionNote.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipantMeetingCode(data) {
+      let reqKeys = ['bookingId', 'participantUid', 'role', 'code', 'codeEpoch', 'expiresAtMs', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys)
+        && isValidId(data.bookingId)
+        && isValidId(data.participantUid)
+        && data.role in ['seeker', 'partner']
+        && data.code is string && data.code.size() == 6 && data.code.matches('^[A-Z0-9]{6}$')
+        && data.codeEpoch is string && data.codeEpoch.size() >= 16 && data.codeEpoch.size() <= 64
+        && data.expiresAtMs is number && data.expiresAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHangoutAuditEvent(data) {
+      let reqKeys = ['eventId', 'bookingId', 'actorUid', 'actorRole', 'actorName', 'eventType', 'summary', 'createdAt'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys)
+        && isValidId(data.eventId)
+        && isValidId(data.bookingId)
+        && isValidId(data.actorUid)
+        && data.actorRole in ['seeker', 'partner', 'admin', 'system']
+        && data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 100
+        && data.eventType in [
+          'SESSION_INITIALIZED', 'CODE_CLAIMED', 'LEG_VERIFIED', 'BLUE_LIGHT_ACTIVATED',
+          'LOCATION_TOGGLED', 'END_REQUESTED', 'END_CONFIRMED', 'HANGOUT_COMPLETED',
+          'SOS_TRIGGERED', 'DISPUTE_OPENED', 'ADMIN_RESOLVED', 'SESSION_CANCELLED', 'SESSION_EXPIRED'
+        ]
+        && data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSafetyAlert(data) {
+      let reqKeys = [
+        'alertId', 'bookingId', 'seekerUid', 'partnerUid', 'reporterUid',
+        'reporterName', 'reporterRole', 'alertType', 'status', 'venue',
+        'details', 'createdAt', 'updatedAt'
+      ];
+      let optKeys = ['lat', 'lng', 'adminNotes', 'resolvedByEmail'];
+      return data.keys().hasAll(reqKeys)
+        && data.keys().hasOnly(reqKeys.concat(optKeys))
+        && isValidId(data.alertId)
+        && isValidId(data.bookingId)
+        && isValidId(data.seekerUid)
+        && isValidId(data.partnerUid)
+        && isValidId(data.reporterUid)
+        && data.reporterName is string && data.reporterName.size() >= 2 && data.reporterName.size() <= 100
+        && data.reporterRole in ['seeker', 'partner']
+        && data.alertType in ['SOS', 'DISPUTE']
+        && data.status in ['OPEN', 'ACKNOWLEDGED', 'RESOLVED']
+        && data.venue is string && data.venue.size() >= 2 && data.venue.size() <= 160
+        && data.details is string && data.details.size() >= 2 && data.details.size() <= 400
+        && (!('lat' in data) || data.lat is number)
+        && (!('lng' in data) || data.lng is number)
+        && (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 300))
+        && (!('resolvedByEmail' in data) || (data.resolvedByEmail is string && data.resolvedByEmail.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHangoutLegIntegrity(uid) {
+      return (
+        (
+          uid != existing().seekerUid || (
+            incoming().seekerVerified == existing().seekerVerified &&
+            incoming().partnerConfirmedEnd == existing().partnerConfirmedEnd &&
+            incoming().partnerLocationShared == existing().partnerLocationShared &&
+            incoming().get('seekerVerifiedAtMs', 0) == existing().get('seekerVerifiedAtMs', 0) &&
+            incoming().get('seekerVerifiedProof', '') == existing().get('seekerVerifiedProof', '') &&
+            incoming().get('partnerEndProof', '') == existing().get('partnerEndProof', '') &&
+            incoming().get('partnerLat', 0) == existing().get('partnerLat', 0) &&
+            incoming().get('partnerLng', 0) == existing().get('partnerLng', 0) &&
+            incoming().get('partnerLocUpdatedAtMs', 0) == existing().get('partnerLocUpdatedAtMs', 0)
+          )
+        ) &&
+        (
+          uid != existing().partnerUid || (
+            incoming().partnerVerified == existing().partnerVerified &&
+            incoming().seekerConfirmedEnd == existing().seekerConfirmedEnd &&
+            incoming().seekerLocationShared == existing().seekerLocationShared &&
+            incoming().get('partnerVerifiedAtMs', 0) == existing().get('partnerVerifiedAtMs', 0) &&
+            incoming().get('partnerVerifiedProof', '') == existing().get('partnerVerifiedProof', '') &&
+            incoming().get('seekerEndProof', '') == existing().get('seekerEndProof', '') &&
+            incoming().get('seekerLat', 0) == existing().get('seekerLat', 0) &&
+            incoming().get('seekerLng', 0) == existing().get('seekerLng', 0) &&
+            incoming().get('seekerLocUpdatedAtMs', 0) == existing().get('seekerLocUpdatedAtMs', 0)
+          )
+        )
+      );
+    }
+
+    function isValidHangoutBlueLightGate() {
+      return (
+        (!incoming().blueLightActive || (
+          incoming().seekerVerified == true &&
+          incoming().partnerVerified == true &&
+          'activationProof' in incoming() &&
+          incoming().activationProof.size() >= 16 &&
+          'startedAtMs' in incoming()
+        )) &&
+        (incoming().status != 'ACTIVE_BLUE_LIGHT' || (
+          incoming().blueLightActive == true &&
+          incoming().seekerVerified == true &&
+          incoming().partnerVerified == true
+        )) &&
+        (incoming().status != 'COMPLETED' || (
+          incoming().seekerConfirmedEnd == true &&
+          incoming().partnerConfirmedEnd == true &&
+          incoming().blueLightActive == false &&
+          'endedAtMs' in incoming()
+        ))
+      );
+    }
+
     // --- 1. USERS COLLECTION (Strict PII Isolation & Invite-Only Admin) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -502,6 +691,7 @@ service cloud.firestore {
         && (!('suspended' in incoming()) || incoming().suspended == false)
         && (!('accountStatus' in incoming()) || incoming().accountStatus == 'active')
         && (!('partnerStatus' in incoming()) || incoming().partnerStatus in ['none', 'pending'])
+        && (!('bluePoints' in incoming()) || incoming().bluePoints == 0)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -529,6 +719,27 @@ service cloud.firestore {
               'govtIdLast4', 'emergencyContact', 'kycStatus', 'kycDocPath',
               'interests', 'upiId', 'bio', 'updatedAt'
             ])
+          ) ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().email == existing().email
+            && incoming().kycVerified == existing().kycVerified
+            && incoming().freeHangoutUsed == existing().freeHangoutUsed
+            && 'lastBluePointsSessionId' in incoming()
+            && isValidId(incoming().lastBluePointsSessionId)
+            && (!('lastBluePointsSessionId' in existing()) || existing().lastBluePointsSessionId != incoming().lastBluePointsSessionId)
+            && exists(/databases/$(database)/documents/hangout_sessions/$(incoming().lastBluePointsSessionId))
+            && get(/databases/$(database)/documents/hangout_sessions/$(incoming().lastBluePointsSessionId)).data.status == 'COMPLETED'
+            && (
+              get(/databases/$(database)/documents/hangout_sessions/$(incoming().lastBluePointsSessionId)).data.seekerUid == request.auth.uid ||
+              get(/databases/$(database)/documents/hangout_sessions/$(incoming().lastBluePointsSessionId)).data.partnerUid == request.auth.uid
+            )
+            && (
+              (!('bluePoints' in existing()) && incoming().bluePoints == get(/databases/$(database)/documents/hangout_sessions/$(incoming().lastBluePointsSessionId)).data.bluePointsAwarded) ||
+              ('bluePoints' in existing() && incoming().bluePoints == existing().bluePoints + get(/databases/$(database)/documents/hangout_sessions/$(incoming().lastBluePointsSessionId)).data.bluePointsAwarded)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['bluePoints', 'lastBluePointsSessionId', 'updatedAt'])
           )
         );
 
@@ -578,8 +789,11 @@ service cloud.firestore {
     match /partner_profiles/{partnerId} {
       allow get: if isValidId(partnerId) && (
         isAdmin() ||
-        (isSignedIn() && resource.data.uid == request.auth.uid) ||
-        (resource.data.verificationStatus == 'approved' && resource.data.isActive == true)
+        (resource == null && isSignedIn() && partnerId == ('partner_' + request.auth.uid)) ||
+        (resource != null && (
+          (isSignedIn() && resource.data.uid == request.auth.uid) ||
+          resource.data.verificationStatus == 'approved'
+        ))
       );
       allow list: if isAdmin() ||
         (isSignedIn() && resource.data.uid == request.auth.uid) ||
@@ -616,13 +830,47 @@ service cloud.firestore {
             && incoming().verificationStatus == existing().verificationStatus
             && incoming().ratingAvg == existing().ratingAvg
             && incoming().reviewCount == existing().reviewCount
-            && incoming().completedCount == existing().completedCount
-            && (existing().verificationStatus == 'approved' || incoming().isActive == false)
+            && (
+              (
+                incoming().completedCount == existing().completedCount
+                && (existing().verificationStatus == 'approved' || incoming().isActive == false)
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'displayName', 'city', 'hubs', 'bio', 'avatarUrl', 'categoryIds',
+                  'activities', 'skills', 'pricing30mInr', 'pricing1hInr', 'pricing2hInr',
+                  'isActive', 'updatedAt'
+                ])
+              ) ||
+              (
+                incoming().completedCount == existing().completedCount + 1
+                && incoming().diff(existing()).affectedKeys().hasOnly(['completedCount', 'updatedAt'])
+              )
+            )
+          ) ||
+          (
+            'lastReviewId' in incoming()
+            && isValidId(incoming().lastReviewId)
+            && !exists(/databases/$(database)/documents/reviews/$(incoming().lastReviewId))
+            && existsAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewId))
+            && getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewId)).data.seekerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/reviews/$(incoming().lastReviewId)).data.partnerId == partnerId
+            && incoming().reviewCount == existing().reviewCount + 1
+            && incoming().ratingAvg >= 1 && incoming().ratingAvg <= 5
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'city', 'hubs', 'bio', 'avatarUrl', 'categoryIds',
-              'activities', 'skills', 'pricing30mInr', 'pricing1hInr', 'pricing2hInr',
-              'isActive', 'updatedAt'
+              'ratingAvg', 'reviewCount', 'lastReviewId', 'updatedAt'
             ])
+          ) ||
+          (
+            'lastReviewId' in incoming()
+            && isValidId(incoming().lastReviewId)
+            && existsAfter(/databases/$(database)/documents/hangout_sessions/$(incoming().lastReviewId))
+            && getAfter(/databases/$(database)/documents/hangout_sessions/$(incoming().lastReviewId)).data.partnerId == partnerId
+            && (
+              getAfter(/databases/$(database)/documents/hangout_sessions/$(incoming().lastReviewId)).data.seekerUid == request.auth.uid ||
+              getAfter(/databases/$(database)/documents/hangout_sessions/$(incoming().lastReviewId)).data.partnerUid == request.auth.uid
+            )
+            && getAfter(/databases/$(database)/documents/hangout_sessions/$(incoming().lastReviewId)).data.status == 'COMPLETED'
+            && incoming().completedCount == existing().completedCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['completedCount', 'lastReviewId', 'updatedAt'])
           )
         );
 
@@ -745,6 +993,31 @@ service cloud.firestore {
               get(/databases/$(database)/documents/booking_requests/$(existing().heldByRequestId)).data.seekerUid == request.auth.uid
             ) &&
             getAfter(/databases/$(database)/documents/booking_requests/$(existing().heldByRequestId)).data.status in ['PARTNER_DECLINED', 'CANCELLED', 'EXPIRED']
+          ) ||
+          (
+            existing().status == 'HELD' &&
+            incoming().status == 'BOOKED' &&
+            'heldByRequestId' in existing() &&
+            isValidId(existing().heldByRequestId) &&
+            'bookingId' in incoming() &&
+            isValidId(incoming().bookingId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookingId', 'updatedAt']) &&
+            get(/databases/$(database)/documents/booking_requests/$(existing().heldByRequestId)).data.seekerUid == request.auth.uid &&
+            existsAfter(/databases/$(database)/documents/booking_requests/$(existing().heldByRequestId)) &&
+            getAfter(/databases/$(database)/documents/booking_requests/$(existing().heldByRequestId)).data.status == 'CONFIRMED'
+          ) ||
+          (
+            existing().status == 'BOOKED' &&
+            incoming().status == 'AVAILABLE' &&
+            'bookingId' in existing() &&
+            isValidId(existing().bookingId) &&
+            incoming().bookingId == '' &&
+            incoming().heldByRequestId == '' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookingId', 'heldByRequestId', 'updatedAt']) &&
+            exists(/databases/$(database)/documents/bookings/$(existing().bookingId)) &&
+            get(/databases/$(database)/documents/bookings/$(existing().bookingId)).data.seekerUid == request.auth.uid &&
+            existsAfter(/databases/$(database)/documents/bookings/$(existing().bookingId)) &&
+            getAfter(/databases/$(database)/documents/bookings/$(existing().bookingId)).data.status in ['REFUND_PENDING', 'CANCELLED', 'cancelled']
           )
         );
 
@@ -816,6 +1089,25 @@ service cloud.firestore {
               incoming().status == 'CANCELLED'
             )
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seekerNote', 'updatedAt'])
+          ) ||
+          (
+            existing().seekerUid == request.auth.uid
+            && existing().status == 'PAYMENT_PENDING'
+            && (
+              (
+                incoming().status == 'CONFIRMED'
+                && 'bookingId' in incoming()
+                && isValidId(incoming().bookingId)
+                && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+                && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'CONFIRMED'
+                && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.seekerUid == request.auth.uid
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'bookingId', 'updatedAt'])
+              ) ||
+              (
+                incoming().status == 'CANCELLED'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'seekerNote', 'updatedAt'])
+              )
+            )
           )
         );
 
@@ -840,10 +1132,21 @@ service cloud.firestore {
         && isValidBooking(incoming())
         && incoming().bookingId == bookingId
         && incoming().seekerUid == request.auth.uid
-        && incoming().status in ['pending', 'REQUESTED']
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (
+          incoming().status in ['pending', 'REQUESTED'] ||
+          (
+            incoming().status == 'CONFIRMED'
+            && 'paymentId' in incoming()
+            && isValidId(incoming().paymentId)
+            && existsAfter(/databases/$(database)/documents/payments/$(incoming().paymentId))
+            && getAfter(/databases/$(database)/documents/payments/$(incoming().paymentId)).data.bookingId == bookingId
+            && getAfter(/databases/$(database)/documents/payments/$(incoming().paymentId)).data.seekerUid == request.auth.uid
+            && getAfter(/databases/$(database)/documents/payments/$(incoming().paymentId)).data.status == 'CAPTURED'
+          )
+        );
 
       allow update: if isValidId(bookingId)
         && isVerifiedEmail()
@@ -863,7 +1166,13 @@ service cloud.firestore {
             ] &&
             (
               (
-                existing().partnerUid == request.auth.uid
+                (
+                  existing().partnerUid == request.auth.uid ||
+                  (
+                    existing().seekerUid == request.auth.uid &&
+                    existing().partnerUid.matches('^platform_partner_.*')
+                  )
+                )
                 && existing().status in ['pending', 'REQUESTED']
                 && incoming().status in ['accepted', 'declined', 'expired', 'PARTNER_ACCEPTED', 'PARTNER_DECLINED', 'AWAITING_SEEKER_APPROVAL', 'EXPIRED']
                 && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
@@ -872,6 +1181,26 @@ service cloud.firestore {
                 existing().partnerUid == request.auth.uid
                 && existing().status in ['accepted', 'checked_in', 'CONFIRMED']
                 && incoming().status in ['checked_in', 'completed', 'COMPLETED']
+                && !exists(/databases/$(database)/documents/hangout_sessions/$(bookingId))
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              ) ||
+              (
+                (existing().partnerUid == request.auth.uid || existing().seekerUid == request.auth.uid)
+                && existing().status in ['accepted', 'checked_in', 'CONFIRMED']
+                && (
+                  (
+                    incoming().status == 'checked_in'
+                    && existsAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId))
+                    && getAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.blueLightActive == true
+                  ) ||
+                  (
+                    incoming().status == 'COMPLETED'
+                    && existsAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId))
+                    && getAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.status == 'COMPLETED'
+                    && getAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.seekerConfirmedEnd == true
+                    && getAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.partnerConfirmedEnd == true
+                  )
+                )
                 && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
               ) ||
               (
@@ -884,6 +1213,15 @@ service cloud.firestore {
                   (
                     existing().status in ['PARTNER_ACCEPTED', 'AWAITING_SEEKER_APPROVAL']
                     && incoming().status == 'PAYMENT_PENDING'
+                  ) ||
+                  (
+                    existing().status == 'CONFIRMED'
+                    && incoming().status == 'REFUND_PENDING'
+                    && incoming().cancelledBy == 'seeker'
+                    && 'paymentId' in existing()
+                    && isValidId(existing().paymentId)
+                    && existsAfter(/databases/$(database)/documents/payments/$(existing().paymentId))
+                    && getAfter(/databases/$(database)/documents/payments/$(existing().paymentId)).data.status == 'REFUND_PENDING'
                   )
                 )
                 && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancelReason', 'cancelledBy', 'updatedAt'])
@@ -895,7 +1233,7 @@ service cloud.firestore {
       allow delete: if isValidId(bookingId) && isAdmin();
     }
 
-    // --- 7. PAYMENTS COLLECTION (Strict Server / Admin Authoritative) ---
+    // --- 7. PAYMENTS COLLECTION (Server-Verified Checkout & Admin Settlements/Refunds) ---
     match /payments/{paymentId} {
       allow get: if isValidId(paymentId) && isSignedIn() && (
         isAdmin() ||
@@ -907,7 +1245,48 @@ service cloud.firestore {
         resource.data.seekerUid == request.auth.uid ||
         resource.data.partnerUid == request.auth.uid
       );
-      allow create, update: if isValidId(paymentId) && isAdmin() && isValidPaymentRecord(incoming());
+      allow create: if isValidId(paymentId)
+        && isVerifiedEmail()
+        && isValidPaymentRecord(incoming())
+        && incoming().paymentId == paymentId
+        && (
+          isAdmin() ||
+          (
+            incoming().seekerUid == request.auth.uid
+            && incoming().status == 'CAPTURED'
+            && incoming().payoutStatus == 'PENDING'
+            && (incoming().platformFeeInr + incoming().partnerPayoutInr) == incoming().amountInr
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.paymentId == paymentId
+            && getAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'CONFIRMED'
+          )
+        );
+      allow update: if isValidId(paymentId)
+        && isVerifiedEmail()
+        && isValidPaymentRecord(incoming())
+        && incoming().paymentId == existing().paymentId
+        && incoming().bookingId == existing().bookingId
+        && incoming().seekerUid == existing().seekerUid
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().seekerUid == request.auth.uid
+            && existing().status == 'CAPTURED'
+            && incoming().status == 'REFUND_PENDING'
+            && incoming().payoutStatus == existing().payoutStatus
+            && incoming().amountInr == existing().amountInr
+            && incoming().platformFeeInr == existing().platformFeeInr
+            && incoming().partnerPayoutInr == existing().partnerPayoutInr
+            && existsAfter(/databases/$(database)/documents/bookings/$(existing().bookingId))
+            && getAfter(/databases/$(database)/documents/bookings/$(existing().bookingId)).data.status == 'REFUND_PENDING'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'refundAmountInr', 'refundReason', 'updatedAt'])
+          )
+        );
       allow delete: if isValidId(paymentId) && isAdmin();
     }
 
@@ -985,20 +1364,42 @@ service cloud.firestore {
             isValidId(incoming().relatedBookingId) &&
             (
               (
-                getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.seekerUid == request.auth.uid &&
-                incoming().recipientUid == getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.partnerUid
+                existsAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)) &&
+                (
+                  (
+                    getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.seekerUid == request.auth.uid &&
+                    incoming().recipientUid in [
+                      getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.partnerUid,
+                      getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.seekerUid
+                    ]
+                  ) ||
+                  (
+                    getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.partnerUid == request.auth.uid &&
+                    incoming().recipientUid in [
+                      getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.seekerUid,
+                      getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.partnerUid
+                    ]
+                  )
+                )
               ) ||
               (
-                getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.partnerUid == request.auth.uid &&
-                incoming().recipientUid == getAfter(/databases/$(database)/documents/booking_requests/$(incoming().relatedBookingId)).data.seekerUid
-              ) ||
-              (
-                getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.seekerUid == request.auth.uid &&
-                incoming().recipientUid == getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.partnerUid
-              ) ||
-              (
-                getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.partnerUid == request.auth.uid &&
-                incoming().recipientUid == getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.seekerUid
+                existsAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)) &&
+                (
+                  (
+                    getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.seekerUid == request.auth.uid &&
+                    incoming().recipientUid in [
+                      getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.partnerUid,
+                      getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.seekerUid
+                    ]
+                  ) ||
+                  (
+                    getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.partnerUid == request.auth.uid &&
+                    incoming().recipientUid in [
+                      getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.seekerUid,
+                      getAfter(/databases/$(database)/documents/bookings/$(incoming().relatedBookingId)).data.partnerUid
+                    ]
+                  )
+                )
               )
             )
           )
@@ -1146,6 +1547,226 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
 
       allow delete: if isValidId(reportId) && isAdmin();
+    }
+
+    // --- 15. HANGOUT SESSIONS COLLECTION (Two-Way Verification + Blue Light + Consent Location + Mutual End) ---
+    match /hangout_sessions/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        isAdmin() ||
+        (resource != null && (
+          resource.data.seekerUid == request.auth.uid ||
+          resource.data.partnerUid == request.auth.uid
+        )) ||
+        (
+          resource == null &&
+          exists(/databases/$(database)/documents/bookings/$(bookingId)) &&
+          (
+            get(/databases/$(database)/documents/bookings/$(bookingId)).data.seekerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/bookings/$(bookingId)).data.partnerUid == request.auth.uid
+          )
+        )
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+
+      allow create: if isValidId(bookingId)
+        && isVerifiedEmail()
+        && isValidHangoutSession(incoming())
+        && incoming().bookingId == bookingId
+        && (
+          isAdmin() ||
+          (
+            (incoming().seekerUid == request.auth.uid || incoming().partnerUid == request.auth.uid)
+            && exists(/databases/$(database)/documents/bookings/$(bookingId))
+            && get(/databases/$(database)/documents/bookings/$(bookingId)).data.seekerUid == incoming().seekerUid
+            && get(/databases/$(database)/documents/bookings/$(bookingId)).data.partnerUid == incoming().partnerUid
+            && get(/databases/$(database)/documents/bookings/$(bookingId)).data.partnerId == incoming().partnerId
+            && get(/databases/$(database)/documents/bookings/$(bookingId)).data.status in ['CONFIRMED', 'accepted', 'checked_in']
+            && incoming().seekerVerified == false
+            && incoming().partnerVerified == false
+            && incoming().blueLightActive == false
+            && incoming().status == 'AWAITING_CODES'
+            && incoming().seekerConfirmedEnd == false
+            && incoming().partnerConfirmedEnd == false
+            && incoming().seekerLocationShared == false
+            && incoming().partnerLocationShared == false
+            && incoming().sosStatus == 'NONE'
+            && incoming().sosAlertsCount == 0
+            && incoming().bluePointsAwarded == 0
+          )
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(bookingId)
+        && isVerifiedEmail()
+        && isValidHangoutSession(incoming())
+        && incoming().bookingId == existing().bookingId
+        && incoming().seekerUid == existing().seekerUid
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().partnerId == existing().partnerId
+        && incoming().codeEpoch == existing().codeEpoch
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().seekerUid == request.auth.uid
+            && existing().partnerUid.matches('^platform_partner_.*')
+            && existing().status in ['AWAITING_CODES', 'PARTIAL_VERIFICATION', 'ACTIVE_BLUE_LIGHT', 'END_REQUESTED']
+            && isValidHangoutBlueLightGate()
+          ) ||
+          (
+            (existing().seekerUid == request.auth.uid || existing().partnerUid == request.auth.uid)
+            && existing().status in ['AWAITING_CODES', 'PARTIAL_VERIFICATION', 'ACTIVE_BLUE_LIGHT', 'END_REQUESTED']
+            && isValidHangoutLegIntegrity(request.auth.uid)
+            && isValidHangoutBlueLightGate()
+          )
+        );
+
+      allow delete: if isValidId(bookingId) && isAdmin();
+
+      // Strictly Owner-Private Personal Meeting Codes (Peer & Admin CANNOT read or list)
+      match /participant_codes/{participantUid} {
+        allow get: if isValidId(bookingId)
+          && isValidId(participantUid)
+          && isVerifiedEmail()
+          && isOwner(participantUid)
+          && (
+            resource == null ||
+            (
+              resource.data.bookingId == bookingId
+              && resource.data.participantUid == request.auth.uid
+            )
+          );
+
+        allow list: if isValidId(bookingId)
+          && isValidId(participantUid)
+          && isVerifiedEmail()
+          && isOwner(participantUid)
+          && resource.data.bookingId == bookingId
+          && resource.data.participantUid == request.auth.uid;
+
+        allow create: if isValidId(bookingId)
+          && isValidId(participantUid)
+          && isVerifiedEmail()
+          && isOwner(participantUid)
+          && isValidParticipantMeetingCode(incoming())
+          && incoming().bookingId == bookingId
+          && incoming().participantUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/hangout_sessions/$(bookingId))
+          && (
+            (incoming().role == 'seeker' && get(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.seekerUid == request.auth.uid) ||
+            (incoming().role == 'partner' && get(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.partnerUid == request.auth.uid)
+          );
+
+        allow update: if isValidId(bookingId)
+          && isValidId(participantUid)
+          && isVerifiedEmail()
+          && isOwner(participantUid)
+          && isValidParticipantMeetingCode(incoming())
+          && incoming().bookingId == existing().bookingId
+          && incoming().participantUid == existing().participantUid
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+
+        allow delete: if false;
+      }
+
+      // Append-only Hangout Session Timeline Audit Events
+      match /audit_events/{eventId} {
+        allow get: if isValidId(bookingId) && isValidId(eventId) && isSignedIn() && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/hangout_sessions/$(bookingId)) &&
+            (
+              get(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.seekerUid == request.auth.uid ||
+              get(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.partnerUid == request.auth.uid
+            )
+          )
+        );
+        allow list: if isValidId(bookingId) && isSignedIn() && (
+          isAdmin() ||
+          (
+            exists(/databases/$(database)/documents/hangout_sessions/$(bookingId)) &&
+            (
+              get(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.seekerUid == request.auth.uid ||
+              get(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.partnerUid == request.auth.uid
+            )
+          )
+        );
+
+        allow create: if isValidId(bookingId)
+          && isValidId(eventId)
+          && isVerifiedEmail()
+          && isValidHangoutAuditEvent(incoming())
+          && incoming().eventId == eventId
+          && incoming().bookingId == bookingId
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && (
+            isAdmin() ||
+            (
+              existsAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId)) &&
+              (
+                getAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.seekerUid == request.auth.uid ||
+                getAfter(/databases/$(database)/documents/hangout_sessions/$(bookingId)).data.partnerUid == request.auth.uid
+              )
+            )
+          );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // --- 16. SAFETY ALERTS COLLECTION (SOS Emergency & End-Hangout Disputes) ---
+    match /safety_alerts/{alertId} {
+      allow get: if isValidId(alertId) && isSignedIn() && (
+        isAdmin() ||
+        resource.data.reporterUid == request.auth.uid ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        resource.data.reporterUid == request.auth.uid ||
+        resource.data.seekerUid == request.auth.uid ||
+        resource.data.partnerUid == request.auth.uid
+      );
+
+      allow create: if isValidId(alertId)
+        && isVerifiedEmail()
+        && isValidSafetyAlert(incoming())
+        && incoming().alertId == alertId
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'OPEN'
+        && (incoming().seekerUid == request.auth.uid || incoming().partnerUid == request.auth.uid)
+        && exists(/databases/$(database)/documents/hangout_sessions/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/hangout_sessions/$(incoming().bookingId)).data.seekerUid == incoming().seekerUid
+        && get(/databases/$(database)/documents/hangout_sessions/$(incoming().bookingId)).data.partnerUid == incoming().partnerUid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(alertId)
+        && isVerifiedEmail()
+        && isAdmin()
+        && isValidSafetyAlert(incoming())
+        && incoming().alertId == existing().alertId
+        && incoming().bookingId == existing().bookingId
+        && incoming().seekerUid == existing().seekerUid
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'resolvedByEmail', 'updatedAt']);
+
+      allow delete: if isValidId(alertId) && isAdmin();
     }
   }
 }

@@ -22,6 +22,7 @@ import {
   subscribePartnerOpenSlots,
   subscribePartnerPublishedReviews,
 } from "../lib/marketplace";
+import PartnerPhotoBadge from "./PartnerPhotoBadge";
 import { audio } from "../utils/audio";
 
 export interface PartnerBookingDraft {
@@ -186,33 +187,31 @@ export default function PartnerDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#011C92]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div className="bg-white border border-[#0A2EB8]/20 rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
+    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div className="bg-white border border-[#0B1230]/15 rounded-3xl max-w-2xl w-full shadow-[0_28px_70px_-24px_rgba(1,28,146,0.5)] overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
         {/* Header */}
-        <div className="bg-[#011C92] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4">
+        <div className="hh-dark-grid text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-white/10">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-2xl bg-white/15 overflow-hidden flex items-center justify-center shrink-0">
-              {partner.avatarUrl ? (
-                <img
-                  src={partner.avatarUrl}
-                  alt={partner.displayName}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <UserCheck className="w-6 h-6 text-[#FFC83D]" />
-              )}
-            </div>
+            <PartnerPhotoBadge
+              unlocked={false}
+              name={partner.displayName}
+              sizeClass="w-12 h-12"
+              tone="dark"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="font-display text-lg sm:text-xl font-bold truncate">
+                <h3 className="font-display text-lg sm:text-xl font-extrabold truncate">
                   {partner.displayName}
                 </h3>
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#19C37D] text-[#0B1230] shrink-0">
                   Verified
                 </span>
               </div>
-              <p className="text-xs text-white/80 truncate">
+              <p className="text-xs text-white/80 truncate tabular-nums">
                 {partner.city} · ★ {partner.ratingAvg.toFixed(1)} ({partner.reviewCount} reviews) · {partner.completedCount} hangouts
+              </p>
+              <p className="text-[11px] font-semibold text-[#FFC83D] truncate mt-0.5">
+                Photo unlocks automatically once partner accepts your request
               </p>
             </div>
           </div>
@@ -220,7 +219,7 @@ export default function PartnerDetailModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
             aria-label="Close partner details"
           >
             <X className="w-4 h-4" />
@@ -433,6 +432,13 @@ export default function PartnerDetailModal({
                     className="w-full"
                   />
                 </label>
+
+                <div className="p-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-[11px] text-[#0B1230] flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#0A2EB8] shrink-0" />
+                  <span>
+                    Protected by <strong>Happy Hangouts Blue Light</strong>: both Seeker &amp; Partner swap secret meeting codes in person before starting.
+                  </span>
+                </div>
 
                 <div className="space-y-1.5">
                   <button

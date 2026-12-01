@@ -18,6 +18,7 @@ import {
   PartnerProfileRecord,
 } from "../lib/partners";
 import { ReviewRecord } from "../lib/marketplace";
+import PartnerPhotoBadge from "./PartnerPhotoBadge";
 import { audio } from "../utils/audio";
 
 interface ExperiencePartnerPickerModalProps {
@@ -119,8 +120,12 @@ export default function ExperiencePartnerPickerModal({
         const partnerSlots = slotsByPartner[p.partnerId] || [];
         const matchesAvail = !onlyWithOpenSlots || partnerSlots.length > 0;
 
-        // Category match OR broad NCR match when same city
+        // Category match OR explicit live_exp_ source partner match
+        const sourceLivePartnerId = experience.id.startsWith("live_exp_")
+          ? experience.id.replace("live_exp_", "")
+          : null;
         const matchesCategory =
+          (sourceLivePartnerId !== null && p.partnerId === sourceLivePartnerId) ||
           p.categoryIds.includes(experience.act) ||
           p.activities.some((a) =>
             a.toLowerCase().includes(experience.categoryLabel.toLowerCase().split(" ")[0])
@@ -239,11 +244,11 @@ export default function ExperiencePartnerPickerModal({
   if (!experience) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#011C92]/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
-      <div className="bg-white border border-[#0A2EB8]/20 rounded-3xl max-w-3xl w-full shadow-2xl overflow-hidden max-h-[93vh] flex flex-col my-auto text-[#0B1230]">
+    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div className="bg-white border border-[#0B1230]/12 rounded-3xl max-w-2xl w-full shadow-[0_28px_70px_-24px_rgba(1,28,146,0.45)] overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
         {/* Header */}
-        <div className="bg-[#011C92] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="hh-dark-grid text-white px-6 py-5 flex items-center justify-between gap-4 shrink-0 border-b border-white/10">
+          <div className="flex items-center gap-3.5 min-w-0">
             <img
               src={experience.interestPhoto}
               alt={experience.interestPhotoAlt}
@@ -252,15 +257,13 @@ export default function ExperiencePartnerPickerModal({
             />
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#FFC83D] truncate">
-                {previewCurated
-                  ? "Partner Profile · Review Before Booking"
-                  : `Choose Your Hangout Partner · ${experience.categoryLabel}`}
+                {previewCurated ? "Partner Preview" : experience.categoryLabel}
               </p>
-              <h3 className="font-display text-lg sm:text-xl font-bold text-white truncate">
+              <h3 className="font-display text-lg font-extrabold text-white truncate">
                 {experience.experienceTitle}
               </h3>
-              <p className="text-xs text-white/80 truncate">
-                Matched by availability, {experience.city} hubs &amp; verified seeker reviews
+              <p className="text-xs text-white/75 truncate">
+                Photos stay hidden until partner accepts
               </p>
             </div>
           </div>
@@ -272,7 +275,7 @@ export default function ExperiencePartnerPickerModal({
               onClose();
             }}
             aria-label="Close partner selection"
-            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -295,11 +298,14 @@ export default function ExperiencePartnerPickerModal({
 
             <div className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-5 space-y-4">
               <div className="flex items-start gap-4">
-                <img
-                  src={previewCurated.partnerPhoto}
-                  alt={previewCurated.partnerPhotoAlt}
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-16 rounded-2xl object-cover border-2 border-white shadow-sm shrink-0"
+                <PartnerPhotoBadge
+                  unlocked={false}
+                  name={
+                    womenOnlyFilter
+                      ? previewCurated.womenCaptainName
+                      : previewCurated.name
+                  }
+                  sizeClass="w-16 h-16"
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -320,6 +326,9 @@ export default function ExperiencePartnerPickerModal({
                     </span>
                     <span>·</span>
                     <span>{previewCurated.city}</span>
+                  </p>
+                  <p className="text-[11px] font-semibold text-[#0A2EB8] mt-1">
+                    Profile photo stays private and unlocks once partner accepts your request
                   </p>
                 </div>
               </div>
@@ -395,15 +404,57 @@ export default function ExperiencePartnerPickerModal({
           </div>
         ) : (
           /* Partner Discovery Filter + Ranked List */
-          <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-            {/* Filters Bar: Location, Availability, Reviews */}
-            <div className="bg-[#F3F7FF] border border-[#0A2EB8]/12 rounded-2xl p-4 space-y-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#011C92]">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                  <span>Filter Hangout Partners by Availability, Location &amp; Reviews</span>
-                </div>
-                <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B1230] cursor-pointer">
+          <div className="p-6 sm:p-7 overflow-y-auto space-y-6">
+            {/* Compact Filter Row */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pb-4 border-b border-[#0B1230]/8">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Location filter"
+                  value={locationScope}
+                  onChange={(e) => {
+                    audio.playClick();
+                    setLocationScope(e.target.value as LocationScope);
+                  }}
+                  className="text-xs bg-white"
+                >
+                  <option value="matching_city">{experience.city}</option>
+                  <option value="all">All NCR</option>
+                  <option value="Gurugram">Gurugram</option>
+                  <option value="Delhi">Delhi</option>
+                </select>
+
+                <select
+                  aria-label="Sort partners"
+                  value={sortBy}
+                  onChange={(e) => {
+                    audio.playClick();
+                    setSortBy(e.target.value as SortKey);
+                  }}
+                  className="text-xs bg-white"
+                >
+                  <option value="recommended">Best match</option>
+                  <option value="availability">Open slots</option>
+                  <option value="reviews">Top rated</option>
+                  <option value="price_asc">Lowest price</option>
+                </select>
+
+                <select
+                  aria-label="Minimum rating"
+                  value={minRatingFilter}
+                  onChange={(e) => {
+                    audio.playClick();
+                    setMinRatingFilter(Number(e.target.value));
+                  }}
+                  className="text-xs bg-white"
+                >
+                  <option value={0}>Any rating</option>
+                  <option value={4.5}>4.5+ ★</option>
+                  <option value={4.8}>4.8+ ★</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-3 text-xs font-semibold text-[#475569]">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={womenOnlyFilter}
@@ -413,77 +464,9 @@ export default function ExperiencePartnerPickerModal({
                     }}
                     className="w-4 h-4 accent-[#0A2EB8]"
                   />
-                  <span>Women-Only Partners</span>
+                  <span>Women-Only</span>
                 </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {/* Location Filter */}
-                <label className="block">
-                  <span className="text-[11px] font-bold text-[#475569] block mb-1">
-                    Location
-                  </span>
-                  <select
-                    value={locationScope}
-                    onChange={(e) => {
-                      audio.playClick();
-                      setLocationScope(e.target.value as LocationScope);
-                    }}
-                    className="w-full text-xs bg-white"
-                  >
-                    <option value="matching_city">
-                      Matching City ({experience.city})
-                    </option>
-                    <option value="all">Both Cities (Delhi &amp; Gurugram)</option>
-                    <option value="Gurugram">Gurugram Only</option>
-                    <option value="Delhi">Delhi Only</option>
-                  </select>
-                </label>
-
-                {/* Reviews Filter */}
-                <label className="block">
-                  <span className="text-[11px] font-bold text-[#475569] block mb-1">
-                    Minimum Reviews Rating
-                  </span>
-                  <select
-                    value={minRatingFilter}
-                    onChange={(e) => {
-                      audio.playClick();
-                      setMinRatingFilter(Number(e.target.value));
-                    }}
-                    className="w-full text-xs bg-white"
-                  >
-                    <option value={0}>All Verified Ratings</option>
-                    <option value={4.5}>4.5+ Stars &amp; Reviews</option>
-                    <option value={4.8}>4.8+ Top Reviewed</option>
-                  </select>
-                </label>
-
-                {/* Sort Order */}
-                <label className="block">
-                  <span className="text-[11px] font-bold text-[#475569] block mb-1">
-                    Sort Partners By
-                  </span>
-                  <select
-                    value={sortBy}
-                    onChange={(e) => {
-                      audio.playClick();
-                      setSortBy(e.target.value as SortKey);
-                    }}
-                    className="w-full text-xs bg-white"
-                  >
-                    <option value="recommended">
-                      Best Match (Availability + Location + Reviews)
-                    </option>
-                    <option value="availability">Most Available Slots</option>
-                    <option value="reviews">Highest Rated &amp; Most Reviewed</option>
-                    <option value="price_asc">Lowest Price</option>
-                  </select>
-                </label>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0B1230] cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={onlyWithOpenSlots}
@@ -493,30 +476,19 @@ export default function ExperiencePartnerPickerModal({
                     }}
                     className="w-4 h-4 accent-[#19C37D]"
                   />
-                  <span>Only show partners with live open calendar slots</span>
+                  <span>Open slots</span>
                 </label>
-                <span className="text-[11px] text-[#475569]">
-                  Select a partner to inspect slots &amp; reviews before signing up
-                </span>
               </div>
             </div>
 
             {/* Live Verified Partners Section */}
             {rankedLivePartners.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#0A2EB8] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>
-                      Live Verified Hangout Partners ({rankedLivePartners.length})
-                    </span>
-                  </h4>
-                  <span className="text-[11px] font-semibold text-[#19C37D]">
-                    Real-time open calendar slots
-                  </span>
-                </div>
+              <div className="space-y-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-[#0A2EB8]">
+                  Live Verified Hosts ({rankedLivePartners.length})
+                </h4>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {rankedLivePartners.map(
                     ({ partner, slots, reviews, hubMatch, rateInr }) => {
                       const nextSlot = slots[0];
@@ -528,17 +500,11 @@ export default function ExperiencePartnerPickerModal({
                         >
                           <div className="space-y-2.5">
                             <div className="flex items-center gap-3">
-                              <div className="w-12 h-12 rounded-2xl bg-[#F3F7FF] border border-[#0A2EB8]/15 overflow-hidden flex items-center justify-center shrink-0">
-                                {partner.avatarUrl ? (
-                                  <img
-                                    src={partner.avatarUrl}
-                                    alt={partner.displayName}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <UserCheck className="w-5 h-5 text-[#0A2EB8]" />
-                                )}
-                              </div>
+                              <PartnerPhotoBadge
+                                unlocked={false}
+                                name={partner.displayName}
+                                sizeClass="w-12 h-12"
+                              />
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center gap-1.5">
                                   <h5 className="font-display text-base font-bold text-[#0B1230] truncate">
@@ -646,11 +612,10 @@ export default function ExperiencePartnerPickerModal({
                       >
                         <div className="space-y-2.5">
                           <div className="flex items-center gap-3">
-                            <img
-                              src={companion.partnerPhoto}
-                              alt={companion.partnerPhotoAlt}
-                              referrerPolicy="no-referrer"
-                              className="w-12 h-12 rounded-2xl object-cover border border-[#0B1230]/12 shrink-0"
+                            <PartnerPhotoBadge
+                              unlocked={false}
+                              name={displayPartnerName}
+                              sizeClass="w-12 h-12"
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-1.5">

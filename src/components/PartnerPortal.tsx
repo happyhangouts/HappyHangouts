@@ -1,13 +1,14 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Award,
   Bell,
   Calendar,
   Check,
   CheckCircle2,
-  Key,
   MapPin,
   MessageCircle,
+  Radio,
   ShieldCheck,
   UserCheck,
   X,
@@ -33,11 +34,24 @@ import PartnerOnboardingTab from "./PartnerOnboardingTab";
 import PartnerAvailabilityTab from "./PartnerAvailabilityTab";
 import PartnerBookingRequestsPanel from "./PartnerBookingRequestsPanel";
 import NotificationsCenter from "./NotificationsCenter";
+import BlueLightBeacon from "./BlueLightBeacon";
+import BlueLightTrustStrip from "./BlueLightTrustStrip";
+import HangoutPassCard from "./HangoutPassCard";
+import MergingHandsAnimationModal from "./MergingHandsAnimationModal";
+import ActiveHangoutModal from "./ActiveHangoutModal";
 import {
   BookingRequestRecord,
+  ReviewRecord,
   subscribePartnerBookingRequests,
+  subscribePartnerPublishedReviews,
 } from "../lib/marketplace";
+import { PaymentRecord, subscribePartnerPayments } from "../lib/payments";
 import { NotificationRecord, subscribeMyNotifications } from "../lib/notifications";
+import {
+  HangoutSessionRecord,
+  claimBluePointsForCompletedSession,
+  subscribeMyHangoutSessions,
+} from "../lib/hangoutSessions";
 import { audio } from "../utils/audio";
 
 interface PartnerPortalProps {
@@ -74,12 +88,25 @@ export default function PartnerPortal({
     useState<PartnerRecord | null>(null);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [bookingRequests, setBookingRequests] = useState<BookingRequestRecord[]>([]);
+  const [partnerPayments, setPartnerPayments] = useState<PaymentRecord[]>([]);
+  const [partnerReviews, setPartnerReviews] = useState<ReviewRecord[]>([]);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [profileLoaded, setProfileLoaded] = useState(false);
 
-  // Check-in PIN verifier
-  const [pinInput, setPinInput] = useState("");
-  const [pinNotice, setPinNotice] = useState<string | null>(null);
+  // Blue Light & Two-Way Meeting Verification state
+  const [hangoutSessions, setHangoutSessions] = useState<HangoutSessionRecord[]>(
+    []
+  );
+  const [activeHangoutPair, setActiveHangoutPair] = useState<{
+    booking: BookingRecord;
+    session: HangoutSessionRecord;
+  } | null>(null);
+  const [handsIntroPair, setHandsIntroPair] = useState<{
+    booking: BookingRecord;
+    session: HangoutSessionRecord;
+  } | null>(null);
+  const seenActivationIdsRef = useRef<Set<string>>(new Set());
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
     if ((!embedded && !isOpen) || !firebaseUser) return;
@@ -114,9 +141,21 @@ export default function PartnerPortal({
       setBookingRequests(rows);
     });
 
+    const unsubPayments = subscribePartnerPayments(firebaseUser.uid, (rows) => {
+      setPartnerPayments(rows);
+    });
+
     const unsubNotifs = subscribeMyNotifications(firebaseUser.uid, (rows) => {
       setNotifications(rows);
     });
+
+    const unsubSessions = subscribeMyHangoutSessions(
+      firebaseUser.uid,
+      "partner",
+      (rows) => {
+        setHangoutSessions(rows);
+      }
+    );
 
     return () => {
       unsubProfile();
@@ -124,14 +163,55 @@ export default function PartnerPortal({
       unsubLegacy();
       unsubBookings();
       unsubRequests();
+      unsubPayments();
       unsubNotifs();
+      unsubSessions();
     };
   }, [embedded, isOpen, firebaseUser]);
 
-  // Subscribe to strictly isolated private KYC subcollection once partnerProfile exists
+  // Auto-claim Blue Points & play Merging Hands intro when both participants verify in person
+  useEffect(() => {
+    if (!userProfile || hangoutSessions.length === 0) return;
+
+    const nextToClaim = hangoutSessions.find(
+      (s) =>
+        s.status === "COMPLETED" &&
+        s.bluePointsAwarded > 0 &&
+        userProfile.lastBluePointsSessionId !== s.bookingId &&
+        localStorage.getItem(`hh_bp_claimed_${userProfile.uid}_${s.bookingId}`) !== "1"
+    );
+    if (nextToClaim) {
+      claimBluePointsForCompletedSession(userProfile, nextToClaim).catch(() => {});
+    }
+
+    if (!hydratedRef.current) {
+      hangoutSessions.forEach((s) => {
+        if (s.blueLightActive) seenActivationIdsRef.current.add(s.bookingId);
+      });
+      hydratedRef.current = true;
+      return;
+    }
+
+    const newlyActive = hangoutSessions.find(
+      (s) =>
+        s.blueLightActive &&
+        s.status === "ACTIVE_BLUE_LIGHT" &&
+        !seenActivationIdsRef.current.has(s.bookingId)
+    );
+    if (newlyActive) {
+      seenActivationIdsRef.current.add(newlyActive.bookingId);
+      const bk = bookings.find((b) => b.bookingId === newlyActive.bookingId);
+      if (bk) {
+        setHandsIntroPair({ booking: bk, session: newlyActive });
+      }
+    }
+  }, [hangoutSessions, bookings, userProfile]);
+
+  // Subscribe to strictly isolated private KYC subcollection + published reviews once partnerProfile exists
   useEffect(() => {
     if ((!embedded && !isOpen) || !firebaseUser || !partnerProfile?.partnerId) {
       setPrivateDetails(null);
+      setPartnerReviews([]);
       return;
     }
     const unsubPrivate = subscribePartnerPrivateDetails(
@@ -140,7 +220,16 @@ export default function PartnerPortal({
         setPrivateDetails(details);
       }
     );
-    return () => unsubPrivate();
+    const unsubRevs = subscribePartnerPublishedReviews(
+      partnerProfile.partnerId,
+      (revs) => {
+        setPartnerReviews(revs);
+      }
+    );
+    return () => {
+      unsubPrivate();
+      unsubRevs();
+    };
   }, [embedded, isOpen, firebaseUser, partnerProfile?.partnerId]);
 
   const metrics = useMemo(() => {
@@ -182,36 +271,6 @@ export default function PartnerPortal({
 
   if (!embedded && !isOpen) return null;
 
-  const handleVerifyHappyKey = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setPinNotice(null);
-    const clean = pinInput.trim().toUpperCase();
-    if (!clean) return;
-    const match = bookings.find(
-      (b) =>
-        b.happyKeyPin.toUpperCase() === clean &&
-        ["accepted", "checked_in", "CONFIRMED"].includes(b.status)
-    );
-    if (!match) {
-      setPinNotice("No confirmed/accepted booking matched that Happy Key PIN.");
-      return;
-    }
-    audio.playConnect();
-    const nextStatus =
-      match.status === "accepted" || match.status === "CONFIRMED"
-        ? "checked_in"
-        : "completed";
-    await updateBookingStatus(match.bookingId, nextStatus);
-    setPinInput("");
-    setPinNotice(
-      nextStatus === "checked_in"
-        ? `Seeker ${match.seekerName} checked in! Verify once finished to mark completed.`
-        : `Session completed! Partner payout ₹${match.partnerPayoutInr} queued to ${
-            privateDetails?.upiId || legacyPartnerDoc?.upiHandleMasked || "your UPI"
-          }.`
-    );
-  };
-
   const verificationLabel = partnerProfile
     ? partnerProfile.verificationStatus.toUpperCase()
     : legacyPartnerDoc?.kycStatus?.toUpperCase() || "NOT APPLIED";
@@ -224,22 +283,22 @@ export default function PartnerPortal({
     <div
       className={
         embedded
-          ? "min-h-screen bg-[#F3F7FF] text-[#0B1230] flex flex-col"
-          : "fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-xs flex flex-col overflow-hidden"
+          ? "min-h-screen hh-grid-surface text-[#0B1230] flex flex-col"
+          : "fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-sm flex flex-col overflow-hidden"
       }
     >
-      <div className="flex-1 bg-[#F3F7FF] text-[#0B1230] flex flex-col overflow-hidden">
+      <div className="flex-1 hh-grid-surface text-[#0B1230] flex flex-col overflow-hidden">
         {/* Top Partner Bar */}
-        <header className="bg-white border-b border-[#0A2EB8]/15 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
+        <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#0A2EB8] text-[#FFC83D] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
               <UserCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-lg sm:text-2xl font-bold text-[#0B1230] truncate">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
                 Hangout Partner Portal
               </h2>
-              <p className="text-xs text-[#475569] truncate">
+              <p className="text-xs text-white/75 truncate">
                 {partnerProfile
                   ? `${partnerProfile.displayName} · ${partnerProfile.city} (${
                       partnerProfile.hubs[0] || "NCR"
@@ -255,7 +314,7 @@ export default function PartnerPortal({
               audio.playClick();
               onClose();
             }}
-            className="px-4 py-2 rounded-lg bg-[#011C92] text-white hover:bg-[#0A2EB8] text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
             <X className="w-4 h-4" />
             <span>{embedded ? "Back to Marketplace" : "Close Portal"}</span>
@@ -264,7 +323,7 @@ export default function PartnerPortal({
 
         {!firebaseUser ? (
           <div className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md w-full bg-white border border-[#0A2EB8]/20 rounded-3xl p-7 shadow-lg text-center space-y-4">
+            <div className="max-w-md w-full bg-white border border-[#0B1230]/15 rounded-3xl p-7 shadow-xl text-center space-y-4">
               <h3 className="font-display text-2xl font-bold text-[#0B1230]">
                 Sign In or Apply as a Hangout Partner
               </h3>
@@ -285,7 +344,7 @@ export default function PartnerPortal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 py-3 px-5 rounded-full border border-[#0A2EB8]/25 text-[#0B1230] font-bold text-sm cursor-pointer"
+                  className="flex-1 py-3 px-5 rounded-full border border-[#0B1230]/20 text-[#0B1230] font-bold text-sm cursor-pointer"
                 >
                   Back to Site
                 </button>
@@ -327,7 +386,7 @@ export default function PartnerPortal({
                       Every Hangout Partner application undergoes Admin KYC verification before going live automatically in Search &amp; Marketplace. Questions? WhatsApp +91 72178 13236 or happyhangouts.life@gmail.com.
                     </p>
                   </div>
-                  <span className="px-3 py-1.5 rounded-full bg-white border border-amber-300 text-amber-900 text-xs font-bold whitespace-nowrap self-start sm:self-auto">
+                  <span className="text-xs font-bold text-amber-900 whitespace-nowrap self-start sm:self-auto">
                     KYC: Pending Approval
                   </span>
                 </div>
@@ -374,7 +433,7 @@ export default function PartnerPortal({
                       Your public listing is paused. Please update your KYC details or contact happyhangouts.life@gmail.com / +91 72178 13236 for review.
                     </p>
                   </div>
-                  <span className="px-3 py-1.5 rounded-full bg-white border border-rose-300 text-rose-900 text-xs font-bold uppercase whitespace-nowrap">
+                  <span className="text-xs font-bold text-rose-900 uppercase whitespace-nowrap">
                     {partnerProfile.verificationStatus}
                   </span>
                 </div>
@@ -392,19 +451,80 @@ export default function PartnerPortal({
                       : "Profile visibility is paused (toggle Visible in Profile tab)."}
                   </p>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-white border border-emerald-300 text-emerald-800 text-xs font-bold whitespace-nowrap">
-                  Approved &amp; Verified
-                </span>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-emerald-200 text-xs font-extrabold text-[#011C92] tabular-nums">
+                    <Award className="w-3.5 h-3.5 text-[#FFC83D]" />
+                    <span>{userProfile?.bluePoints || 0} Blue Points</span>
+                  </span>
+                  <span className="text-xs font-bold text-emerald-800 whitespace-nowrap">
+                    Approved &amp; Verified
+                  </span>
+                </div>
               </div>
             )}
 
-            {/* 4-KPI Summary Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+            {/* Live Blue Light Active Banner */}
+            {hangoutSessions
+              .filter(
+                (s) =>
+                  s.blueLightActive ||
+                  s.status === "ACTIVE_BLUE_LIGHT" ||
+                  s.status === "END_REQUESTED"
+              )
+              .map((liveSession) => {
+                const matchedBooking = bookings.find(
+                  (b) => b.bookingId === liveSession.bookingId
+                );
+                if (!matchedBooking) return null;
+                return (
+                  <div
+                    key={liveSession.bookingId}
+                    className="bg-gradient-to-r from-[#011C92] via-[#0A2EB8] to-[#011C92] text-white rounded-2xl p-4 sm:p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <BlueLightBeacon state="active" size="md" />
+                      <div className="min-w-0">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#3DAAFC] block">
+                          Blue Light Active · Your Hangout Has Officially Started!
+                        </span>
+                        <p className="font-display text-base sm:text-lg font-extrabold truncate">
+                          {liveSession.activityTitle} with {liveSession.seekerName}
+                        </p>
+                        <p className="text-xs text-white/80 truncate">
+                          {liveSession.venue} · Started{" "}
+                          {liveSession.startedAtMs
+                            ? new Date(liveSession.startedAtMs).toLocaleTimeString(
+                                "en-IN",
+                                { hour: "2-digit", minute: "2-digit" }
+                              )
+                            : "Live"}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveHangoutPair({
+                          booking: matchedBooking,
+                          session: liveSession,
+                        })
+                      }
+                      className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    >
+                      <Radio className="w-4 h-4" />
+                      <span>Open Active Hangout</span>
+                    </button>
+                  </div>
+                );
+              })}
+
+            {/* 4-KPI Architectural Summary Strip */}
+            <div className="bg-[#0B1230]/10 border border-[#0B1230]/12 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px shadow-[0_12px_32px_-24px_rgba(11,18,48,0.18)]">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#475569] block">
                   Incoming Requests
                 </span>
-                <p className="font-display text-3xl font-bold text-[#0A2EB8] mt-1 tabular-nums">
+                <p className="font-display text-3xl font-extrabold text-[#0A2EB8] mt-1 tabular-nums">
                   {metrics.incomingTotal}
                 </p>
                 <p className="text-xs text-[#475569] mt-1">
@@ -412,11 +532,11 @@ export default function PartnerPortal({
                 </p>
               </div>
 
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#475569] block">
                   Open Availability Slots
                 </span>
-                <p className="font-display text-3xl font-bold text-[#0B1230] mt-1 tabular-nums">
+                <p className="font-display text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
                   {metrics.openSlotsCount}
                 </p>
                 <p className="text-xs text-[#475569] mt-1">
@@ -424,11 +544,11 @@ export default function PartnerPortal({
                 </p>
               </div>
 
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#475569] block">
                   Settled Earnings
                 </span>
-                <p className="font-display text-3xl font-bold text-[#19C37D] mt-1 tabular-nums">
+                <p className="font-display text-3xl font-extrabold text-[#19C37D] mt-1 tabular-nums">
                   ₹{metrics.earnedInr.toLocaleString("en-IN")}
                 </p>
                 <p className="text-xs text-[#475569] mt-1 tabular-nums">
@@ -436,11 +556,11 @@ export default function PartnerPortal({
                 </p>
               </div>
 
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#475569] block">
                   Verification &amp; Rating
                 </span>
-                <p className="font-display text-2xl font-bold text-[#0B1230] mt-1">
+                <p className="font-display text-2xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
                   ★ {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"} ·{" "}
                   <span className="text-sm uppercase">
                     {verificationLabel}
@@ -493,6 +613,8 @@ export default function PartnerPortal({
             {/* TAB 1: INCOMING REQUESTS & AUTOMATED PIPELINE */}
             {tab === "requests" && (
               <div className="space-y-5">
+                <BlueLightTrustStrip audience="partner" compact />
+
                 <NotificationsCenter
                   notifications={notifications}
                   title="Partner Notifications"
@@ -596,96 +718,53 @@ export default function PartnerPortal({
               </div>
             )}
 
-            {/* TAB 2: SCHEDULE & HAPPY KEY CHECK-IN */}
+            {/* TAB 2: SCHEDULE & TWO-WAY BLUE LIGHT MEETING VERIFICATION */}
             {tab === "schedule" && (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <div className="lg:col-span-5 bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-4">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
-                    <Key className="w-4 h-4" />
-                    <span>Verify Seeker Happy Key PIN</span>
-                  </div>
-                  <p className="text-xs text-[#475569] leading-relaxed">
-                    When you meet at the public venue, enter the seeker&apos;s 6-character Happy Key (e.g. HH-4821) to check in and mark completed.
-                  </p>
-                  <form onSubmit={handleVerifyHappyKey} className="space-y-3">
-                    <input
-                      type="text"
-                      value={pinInput}
-                      onChange={(e) => setPinInput(e.target.value)}
-                      placeholder="Enter Happy Key (e.g. HH-4821)"
-                      className="w-full font-mono uppercase"
-                    />
-                    <button
-                      type="submit"
-                      className="w-full py-3 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer"
-                    >
-                      Verify Check-In / Complete Hangout
-                    </button>
-                  </form>
-                  {pinNotice && (
-                    <div className="p-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/20 text-xs font-semibold text-[#0B1230]">
-                      {pinNotice}
-                    </div>
-                  )}
-                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-[11px] text-[#0B1230] font-semibold">
-                    Policy Reminder: No cancellations are allowed in the last 1 hour before hangout start.
-                  </div>
-                </div>
+              <div className="space-y-5">
+                <BlueLightTrustStrip audience="partner" compact />
 
-                <div className="lg:col-span-7 bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-4">
-                  <h4 className="font-display text-lg font-bold text-[#0B1230]">
-                    Confirmed Hangout Roster
-                  </h4>
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h4 className="font-display text-lg font-bold text-[#0B1230]">
+                      My Hangout Passes ({metrics.activeRoster.length})
+                    </h4>
+                    <span className="text-xs font-semibold text-[#475569]">
+                      Swap 6-character codes at the venue to start the Blue Light
+                    </span>
+                  </div>
                   {metrics.activeRoster.length === 0 ? (
                     <p className="text-xs text-[#475569]">
-                      No upcoming accepted hangouts right now. Accept an incoming request to unlock seeker WhatsApp &amp; Happy Key check-in.
+                      No upcoming accepted hangouts right now. Accept an incoming request to unlock seeker WhatsApp &amp; two-way Blue Light verification.
                     </p>
                   ) : (
-                    <div className="space-y-3">
-                      {metrics.activeRoster.map((b) => (
-                        <div
-                          key={b.bookingId}
-                          className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-sm text-[#0B1230]">
-                                {b.seekerName}
-                              </span>
-                              <span className="font-mono text-xs font-bold text-[#0A2EB8]">
-                                {b.happyKeyPin}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[#475569]">
-                              {b.experienceTitle} · {b.dayLabel} {b.startHour} ({b.durationLabel})
-                            </p>
-                            <p className="text-xs text-[#475569]">{b.venue}</p>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <a
-                              href={`https://wa.me/91${b.seekerPhone}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-3 py-2 rounded-lg bg-white border border-[#0A2EB8]/25 text-[#0A2EB8] text-xs font-bold inline-flex items-center gap-1"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>WhatsApp</span>
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                updateBookingStatus(
-                                  b.bookingId,
-                                  b.status === "accepted" ? "checked_in" : "completed"
-                                )
+                    <div className="space-y-4">
+                      {metrics.activeRoster.map((b) => {
+                        const linkedSession = hangoutSessions.find(
+                          (s) => s.bookingId === b.bookingId
+                        );
+                        return (
+                          <HangoutPassCard
+                            key={b.bookingId}
+                            role="partner"
+                            currentUid={firebaseUser.uid}
+                            actorName={
+                              partnerProfile?.displayName ||
+                              userProfile?.name ||
+                              b.partnerName
+                            }
+                            booking={b}
+                            linkedSession={linkedSession}
+                            onOpenActiveHangout={(bk, sess, replayIntro) => {
+                              if (replayIntro) {
+                                seenActivationIdsRef.current.add(bk.bookingId);
+                                setHandsIntroPair({ booking: bk, session: sess });
+                              } else {
+                                setActiveHangoutPair({ booking: bk, session: sess });
                               }
-                              className="px-3 py-2 rounded-lg bg-[#19C37D] text-[#0B1230] text-xs font-extrabold cursor-pointer"
-                            >
-                              {b.status === "accepted" ? "Check In" : "Mark Completed"}
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                            }}
+                          />
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -702,58 +781,126 @@ export default function PartnerPortal({
               />
             )}
 
-            {/* TAB 4: EARNINGS & UPI PAYOUTS */}
+            {/* TAB 4: EARNINGS, VERIFIED PAYOUTS & SEEKER REVIEWS */}
             {tab === "earnings" && (
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h4 className="font-display text-xl font-bold text-[#0B1230]">
-                      Partner Earnings Ledger
-                    </h4>
-                    <p className="text-xs text-[#475569] mt-0.5">
-                      Completed session payouts settled directly to your linked UPI handle.
-                    </p>
+              <div className="space-y-6">
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h4 className="font-display text-xl font-bold text-[#0B1230]">
+                        Partner Earnings &amp; Payout Ledger
+                      </h4>
+                      <p className="text-xs text-[#475569] mt-0.5">
+                        Verified payments and UPI payout settlements ({partnerPayments.length} payment record(s)).
+                      </p>
+                    </div>
+                    <div className="text-right tabular-nums">
+                      <span className="text-[11px] font-bold text-[#475569] block">
+                        Linked UPI Handle
+                      </span>
+                      <span className="font-mono text-sm font-bold text-[#0A2EB8]">
+                        {effectiveUpi || "Add UPI in Profile & KYC Tab"}
+                      </span>
+                    </div>
                   </div>
-                  <div className="text-right tabular-nums">
-                    <span className="text-[11px] font-bold text-[#475569] block">
-                      Linked UPI Handle
-                    </span>
-                    <span className="font-mono text-sm font-bold text-[#0A2EB8]">
-                      {effectiveUpi || "Add UPI in Profile & KYC Tab"}
-                    </span>
-                  </div>
+
+                  {partnerPayments.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs tabular-nums">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                            <th className="py-3 px-4">Booking ID</th>
+                            <th className="py-3 px-4">Gateway Ref</th>
+                            <th className="py-3 px-4">Payment Status</th>
+                            <th className="py-3 px-4">Your Net Payout</th>
+                            <th className="py-3 px-4">UPI Settlement</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {partnerPayments.map((p) => (
+                            <tr key={p.paymentId}>
+                              <td className="py-3 px-4 font-mono text-[11px]">{p.bookingId}</td>
+                              <td className="py-3 px-4 font-mono text-[11px] text-[#475569]">
+                                {p.gatewayPaymentId || p.gatewayOrderId}
+                              </td>
+                              <td className="py-3 px-4 font-bold uppercase text-[11px]">
+                                {p.status}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-[#19C37D]">
+                                ₹{p.partnerPayoutInr}
+                              </td>
+                              <td className="py-3 px-4 font-bold uppercase text-[11px] text-[#0A2EB8]">
+                                {p.payoutStatus}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : metrics.completed.length === 0 ? (
+                    <div className="p-6 rounded-xl bg-[#F3F7FF] text-xs text-[#475569] text-center">
+                      No completed sessions or payment records logged yet. Completed hangouts appear here with verified payout records.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs tabular-nums">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                            <th className="py-3 px-4">Session</th>
+                            <th className="py-3 px-4">Seeker</th>
+                            <th className="py-3 px-4">Duration</th>
+                            <th className="py-3 px-4">Your Payout</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {metrics.completed.map((b) => (
+                            <tr key={b.bookingId}>
+                              <td className="py-3 px-4 font-bold">{b.experienceTitle}</td>
+                              <td className="py-3 px-4">{b.seekerName}</td>
+                              <td className="py-3 px-4">{b.durationLabel}</td>
+                              <td className="py-3 px-4 font-bold text-[#19C37D]">
+                                ₹{b.partnerPayoutInr}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
 
-                {metrics.completed.length === 0 ? (
-                  <div className="p-6 rounded-xl bg-[#F3F7FF] text-xs text-[#475569] text-center">
-                    No completed sessions logged yet. Completed hangouts appear here with verified payout records.
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-display text-lg font-bold text-[#0B1230]">
+                      Verified Seeker Reviews ({partnerReviews.length})
+                    </h4>
+                    <span className="text-xs font-bold text-[#0A2EB8]">
+                      Avg ★ {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"}
+                    </span>
                   </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs tabular-nums">
-                      <thead>
-                        <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
-                          <th className="py-3 px-4">Session</th>
-                          <th className="py-3 px-4">Seeker</th>
-                          <th className="py-3 px-4">Duration</th>
-                          <th className="py-3 px-4">Your Payout</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {metrics.completed.map((b) => (
-                          <tr key={b.bookingId}>
-                            <td className="py-3 px-4 font-bold">{b.experienceTitle}</td>
-                            <td className="py-3 px-4">{b.seekerName}</td>
-                            <td className="py-3 px-4">{b.durationLabel}</td>
-                            <td className="py-3 px-4 font-bold text-[#19C37D]">
-                              ₹{b.partnerPayoutInr}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                  {partnerReviews.length === 0 ? (
+                    <p className="text-xs text-[#475569]">
+                      Verified Seeker reviews appear here after Seekers rate completed hangouts.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {partnerReviews.map((rev) => (
+                        <div
+                          key={rev.reviewId}
+                          className="bg-[#F3F7FF] border border-[#0A2EB8]/10 rounded-xl p-3.5 space-y-1 text-xs"
+                        >
+                          <div className="flex items-center justify-between">
+                            <strong className="text-[#0B1230]">{rev.seekerName}</strong>
+                            <span className="font-bold text-[#0A2EB8]">
+                              ★ {rev.rating}/5
+                            </span>
+                          </div>
+                          <p className="text-[#475569] leading-relaxed">{rev.comment}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -767,6 +914,33 @@ export default function PartnerPortal({
           </div>
         )}
       </div>
+
+      <MergingHandsAnimationModal
+        isOpen={Boolean(handsIntroPair)}
+        seekerName={handsIntroPair?.session.seekerName || "Seeker"}
+        partnerName={
+          handsIntroPair?.session.partnerName ||
+          partnerProfile?.displayName ||
+          "Partner"
+        }
+        activityTitle={handsIntroPair?.session.activityTitle || "Happy Hangout"}
+        startedAtMs={handsIntroPair?.session.startedAtMs}
+        onComplete={() => {
+          if (handsIntroPair) setActiveHangoutPair(handsIntroPair);
+          setHandsIntroPair(null);
+        }}
+      />
+
+      <ActiveHangoutModal
+        isOpen={Boolean(activeHangoutPair)}
+        booking={activeHangoutPair?.booking || null}
+        initialSession={activeHangoutPair?.session || null}
+        role="partner"
+        actorName={
+          partnerProfile?.displayName || userProfile?.name || "Partner"
+        }
+        onClose={() => setActiveHangoutPair(null)}
+      />
     </div>
   );
 }

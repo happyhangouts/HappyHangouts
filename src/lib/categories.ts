@@ -136,3 +136,46 @@ export async function seedDefaultActivityCategories(): Promise<number> {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export async function upsertActivityCategoryByAdmin(input: {
+  categoryId?: string;
+  name: string;
+  slug: string;
+  description: string;
+  icon: string;
+  baseMinPriceInr: number;
+  sortOrder: number;
+  isActive: boolean;
+}): Promise<string> {
+  const cleanSlug = input.slug
+    .toLowerCase()
+    .replace(/[^a-z0-9_\-]/g, "_")
+    .slice(0, 64);
+  const categoryId = normalizeDocId(input.categoryId || cleanSlug);
+  const path = `activity_categories/${categoryId}`;
+  try {
+    const existingSnap = await getDocs(
+      query(collection(db, "activity_categories"), where("categoryId", "==", categoryId))
+    );
+    const createdAt = existingSnap.empty
+      ? serverTimestamp()
+      : existingSnap.docs[0].data()?.createdAt || serverTimestamp();
+
+    await setDoc(doc(db, "activity_categories", categoryId), {
+      categoryId,
+      name: clampString(input.name, 80),
+      slug: cleanSlug.length >= 2 ? cleanSlug : categoryId.toLowerCase(),
+      description: clampString(input.description, 240),
+      icon: clampString(input.icon || "✨", 24),
+      baseMinPriceInr: Math.max(0, Math.round(Number(input.baseMinPriceInr) || 99)),
+      isActive: Boolean(input.isActive),
+      sortOrder: Math.max(0, Math.min(1000, Math.round(Number(input.sortOrder) || 10))),
+      createdAt,
+      updatedAt: serverTimestamp(),
+    });
+    return categoryId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

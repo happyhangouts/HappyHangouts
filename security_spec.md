@@ -28,3 +28,5 @@
 10. **Audit Log Tampering**: Even an Admin attempts `updateDoc` or `deleteDoc` on `/admin_logs/{logId}` -> Denied (`allow update, delete: if false;`).
 11. **Non-Admin Category / Broadcast Abuse**: Regular user tries creating `/activity_categories/{id}` or `/notifications/{id}` -> Denied (`isAdmin()` only).
 12. **Women-Only & Pricing Bypass**: Male seeker submits `womenOnly: true` or client passes `partnerPayoutInr: 999` -> Denied.
+13. **Personal Meeting Code Isolation (`participant_codes`)**: Even Admins and booking peers are strictly denied `get`/`list` access to another participant's `/hangout_sessions/{id}/participant_codes/{uid}` document.
+14. **Two-Way Blue Light & Mutual End Integrity (`hangout_sessions`, `safety_alerts`)**: Neither participant can activate `blueLightActive: true` without both legs verified + server HMAC `activationProof`, nor mark `COMPLETED` without both `seekerConfirmedEnd` and `partnerConfirmedEnd`, nor forge `bluePoints`. Emergency `safety_alerts` are participant-created and Admin-managed.

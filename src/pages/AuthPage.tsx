@@ -363,15 +363,15 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F3F7FF] text-[#0B1230] flex flex-col">
-      <header className="bg-white border-b border-[#0B1230]/8">
+    <div className="min-h-screen hh-grid-surface text-[#0B1230] flex flex-col">
+      <header className="bg-white/92 backdrop-blur-md border-b border-[#0B1230]/8 sticky top-0 z-30">
         <div className="wrap h-16 flex items-center justify-between gap-4">
           <Link to="/" className="shrink-0">
             <HappyHangoutsLogo variant="header" />
           </Link>
           <Link
             to="/"
-            className="text-xs sm:text-sm font-semibold text-[#0A2EB8] hover:underline inline-flex items-center gap-1.5"
+            className="text-xs sm:text-sm font-semibold text-[#0A2EB8] hover:underline underline-offset-4 decoration-2 decoration-[#FFC83D] inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Back to Marketplace</span>
@@ -380,12 +380,12 @@ export default function AuthPage() {
       </header>
 
       <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="max-w-xl w-full bg-white border border-[#0A2EB8]/15 rounded-3xl shadow-xl overflow-hidden">
-          <div className="bg-[#011C92] text-white px-6 py-5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#FFC83D] block">
+        <div className="max-w-xl w-full bg-white border border-[#0B1230]/12 rounded-3xl shadow-[0_24px_60px_-28px_rgba(1,28,146,0.3)] overflow-hidden">
+          <div className="hh-dark-grid text-white px-6 py-6 border-b border-white/10">
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#FFC83D] block">
               Happy Hangouts Account Portal
             </span>
-            <h1 className="font-display text-2xl font-bold mt-1">
+            <h1 className="font-display text-2xl sm:text-[26px] font-extrabold tracking-tight mt-1">
               {firebaseUser && userProfile
                 ? `Welcome back, ${userProfile.name}`
                 : firebaseUser && !isEmailVerified
@@ -396,7 +396,7 @@ export default function AuthPage() {
             </h1>
           </div>
 
-          <div className="p-6 space-y-5">
+          <div className="p-6 sm:p-7 space-y-5">
             {notice && (
               <div className="p-3.5 rounded-xl bg-[#19C37D]/15 border border-[#19C37D] text-xs font-semibold text-[#0B1230] flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-[#19C37D] shrink-0 mt-0.5" />

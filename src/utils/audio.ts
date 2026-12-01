@@ -519,6 +519,52 @@ class AudioEngine {
     }
   }
 
+  // Blue Light signature activation & merging hands high-five chime
+  public playBlueLightChime() {
+    if (this.isMuted) return;
+    this.unlock();
+
+    try {
+      this.init();
+      if (!this.ctx) return;
+      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+
+      const now = this.ctx.currentTime;
+
+      // Soft clap percussive warmth at t=0
+      const clapOsc = this.ctx.createOscillator();
+      const clapGain = this.ctx.createGain();
+      clapOsc.type = "triangle";
+      clapOsc.frequency.setValueAtTime(340, now);
+      clapOsc.frequency.exponentialRampToValueAtTime(140, now + 0.09);
+      clapGain.gain.setValueAtTime(0.16, now);
+      clapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      clapOsc.connect(clapGain);
+      clapGain.connect(this.ctx.destination);
+      clapOsc.start(now);
+      clapOsc.stop(now + 0.12);
+
+      // Luminous ascending Happy Hangouts Blue chord (C5 -> E5 -> G5 -> B5 -> C6)
+      const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+      notes.forEach((freq, idx) => {
+        const start = now + 0.05 + idx * 0.075;
+        const osc = this.ctx!.createOscillator();
+        const gain = this.ctx!.createGain();
+        osc.type = idx % 2 === 0 ? "sine" : "triangle";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(0.1, start + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.65);
+        osc.connect(gain);
+        gain.connect(this.ctx!.destination);
+        osc.start(start);
+        osc.stop(start + 0.68);
+      });
+    } catch (e) {
+      // safe ignore
+    }
+  }
+
   // Animated character vocal chirp / blip (Animal Crossing / dialogue style)
   public playBlip(freq = 520) {
     if (this.isMuted) return;

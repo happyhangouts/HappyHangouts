@@ -1,19 +1,23 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
-  CheckCircle2,
-  Download,
-  Lock,
-  Search,
-  ShieldCheck,
-  Users,
-  X,
-  IndianRupee,
-  Calendar,
+  Activity,
   AlertCircle,
   Ban,
   Bell,
-  MessageCircle,
+  Calendar,
+  CheckCircle2,
+  Download,
   Flag,
+  FolderPlus,
+  IndianRupee,
+  Lock,
+  MessageCircle,
+  Receipt,
+  Search,
+  Send,
+  ShieldCheck,
+  Star,
+  X,
 } from "lucide-react";
 import {
   collection,
@@ -23,6 +27,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
 } from "firebase/firestore";
 import {
@@ -45,6 +50,38 @@ import {
   ReportStatus,
   updateContentReportStatus,
 } from "../lib/reports";
+import {
+  BookingRequestRecord,
+  ReviewRecord,
+  moderateReviewByAdmin,
+  sendAdminBroadcastNotification,
+  subscribeAllBookingRequestsForAdmin,
+  subscribeAllReviewsForAdmin,
+} from "../lib/marketplace";
+import {
+  PaymentRecord,
+  resolveRefundByAdmin,
+  settlePartnerPayoutByAdmin,
+  subscribeAllPayments,
+} from "../lib/payments";
+import {
+  ActivityCategoryRecord,
+  seedDefaultActivityCategories,
+  subscribeActivityCategories,
+  upsertActivityCategoryByAdmin,
+} from "../lib/categories";
+import { AdminLogRecord, logAdminAction, subscribeAdminLogs } from "../lib/adminLogs";
+import { buildNotificationDoc } from "../lib/notifications";
+import {
+  HangoutAuditEventRecord,
+  HangoutSessionRecord,
+  SafetyAlertRecord,
+  resolveHangoutDisputeOrAlertByAdmin,
+  subscribeAllHangoutSessionsForAdmin,
+  subscribeAllSafetyAlertsForAdmin,
+  subscribeHangoutAuditEvents,
+} from "../lib/hangoutSessions";
+import BlueLightBeacon from "./BlueLightBeacon";
 import { audio } from "../utils/audio";
 
 interface AdminPortalProps {
@@ -54,6 +91,17 @@ interface AdminPortalProps {
   embedded?: boolean;
 }
 
+type AdminTab =
+  | "bookings"
+  | "blue_light"
+  | "payments"
+  | "partners"
+  | "users"
+  | "moderation"
+  | "categories"
+  | "notifications"
+  | "logs";
+
 export default function AdminPortal({
   isOpen,
   onClose,
@@ -62,14 +110,29 @@ export default function AdminPortal({
 }: AdminPortalProps) {
   const { firebaseUser, isAdmin, logout } = useAuth();
 
-  const [tab, setTab] = useState<"bookings" | "partners" | "users" | "reports" | "rules">("bookings");
+  const [tab, setTab] = useState<AdminTab>("bookings");
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [bookingRequests, setBookingRequests] = useState<BookingRequestRecord[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [partners, setPartners] = useState<PartnerRecord[]>([]);
   const [canonicalPartners, setCanonicalPartners] = useState<PartnerProfileRecord[]>([]);
   const [kycDocCounts, setKycDocCounts] = useState<Record<string, number>>({});
+  const [kycDocPathsByPartner, setKycDocPathsByPartner] = useState<Record<string, string[]>>({});
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [reports, setReports] = useState<ContentReportRecord[]>([]);
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [categories, setCategories] = useState<ActivityCategoryRecord[]>([]);
+  const [adminLogs, setAdminLogs] = useState<AdminLogRecord[]>([]);
+  const [hangoutSessions, setHangoutSessions] = useState<HangoutSessionRecord[]>([]);
+  const [safetyAlerts, setSafetyAlerts] = useState<SafetyAlertRecord[]>([]);
+  const [inspectedSessionId, setInspectedSessionId] = useState<string | null>(null);
+  const [inspectedAuditEvents, setInspectedAuditEvents] = useState<
+    HangoutAuditEventRecord[]
+  >([]);
+  const [alertAdminNotes, setAlertAdminNotes] = useState<Record<string, string>>({});
+  const [resolvingSessionId, setResolvingSessionId] = useState<string | null>(null);
   const [selectedBooking, setSelectedBooking] = useState<BookingRecord | null>(null);
+  const [adminNotice, setAdminNotice] = useState<string | null>(null);
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -77,23 +140,45 @@ export default function AdminPortal({
   const [durationFilter, setDurationFilter] = useState<"all" | "30m" | "1h" | "2h">("all");
   const [womenOnlyOnly, setWomenOnlyOnly] = useState(false);
   const [cityFilter, setCityFilter] = useState<"all" | "Gurugram" | "Delhi">("all");
+  const [userRoleFilter, setUserRoleFilter] = useState<"all" | "seeker" | "partner">("all");
+  const [userSearch, setUserSearch] = useState("");
+
+  // Category Form State
+  const [catName, setCatName] = useState("");
+  const [catSlug, setCatSlug] = useState("");
+  const [catIcon, setCatIcon] = useState("✨");
+  const [catDesc, setCatDesc] = useState("");
+  const [catPrice, setCatPrice] = useState("99");
+  const [catOrder, setCatOrder] = useState("10");
+  const [savingCat, setSavingCat] = useState(false);
+
+  // Broadcast Form State
+  const [broadcastAudience, setBroadcastAudience] = useState<
+    "all_seekers" | "all_partners" | "single_uid"
+  >("all_seekers");
+  const [broadcastTargetUid, setBroadcastTargetUid] = useState("");
+  const [broadcastTitle, setBroadcastTitle] = useState("");
+  const [broadcastBody, setBroadcastBody] = useState("");
+  const [sendingBroadcast, setSendingBroadcast] = useState(false);
 
   useEffect(() => {
     if ((!embedded && !isOpen) || !firebaseUser || !isAdmin) return;
 
     const unsubBookings = onSnapshot(
       query(collection(db, "bookings"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setBookings(snap.docs.map((d) => d.data() as BookingRecord));
-      },
+      (snap) => setBookings(snap.docs.map((d) => d.data() as BookingRecord)),
       (err) => handleFirestoreError(err, OperationType.LIST, "bookings")
     );
 
+    const unsubRequests = subscribeAllBookingRequestsForAdmin(setBookingRequests);
+    const unsubPayments = subscribeAllPayments(setPayments);
+    const unsubReviews = subscribeAllReviewsForAdmin(setReviews);
+    const unsubCategories = subscribeActivityCategories(setCategories, true);
+    const unsubLogs = subscribeAdminLogs(setAdminLogs);
+
     const unsubPartners = onSnapshot(
       query(collection(db, "partners"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setPartners(snap.docs.map((d) => d.data() as PartnerRecord));
-      },
+      (snap) => setPartners(snap.docs.map((d) => d.data() as PartnerRecord)),
       (err) => handleFirestoreError(err, OperationType.LIST, "partners")
     );
 
@@ -103,6 +188,7 @@ export default function AdminPortal({
         const list = snap.docs.map((d) => d.data() as PartnerProfileRecord);
         setCanonicalPartners(list);
         const counts: Record<string, number> = {};
+        const pathsMap: Record<string, string[]> = {};
         await Promise.all(
           list.map(async (p) => {
             try {
@@ -111,80 +197,143 @@ export default function AdminPortal({
               );
               if (privSnap.exists()) {
                 const paths = privSnap.data()?.verificationDocPaths;
-                counts[p.partnerId] = Array.isArray(paths) ? paths.length : 0;
+                const cleanPaths = Array.isArray(paths) ? (paths as string[]) : [];
+                counts[p.partnerId] = cleanPaths.length;
+                pathsMap[p.partnerId] = cleanPaths;
               } else {
                 counts[p.partnerId] = 0;
+                pathsMap[p.partnerId] = [];
               }
             } catch {
               counts[p.partnerId] = 0;
+              pathsMap[p.partnerId] = [];
             }
           })
         );
         setKycDocCounts(counts);
+        setKycDocPathsByPartner(pathsMap);
       },
       (err) => handleFirestoreError(err, OperationType.LIST, "partner_profiles")
     );
 
     const unsubUsers = onSnapshot(
       query(collection(db, "users"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setUsers(snap.docs.map((d) => d.data() as UserProfile));
-      },
+      (snap) => setUsers(snap.docs.map((d) => d.data() as UserProfile)),
       (err) => handleFirestoreError(err, OperationType.LIST, "users")
     );
 
     const unsubReports = onSnapshot(
       query(collection(db, "reports"), orderBy("createdAt", "desc")),
-      (snap) => {
-        setReports(snap.docs.map((d) => d.data() as ContentReportRecord));
-      },
+      (snap) => setReports(snap.docs.map((d) => d.data() as ContentReportRecord)),
       (err) => handleFirestoreError(err, OperationType.LIST, "reports")
     );
 
+    const unsubBlueLightSessions =
+      subscribeAllHangoutSessionsForAdmin(setHangoutSessions);
+    const unsubSafetyAlerts = subscribeAllSafetyAlertsForAdmin(setSafetyAlerts);
+
     return () => {
       unsubBookings();
+      unsubRequests();
+      unsubPayments();
+      unsubReviews();
+      unsubCategories();
+      unsubLogs();
       unsubPartners();
       unsubCanonicalPartners();
       unsubUsers();
       unsubReports();
+      unsubBlueLightSessions();
+      unsubSafetyAlerts();
     };
   }, [embedded, isOpen, firebaseUser, isAdmin]);
 
-  const metrics = useMemo(() => {
-    const grossRevenue = bookings
-      .filter((b) => !["cancelled", "declined", "expired"].includes(b.status))
-      .reduce((acc, b) => acc + (b.chargedPriceInr || 0), 0);
-    const platformFee = bookings
-      .filter((b) => !["cancelled", "declined", "expired"].includes(b.status))
-      .reduce((acc, b) => acc + (b.platformFeeInr || 0), 0);
-    const partnerPayout = bookings
-      .filter((b) => !["cancelled", "declined", "expired"].includes(b.status))
-      .reduce((acc, b) => acc + (b.partnerPayoutInr || 0), 0);
+  useEffect(() => {
+    if (!inspectedSessionId || !isAdmin) {
+      setInspectedAuditEvents([]);
+      return;
+    }
+    return subscribeHangoutAuditEvents(
+      inspectedSessionId,
+      setInspectedAuditEvents
+    );
+  }, [inspectedSessionId, isAdmin]);
 
-    const pendingBookings = bookings.filter((b) => b.status === "pending").length;
+  const metrics = useMemo(() => {
+    const activePayments = payments.filter((p) => p.status === "CAPTURED");
+    const bookingsVolume = bookings
+      .filter(
+        (b) =>
+          !["cancelled", "CANCELLED", "declined", "PARTNER_DECLINED", "expired", "EXPIRED", "REFUND_PENDING"].includes(
+            b.status
+          )
+      )
+      .reduce((acc, b) => acc + (b.chargedPriceInr || 0), 0);
+
+    const grossRevenue =
+      activePayments.length > 0
+        ? activePayments.reduce((acc, p) => acc + (p.amountInr || 0), 0)
+        : bookingsVolume;
+
+    const platformFee =
+      activePayments.length > 0
+        ? activePayments.reduce((acc, p) => acc + (p.platformFeeInr || 0), 0)
+        : bookings
+            .filter(
+              (b) =>
+                !["cancelled", "CANCELLED", "declined", "PARTNER_DECLINED", "expired", "EXPIRED", "REFUND_PENDING"].includes(
+                  b.status
+                )
+            )
+            .reduce((acc, b) => acc + (b.platformFeeInr || 0), 0);
+
+    const partnerPayout =
+      activePayments.length > 0
+        ? activePayments.reduce((acc, p) => acc + (p.partnerPayoutInr || 0), 0)
+        : bookings
+            .filter(
+              (b) =>
+                !["cancelled", "CANCELLED", "declined", "PARTNER_DECLINED", "expired", "EXPIRED", "REFUND_PENDING"].includes(
+                  b.status
+                )
+            )
+            .reduce((acc, b) => acc + (b.partnerPayoutInr || 0), 0);
+
+    const pendingRefunds = payments.filter((p) => p.status === "REFUND_PENDING").length;
+    const pendingPayouts = payments.filter(
+      (p) => p.status === "CAPTURED" && p.payoutStatus === "PENDING"
+    ).length;
+
+    const pendingBookings = bookings.filter((b) =>
+      ["pending", "REQUESTED"].includes(b.status)
+    ).length;
     const confirmedBookings = bookings.filter((b) =>
-      ["accepted", "checked_in", "completed"].includes(b.status)
+      ["accepted", "checked_in", "completed", "CONFIRMED", "COMPLETED"].includes(
+        b.status
+      )
     ).length;
     const womenOnlyCount = bookings.filter((b) => b.womenOnly).length;
-    const firstFreeCount = bookings.filter((b) => b.isFirstFree).length;
     const pendingKycPartners =
       canonicalPartners.length > 0
         ? canonicalPartners.filter((p) => p.verificationStatus === "pending").length
         : partners.filter((p) => p.kycStatus === "pending").length;
-    const openReports = reports.filter((r) => ["open", "reviewing"].includes(r.status)).length;
+    const openReports = reports.filter((r) =>
+      ["open", "reviewing"].includes(r.status)
+    ).length;
 
     return {
       grossRevenue,
       platformFee,
       partnerPayout,
+      pendingRefunds,
+      pendingPayouts,
       pendingBookings,
       confirmedBookings,
       womenOnlyCount,
-      firstFreeCount,
       pendingKycPartners,
       openReports,
     };
-  }, [bookings, partners, canonicalPartners, reports]);
+  }, [bookings, payments, partners, canonicalPartners, reports]);
 
   const filteredBookings = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -192,7 +341,10 @@ export default function AdminPortal({
       if (statusFilter !== "all" && b.status !== statusFilter) return false;
       if (durationFilter !== "all" && b.durationKey !== durationFilter) return false;
       if (womenOnlyOnly && !b.womenOnly) return false;
-      if (cityFilter !== "all" && !b.venue.toLowerCase().includes(cityFilter.toLowerCase())) {
+      if (
+        cityFilter !== "all" &&
+        !b.venue.toLowerCase().includes(cityFilter.toLowerCase())
+      ) {
         return false;
       }
       if (!q) return true;
@@ -209,10 +361,26 @@ export default function AdminPortal({
     });
   }, [bookings, searchTerm, statusFilter, durationFilter, womenOnlyOnly, cityFilter]);
 
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      if (userRoleFilter !== "all" && u.role !== userRoleFilter) return false;
+      if (!q) return true;
+      return (
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        u.phone.toLowerCase().includes(q) ||
+        u.city.toLowerCase().includes(q)
+      );
+    });
+  }, [users, userRoleFilter, userSearch]);
+
   if (!embedded && !isOpen) return null;
 
   const handleUpdatePartnerKyc = async (
     partnerId: string,
+    partnerUid: string | undefined,
+    displayName: string,
     kycStatus: "pending" | "verified" | "suspended",
     active: boolean
   ) => {
@@ -241,34 +409,151 @@ export default function AdminPortal({
           updatedAt: serverTimestamp(),
         });
       }
+
+      if (partnerUid && kycStatus === "verified") {
+        const { notificationId, payload } = buildNotificationDoc({
+          recipientUid: partnerUid,
+          recipientRole: "partner",
+          type: "PARTNER_APPROVED",
+          title: "Your Partner Profile is Approved & Live!",
+          body: `Admin verified your KYC for ${displayName}. Seekers can now book your available slots.`,
+        });
+        await setDoc(doc(db, "notifications", notificationId), payload);
+      }
+
+      await logAdminAction({
+        action:
+          kycStatus === "verified"
+            ? "APPROVE_PARTNER_KYC"
+            : kycStatus === "suspended"
+            ? "SUSPEND_PARTNER"
+            : "SET_PARTNER_PENDING",
+        targetCollection: "partner_profiles",
+        targetId: partnerId,
+        details: `${displayName}: status=${kycStatus}, active=${active}`,
+      });
       audio.playSuccess();
+      setAdminNotice(`Updated partner ${displayName} (${kycStatus}).`);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `partner_profiles/${partnerId}`);
     }
   };
 
-  const handleToggleUserKyc = async (uid: string, currentVal: boolean) => {
+  const handleToggleUserKyc = async (u: UserProfile) => {
     audio.playClick();
+    const nextVal = !u.kycVerified;
     try {
-      await updateDoc(doc(db, "users", uid), {
-        kycVerified: !currentVal,
+      await updateDoc(doc(db, "users", u.uid), {
+        kycVerified: nextVal,
+        kycStatus: nextVal ? "verified" : "pending",
         updatedAt: serverTimestamp(),
       });
+      await logAdminAction({
+        action: nextVal ? "VERIFY_USER_KYC" : "UNVERIFY_USER_KYC",
+        targetCollection: "users",
+        targetId: u.uid,
+        details: `Set kycVerified=${nextVal} for ${u.email}`,
+      });
       audio.playSuccess();
+      setAdminNotice(`Updated KYC status for ${u.name}.`);
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+      handleFirestoreError(error, OperationType.UPDATE, `users/${u.uid}`);
     }
   };
 
-  const handleToggleUserSuspended = async (uid: string, currentVal?: boolean) => {
+  const handleToggleUserSuspended = async (u: UserProfile) => {
     audio.playClick();
+    const nextVal = !u.suspended;
     try {
-      await updateDoc(doc(db, "users", uid), {
-        suspended: !currentVal,
+      await updateDoc(doc(db, "users", u.uid), {
+        suspended: nextVal,
+        accountStatus: nextVal ? "suspended" : "active",
         updatedAt: serverTimestamp(),
       });
+      await logAdminAction({
+        action: nextVal ? "SUSPEND_USER" : "RESTORE_USER",
+        targetCollection: "users",
+        targetId: u.uid,
+        details: `Set suspended=${nextVal} for ${u.email}`,
+      });
+      setAdminNotice(`${nextVal ? "Suspended" : "Restored"} account ${u.email}.`);
     } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${uid}`);
+      handleFirestoreError(error, OperationType.UPDATE, `users/${u.uid}`);
+    }
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCat(true);
+    audio.playClick();
+    try {
+      const catId = await upsertActivityCategoryByAdmin({
+        name: catName,
+        slug: catSlug || catName,
+        description: catDesc,
+        icon: catIcon,
+        baseMinPriceInr: Number(catPrice) || 99,
+        sortOrder: Number(catOrder) || 10,
+        isActive: true,
+      });
+      await logAdminAction({
+        action: "UPSERT_CATEGORY",
+        targetCollection: "activity_categories",
+        targetId: catId,
+        details: `Saved category "${catName}"`,
+      });
+      setCatName("");
+      setCatSlug("");
+      setCatDesc("");
+      audio.playSuccess();
+      setAdminNotice(`Category "${catId}" saved to marketplace catalog.`);
+    } finally {
+      setSavingCat(false);
+    }
+  };
+
+  const handleSendBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSendingBroadcast(true);
+    audio.playClick();
+    try {
+      const recipients =
+        broadcastAudience === "single_uid"
+          ? [
+              {
+                uid: broadcastTargetUid.trim(),
+                role: (users.find((u) => u.uid === broadcastTargetUid.trim())
+                  ?.role || "seeker") as "seeker" | "partner",
+              },
+            ]
+          : users
+              .filter((u) =>
+                broadcastAudience === "all_partners"
+                  ? u.role === "partner"
+                  : u.role === "seeker"
+              )
+              .map((u) => ({
+                uid: u.uid,
+                role: u.role as "seeker" | "partner",
+              }));
+
+      const sent = await sendAdminBroadcastNotification({
+        recipientUids: recipients,
+        title: broadcastTitle,
+        body: broadcastBody,
+      });
+      await logAdminAction({
+        action: "SEND_ADMIN_BROADCAST",
+        targetCollection: "notifications",
+        targetId: broadcastAudience,
+        details: `Sent "${broadcastTitle}" to ${sent} member(s)`,
+      });
+      setBroadcastTitle("");
+      setBroadcastBody("");
+      audio.playSuccess();
+      setAdminNotice(`Sent broadcast notification to ${sent} recipient(s).`);
+    } finally {
+      setSendingBroadcast(false);
     }
   };
 
@@ -328,23 +613,23 @@ export default function AdminPortal({
     <div
       className={
         embedded
-          ? "min-h-screen bg-[#F3F7FF] text-[#0B1230] flex flex-col"
-          : "fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-xs flex flex-col overflow-hidden"
+          ? "min-h-screen hh-grid-surface text-[#0B1230] flex flex-col"
+          : "fixed inset-0 z-50 bg-[#0B1230]/75 backdrop-blur-sm flex flex-col overflow-hidden"
       }
     >
-      <div className="flex-1 bg-[#F3F7FF] text-[#0B1230] flex flex-col overflow-hidden">
+      <div className="flex-1 hh-grid-surface text-[#0B1230] flex flex-col overflow-hidden">
         {/* Top Command Header */}
-        <header className="bg-white border-b border-[#0A2EB8]/15 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
+        <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#011C92] text-[#FFC83D] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-serif text-lg sm:text-2xl font-bold text-[#0B1230] truncate">
+              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
                 Happy Hangouts Admin Console
               </h2>
-              <p className="text-xs text-[#0B1230]/65 truncate">
-                Alerts routed to happyhangouts.life@gmail.com &amp; +91 72178 13236 · Bookings, KYC approvals &amp; payouts
+              <p className="text-xs text-white/75 truncate">
+                Invite-Only Command Center · Bookings, KYC, Payments, Refunds, Moderation &amp; Audit Trail
               </p>
             </div>
           </div>
@@ -354,7 +639,7 @@ export default function AdminPortal({
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#0A2EB8]/20 bg-white hover:bg-[#F3F7FF] text-xs font-bold text-[#0A2EB8] cursor-pointer whitespace-nowrap"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer whitespace-nowrap transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export CSV</span>
@@ -366,7 +651,7 @@ export default function AdminPortal({
                 audio.playClick();
                 onClose();
               }}
-              className="px-4 py-2 rounded-lg bg-[#011C92] text-white hover:bg-[#0A2EB8] text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2 rounded-full bg-[#FFC83D] text-[#0B1230] hover:bg-[#f5bc2c] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
             >
               <X className="w-4 h-4" />
               <span>{embedded ? "Back to Marketplace" : "Close Console"}</span>
@@ -381,13 +666,13 @@ export default function AdminPortal({
               <div className="w-12 h-12 rounded-2xl bg-[#011C92] text-[#FFC83D] flex items-center justify-center mx-auto">
                 <Lock className="w-6 h-6" />
               </div>
-              <h3 className="font-serif text-2xl font-bold text-[#0B1230]">
+              <h3 className="font-display text-2xl font-bold text-[#0B1230]">
                 Administrator Sign-In Required
               </h3>
               <p className="text-sm text-[#0B1230]/75 leading-relaxed">
                 {!firebaseUser
-                  ? `Sign in with the platform administrator Google account (${ADMIN_EMAIL}) to inspect bookings, approve Hangout Partner KYC, and manage payouts.`
-                  : `Signed in as ${firebaseUser.email}. Only the verified administrator (${ADMIN_EMAIL}) can view full platform PII and payout ledgers.`}
+                  ? `Sign in with an invitation-only administrator account (${ADMIN_EMAIL}) to inspect bookings, approve Hangout Partner KYC, and manage payouts.`
+                  : `Signed in as ${firebaseUser.email}. Only authorized Admin accounts can access platform PII, payments, and moderation controls.`}
               </p>
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
                 {!firebaseUser ? (
@@ -426,26 +711,39 @@ export default function AdminPortal({
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 max-w-7xl w-full mx-auto">
-            {/* 4-KPI Summary Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+            {adminNotice && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-950 flex items-center justify-between gap-2">
+                <span>{adminNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setAdminNotice(null)}
+                  className="text-xs font-bold underline cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+
+            {/* 4-KPI Architectural Summary Strip */}
+            <div className="bg-[#0B1230]/10 border border-[#0B1230]/12 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px shadow-[0_12px_32px_-24px_rgba(11,18,48,0.18)]">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Total Bookings Tracked
+                  Bookings &amp; Live Requests
                 </span>
-                <p className="font-serif text-3xl font-bold text-[#0B1230] mt-1 tabular-nums">
+                <p className="font-display text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
                   {bookings.length}
                 </p>
                 <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  {metrics.pendingBookings} pending · {metrics.confirmedBookings} confirmed ·{" "}
+                  {bookingRequests.length} reqs · {metrics.confirmedBookings} confirmed ·{" "}
                   {metrics.womenOnlyCount} Women-Only
                 </p>
               </div>
 
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Gross Volume / 10% Commission
+                  Gross Volume / 10% Internal Fee
                 </span>
-                <p className="font-serif text-3xl font-bold text-[#0A2EB8] mt-1 tabular-nums">
+                <p className="font-display text-3xl font-extrabold text-[#0A2EB8] mt-1 tabular-nums">
                   ₹{metrics.grossRevenue.toLocaleString("en-IN")}
                 </p>
                 <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
@@ -454,29 +752,27 @@ export default function AdminPortal({
                 </p>
               </div>
 
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Registered Members
+                  Members &amp; Safety Queue
                 </span>
-                <p className="font-serif text-3xl font-bold text-[#0B1230] mt-1 tabular-nums">
+                <p className="font-display text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
                   {users.length}
                 </p>
                 <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  {users.filter((u) => u.role === "seeker").length} seekers ·{" "}
-                  {users.filter((u) => u.role === "partner").length} partner signups
+                  {metrics.pendingRefunds} refunds · {metrics.openReports} open reports
                 </p>
               </div>
 
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5">
+              <div className="p-5 bg-white">
                 <span className="text-xs font-bold text-[#0B1230]/60 block">
                   Hangout Partners Roster
                 </span>
-                <p className="font-serif text-3xl font-bold text-[#19C37D] mt-1 tabular-nums">
-                  {partners.length}
+                <p className="font-display text-3xl font-extrabold text-[#19C37D] mt-1 tabular-nums">
+                  {canonicalPartners.length || partners.length}
                 </p>
                 <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  {partners.filter((p) => p.kycStatus === "verified").length} verified ·{" "}
-                  {metrics.pendingKycPartners} pending KYC
+                  {metrics.pendingKycPartners} pending KYC · {metrics.pendingPayouts} payouts pending
                 </p>
               </div>
             </div>
@@ -484,23 +780,42 @@ export default function AdminPortal({
             {/* Navigation Tabs */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#0A2EB8]/15">
               {[
-                { id: "bookings", label: `All Bookings (${bookings.length})` },
-                { id: "partners", label: `Hangout Partners (${partners.length})` },
-                { id: "users", label: `Members Directory (${users.length})` },
+                { id: "bookings", label: `Bookings & Requests (${bookings.length})` },
                 {
-                  id: "reports",
-                  label: `Safety Reports (${metrics.openReports > 0 ? `${metrics.openReports} open` : reports.length})`,
+                  id: "blue_light",
+                  label: `Blue Light & Live (${
+                    hangoutSessions.filter((s) => s.blueLightActive).length
+                  } active${
+                    safetyAlerts.filter((a) => a.status === "OPEN").length > 0
+                      ? ` · ${safetyAlerts.filter((a) => a.status === "OPEN").length} alert`
+                      : ""
+                  })`,
                 },
-                { id: "rules", label: "Pricing & Policy Audit" },
+                {
+                  id: "payments",
+                  label: `Payments & Refunds (${metrics.pendingRefunds > 0 ? `${metrics.pendingRefunds} refund` : payments.length})`,
+                },
+                {
+                  id: "partners",
+                  label: `Partners & KYC (${metrics.pendingKycPartners > 0 ? `${metrics.pendingKycPartners} pending` : canonicalPartners.length || partners.length})`,
+                },
+                { id: "users", label: `Members (${users.length})` },
+                {
+                  id: "moderation",
+                  label: `Reviews & Reports (${metrics.openReports + reviews.length})`,
+                },
+                { id: "categories", label: `Categories (${categories.length})` },
+                { id: "notifications", label: "Broadcasts" },
+                { id: "logs", label: `Audit Logs & Rules (${adminLogs.length})` },
               ].map((t) => (
                 <button
                   key={t.id}
                   type="button"
                   onClick={() => {
                     audio.playClick();
-                    setTab(t.id as any);
+                    setTab(t.id as AdminTab);
                   }}
-                  className={`px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
                     tab === t.id
                       ? "border-[#0A2EB8] text-[#0A2EB8] bg-white"
                       : "border-transparent text-[#0B1230]/65 hover:text-[#0B1230]"
@@ -511,10 +826,430 @@ export default function AdminPortal({
               ))}
             </div>
 
-            {/* TAB 1: ALL BOOKINGS */}
+            {/* TAB 1B: BLUE LIGHT & LIVE MONITORING */}
+            {tab === "blue_light" && (
+              <div className="space-y-6">
+                {/* Privacy Guarantee Notice */}
+                <div className="bg-[#F3F7FF] border border-[#0A2EB8]/20 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <BlueLightBeacon
+                      state={
+                        hangoutSessions.some((s) => s.blueLightActive)
+                          ? "active"
+                          : "pending"
+                      }
+                      size="sm"
+                    />
+                    <div>
+                      <p className="text-xs font-extrabold text-[#011C92]">
+                        Blue Light Live Verification Monitor
+                      </p>
+                      <p className="text-[11px] text-[#475569]">
+                        Tracks verification timestamps, start/end times, live Blue Light status, SOS alerts, and disputes. Personal 6-character meeting codes stay private to participants and are never readable by Admin.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#0A2EB8]/20 text-[11px] font-bold text-[#0A2EB8] whitespace-nowrap shrink-0">
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Codes Hidden · Participant Only</span>
+                  </span>
+                </div>
+
+                {/* Live Summary Cards */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-4">
+                    <span className="text-[11px] font-bold text-[#475569]">
+                      Live Blue Light Active
+                    </span>
+                    <p className="font-display text-2xl font-extrabold text-[#0A2EB8] tabular-nums mt-1">
+                      {hangoutSessions.filter((s) => s.blueLightActive).length}
+                    </p>
+                  </div>
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-4">
+                    <span className="text-[11px] font-bold text-[#475569]">
+                      Two-Way Verified Sessions
+                    </span>
+                    <p className="font-display text-2xl font-extrabold text-[#19C37D] tabular-nums mt-1">
+                      {
+                        hangoutSessions.filter(
+                          (s) => s.seekerVerified && s.partnerVerified
+                        ).length
+                      }
+                    </p>
+                  </div>
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-4">
+                    <span className="text-[11px] font-bold text-[#475569]">
+                      Open SOS / Disputes
+                    </span>
+                    <p className="font-display text-2xl font-extrabold text-rose-600 tabular-nums mt-1">
+                      {safetyAlerts.filter((a) => a.status === "OPEN").length}
+                    </p>
+                  </div>
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-4">
+                    <span className="text-[11px] font-bold text-[#475569]">
+                      Blue Points Distributed
+                    </span>
+                    <p className="font-display text-2xl font-extrabold text-[#011C92] tabular-nums mt-1">
+                      {hangoutSessions.reduce(
+                        (sum, s) => sum + (s.bluePointsAwarded || 0),
+                        0
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {/* SOS Alerts & End-Hangout Disputes Queue */}
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                  <div className="p-5 border-b border-[#0A2EB8]/10 flex items-center justify-between">
+                    <h3 className="font-display text-lg font-bold text-[#0B1230]">
+                      SOS Alerts &amp; End-Hangout Disputes ({safetyAlerts.length})
+                    </h3>
+                  </div>
+
+                  {safetyAlerts.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-[#475569]">
+                      No SOS alerts or completion disputes reported. Live incidents appear here immediately.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {safetyAlerts.map((al) => {
+                        const linkedSession = hangoutSessions.find(
+                          (s) => s.bookingId === al.bookingId
+                        );
+                        const busy = resolvingSessionId === al.alertId;
+                        return (
+                          <div
+                            key={al.alertId}
+                            className={`p-5 space-y-3 text-xs ${
+                              al.status === "OPEN" && al.alertType === "SOS"
+                                ? "bg-rose-50/70"
+                                : al.status === "OPEN"
+                                ? "bg-amber-50/50"
+                                : ""
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full font-extrabold uppercase text-[10px] ${
+                                    al.alertType === "SOS"
+                                      ? "bg-rose-600 text-white"
+                                      : "bg-amber-500 text-[#0B1230]"
+                                  }`}
+                                >
+                                  {al.alertType}
+                                </span>
+                                <span className="font-bold text-[#0B1230]">
+                                  {al.reporterName} ({al.reporterRole})
+                                </span>
+                                <span className="font-mono text-[11px] text-[#475569]">
+                                  Booking #{al.bookingId}
+                                </span>
+                              </div>
+                              <span className="font-bold uppercase text-[#0A2EB8]">
+                                {al.status}
+                              </span>
+                            </div>
+
+                            <p className="text-[#0B1230] font-semibold">
+                              Venue: {al.venue} · {al.details}
+                            </p>
+
+                            {al.lat !== undefined && al.lng !== undefined && (
+                              <a
+                                href={`https://www.google.com/maps?q=${al.lat},${al.lng}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block font-bold text-[#0A2EB8] underline"
+                              >
+                                Open Reporter Coordinates ({al.lat}, {al.lng}) on Google Maps →
+                              </a>
+                            )}
+
+                            {al.status !== "RESOLVED" && (
+                              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                                <input
+                                  type="text"
+                                  value={alertAdminNotes[al.alertId] || ""}
+                                  onChange={(e) =>
+                                    setAlertAdminNotes((prev) => ({
+                                      ...prev,
+                                      [al.alertId]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Resolution note for audit log..."
+                                  className="flex-1 text-xs"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={async () => {
+                                      setResolvingSessionId(al.alertId);
+                                      try {
+                                        await resolveHangoutDisputeOrAlertByAdmin({
+                                          adminEmail:
+                                            firebaseUser?.email || ADMIN_EMAIL,
+                                          alert: al,
+                                          session: linkedSession,
+                                          decision: "acknowledge",
+                                          notes:
+                                            alertAdminNotes[al.alertId] ||
+                                            "Safety alert acknowledged by Admin",
+                                        });
+                                        setAdminNotice(
+                                          `Acknowledged ${al.alertType} alert ${al.alertId}.`
+                                        );
+                                      } finally {
+                                        setResolvingSessionId(null);
+                                      }
+                                    }}
+                                    className="px-3 py-2 rounded-lg bg-white border border-slate-300 font-bold cursor-pointer"
+                                  >
+                                    Acknowledge
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={async () => {
+                                      setResolvingSessionId(al.alertId);
+                                      try {
+                                        await resolveHangoutDisputeOrAlertByAdmin({
+                                          adminEmail:
+                                            firebaseUser?.email || ADMIN_EMAIL,
+                                          alert: al,
+                                          session: linkedSession,
+                                          decision: "complete_session",
+                                          notes:
+                                            alertAdminNotes[al.alertId] ||
+                                            "Dispute resolved: session completed by Admin",
+                                        });
+                                        setAdminNotice(
+                                          `Resolved ${al.alertId} & marked booking COMPLETED.`
+                                        );
+                                      } finally {
+                                        setResolvingSessionId(null);
+                                      }
+                                    }}
+                                    className="px-3 py-2 rounded-lg bg-[#19C37D] text-[#0B1230] font-extrabold cursor-pointer"
+                                  >
+                                    Complete Hangout
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={async () => {
+                                      setResolvingSessionId(al.alertId);
+                                      try {
+                                        await resolveHangoutDisputeOrAlertByAdmin({
+                                          adminEmail:
+                                            firebaseUser?.email || ADMIN_EMAIL,
+                                          alert: al,
+                                          session: linkedSession,
+                                          decision: "cancel_session",
+                                          notes:
+                                            alertAdminNotes[al.alertId] ||
+                                            "Dispute resolved: session cancelled by Admin",
+                                        });
+                                        setAdminNotice(
+                                          `Resolved ${al.alertId} & cancelled hangout.`
+                                        );
+                                      } finally {
+                                        setResolvingSessionId(null);
+                                      }
+                                    }}
+                                    className="px-3 py-2 rounded-lg bg-rose-600 text-white font-bold cursor-pointer"
+                                  >
+                                    Cancel Session
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Live & Verified Hangout Sessions Table */}
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                  <div className="p-5 border-b border-[#0A2EB8]/10">
+                    <h3 className="font-display text-lg font-bold text-[#0B1230]">
+                      All Verified &amp; Live Hangout Sessions ({hangoutSessions.length})
+                    </h3>
+                  </div>
+
+                  {hangoutSessions.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-[#475569]">
+                      Confirmed hangouts appear here as soon as participants open their Two-Way Meeting Verification cards.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold text-[#0B1230]/75">
+                            <th className="py-3 px-4">Booking ID</th>
+                            <th className="py-3 px-4">Participants</th>
+                            <th className="py-3 px-4">Activity &amp; Venue</th>
+                            <th className="py-3 px-4">Verification Timestamps</th>
+                            <th className="py-3 px-4">Blue Light Status</th>
+                            <th className="py-3 px-4">Start / End</th>
+                            <th className="py-3 px-4">Meeting Codes</th>
+                            <th className="py-3 px-4">Timeline</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {hangoutSessions.map((s) => {
+                            const fmtTs = (ms?: number) =>
+                              ms
+                                ? new Date(ms).toLocaleTimeString("en-IN", {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : "—";
+                            return (
+                              <tr key={s.bookingId} className="hover:bg-[#F3F7FF]/60">
+                                <td className="py-3 px-4 font-mono text-[11px]">
+                                  {s.bookingId}
+                                </td>
+                                <td className="py-3 px-4">
+                                  <p className="font-bold text-[#0B1230]">
+                                    S: {s.seekerName}
+                                  </p>
+                                  <p className="text-[#475569]">
+                                    P: {s.partnerName}
+                                  </p>
+                                </td>
+                                <td className="py-3 px-4">
+                                  <p className="font-bold text-[#0B1230]">
+                                    {s.activityTitle}
+                                  </p>
+                                  <p className="text-[#475569]">{s.venue}</p>
+                                </td>
+                                <td className="py-3 px-4 text-[11px] tabular-nums">
+                                  <p>
+                                    Seeker leg:{" "}
+                                    <strong>
+                                      {s.seekerVerified
+                                        ? fmtTs(s.seekerVerifiedAtMs)
+                                        : "Pending"}
+                                    </strong>
+                                  </p>
+                                  <p>
+                                    Partner leg:{" "}
+                                    <strong>
+                                      {s.partnerVerified
+                                        ? fmtTs(s.partnerVerifiedAtMs)
+                                        : "Pending"}
+                                    </strong>
+                                  </p>
+                                </td>
+                                <td className="py-3 px-4">
+                                  <div className="flex items-center gap-2">
+                                    <BlueLightBeacon
+                                      state={
+                                        s.status === "COMPLETED"
+                                          ? "completed"
+                                          : s.blueLightActive
+                                          ? "active"
+                                          : s.status === "CANCELLED" ||
+                                            s.status === "EXPIRED"
+                                          ? "stopped"
+                                          : "pending"
+                                      }
+                                      size="sm"
+                                    />
+                                    <span className="font-bold uppercase text-[11px]">
+                                      {s.status.replace(/_/g, " ")}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="py-3 px-4 text-[11px] tabular-nums">
+                                  <p>Start: {fmtTs(s.startedAtMs)}</p>
+                                  <p>End: {fmtTs(s.endedAtMs)}</p>
+                                  {s.bluePointsAwarded > 0 && (
+                                    <p className="font-bold text-[#0A2EB8]">
+                                      +{s.bluePointsAwarded} pts
+                                    </p>
+                                  )}
+                                </td>
+                                <td className="py-3 px-4">
+                                  <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-100 text-[10px] font-bold text-slate-600">
+                                    <Lock className="w-3 h-3" />
+                                    <span>Private</span>
+                                  </span>
+                                </td>
+                                <td className="py-3 px-4">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setInspectedSessionId((prev) =>
+                                        prev === s.bookingId ? null : s.bookingId
+                                      )
+                                    }
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#F3F7FF] border border-[#0A2EB8]/20 text-[11px] font-bold text-[#0A2EB8] cursor-pointer"
+                                  >
+                                    {inspectedSessionId === s.bookingId
+                                      ? "Hide"
+                                      : "Events"}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {inspectedSessionId && (
+                    <div className="p-5 border-t border-[#0A2EB8]/15 bg-[#F3F7FF]/60 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-display text-sm font-bold text-[#011C92]">
+                          Session Audit Timeline · {inspectedSessionId}
+                        </h4>
+                        <button
+                          type="button"
+                          onClick={() => setInspectedSessionId(null)}
+                          className="text-xs font-bold text-[#0A2EB8] cursor-pointer"
+                        >
+                          Close
+                        </button>
+                      </div>
+                      {inspectedAuditEvents.length === 0 ? (
+                        <p className="text-xs text-[#475569]">
+                          No audit events recorded yet for this session.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5 text-xs">
+                          {inspectedAuditEvents.map((ev) => (
+                            <div
+                              key={ev.eventId}
+                              className="bg-white border border-[#0A2EB8]/10 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <div>
+                                <span className="font-mono font-bold text-[#0A2EB8] mr-2">
+                                  {ev.eventType}
+                                </span>
+                                <span className="text-[#0B1230]">{ev.summary}</span>
+                              </div>
+                              <span className="text-[11px] text-[#475569]">
+                                {ev.actorName} ({ev.actorRole})
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 1: ALL BOOKINGS & REQUEST PIPELINE */}
             {tab === "bookings" && (
               <div className="space-y-4">
-                {/* Filter Bar */}
                 <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   <div className="relative flex-1 min-w-0">
                     <Search className="w-4 h-4 text-[#0B1230]/40 absolute left-3.5 top-3.5" />
@@ -533,13 +1268,14 @@ export default function AdminPortal({
                       className="text-xs font-semibold"
                     >
                       <option value="all">All Statuses</option>
-                      <option value="pending">Pending</option>
-                      <option value="accepted">Accepted</option>
-                      <option value="checked_in">Checked In</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                      <option value="declined">Declined</option>
-                      <option value="expired">Expired</option>
+                      <option value="CONFIRMED">CONFIRMED</option>
+                      <option value="COMPLETED">COMPLETED</option>
+                      <option value="REFUND_PENDING">REFUND_PENDING</option>
+                      <option value="CANCELLED">CANCELLED</option>
+                      <option value="pending">pending (legacy)</option>
+                      <option value="accepted">accepted (legacy)</option>
+                      <option value="checked_in">checked_in</option>
+                      <option value="completed">completed (legacy)</option>
                     </select>
                     <select
                       value={durationFilter}
@@ -574,77 +1310,47 @@ export default function AdminPortal({
                   </div>
                 </div>
 
-                {/* Pending Booking Requests Inbox */}
-                {metrics.pendingBookings > 0 && (
-                  <div className="bg-amber-50/90 border border-amber-300 rounded-2xl p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <Bell className="w-4 h-4 text-[#0A2EB8]" />
-                        <h4 className="font-serif text-base sm:text-lg font-bold text-[#0B1230]">
-                          Pending Booking Queue ({metrics.pendingBookings})
-                        </h4>
-                      </div>
-                      <span className="text-[11px] font-bold text-[#0A2EB8]">
-                        Automated in-app Partner workflow · Admin override available
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {bookings
-                        .filter((b) => b.status === "pending")
-                        .map((b) => {
-                          const waBody = `Hi ${b.seekerName}, confirming your Happy Hangouts request: ${b.partnerName} for ${b.experienceTitle} (${b.durationLabel} · ₹${b.chargedPriceInr}) on ${b.dayLabel} at ${b.startHour}, Venue: ${b.venue}. Happy Key PIN: ${b.happyKeyPin}.`;
-                          return (
-                            <div
-                              key={b.bookingId}
-                              className="bg-white border border-amber-300/80 rounded-xl p-4 space-y-2.5 text-xs"
-                            >
-                              <p className="font-bold text-[#0B1230] leading-snug">
-                                <span className="text-[#0A2EB8]">{b.seekerName}</span> (+91{" "}
-                                {b.seekerPhone}) wants to hire{" "}
-                                <span className="text-[#0A2EB8]">{b.partnerName}</span>
-                              </p>
-                              <div className="text-[11px] text-[#0B1230]/80 space-y-0.5">
-                                <p>
-                                  <strong>Activity:</strong> {b.experienceTitle}
-                                  {b.womenOnly ? " · Women-Only" : ""}
-                                </p>
-                                <p>
-                                  <strong>Time Period:</strong> {b.dayLabel} · {b.startHour} (
-                                  {b.durationLabel} · ₹{b.chargedPriceInr})
-                                </p>
-                                <p>
-                                  <strong>Location:</strong> {b.venue}
-                                </p>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  onClick={() => updateBookingStatus(b.bookingId, "accepted")}
-                                  className="px-3 py-1.5 rounded-lg bg-[#19C37D] text-[#0B1230] font-bold cursor-pointer"
-                                >
-                                  Confirm Spot
-                                </button>
-                                <a
-                                  href={`https://wa.me/91${b.seekerPhone}?text=${encodeURIComponent(waBody)}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="px-3 py-1.5 rounded-lg bg-[#FFC83D] text-[#0B1230] font-bold inline-flex items-center gap-1"
-                                >
-                                  <MessageCircle className="w-3.5 h-3.5" />
-                                  WhatsApp Seeker
-                                </a>
-                                <button
-                                  type="button"
-                                  onClick={() => updateBookingStatus(b.bookingId, "declined")}
-                                  className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-100 text-[#0B1230] font-semibold cursor-pointer"
-                                >
-                                  Decline
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
+                {/* Live Booking Requests Pipeline */}
+                {bookingRequests.length > 0 && (
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5 space-y-3">
+                    <h4 className="font-display text-base font-bold text-[#0B1230]">
+                      Pre-Confirmation Requests Pipeline ({bookingRequests.length})
+                    </h4>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs tabular-nums">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                            <th className="py-2.5 px-3">Request ID</th>
+                            <th className="py-2.5 px-3">Activity &amp; Location</th>
+                            <th className="py-2.5 px-3">Schedule</th>
+                            <th className="py-2.5 px-3">Price</th>
+                            <th className="py-2.5 px-3">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {bookingRequests.slice(0, 15).map((r) => (
+                            <tr key={r.requestId}>
+                              <td className="py-2.5 px-3 font-mono text-[11px]">{r.requestId}</td>
+                              <td className="py-2.5 px-3">
+                                <span className="font-bold">{r.activityTitle}</span>
+                                <span className="block text-[11px] text-[#475569]">
+                                  {r.proposedAltLocation || r.location}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3">
+                                {r.proposedAltDate || r.requestedDate} ·{" "}
+                                {r.proposedAltTime || r.requestedStartTime} ({r.durationMinutes}m)
+                              </td>
+                              <td className="py-2.5 px-3 font-bold">
+                                ₹{r.proposedAltPriceInr ?? r.proposedPriceInr}
+                              </td>
+                              <td className="py-2.5 px-3 font-bold uppercase text-[11px] text-[#0A2EB8]">
+                                {r.status}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 )}
@@ -653,7 +1359,7 @@ export default function AdminPortal({
                 <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
                   {filteredBookings.length === 0 ? (
                     <div className="p-10 text-center text-sm text-[#0B1230]/65">
-                      No booking records match the current filters yet. Whenever a visitor signs up and sends a booking request, it appears here in real time.
+                      No booking records match the current filters yet.
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
@@ -662,9 +1368,9 @@ export default function AdminPortal({
                           <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 text-[#0B1230]/70 font-bold">
                             <th className="py-3 px-4">Seeker</th>
                             <th className="py-3 px-4">Experience &amp; Venue</th>
-                            <th className="py-3 px-4">Hangout Partner</th>
-                            <th className="py-3 px-4">Slot &amp; Cutoff</th>
-                            <th className="py-3 px-4">Pricing / 90-10</th>
+                            <th className="py-3 px-4">Partner</th>
+                            <th className="py-3 px-4">Slot</th>
+                            <th className="py-3 px-4">90/10 Split</th>
                             <th className="py-3 px-4">Happy Key</th>
                             <th className="py-3 px-4">Status</th>
                             <th className="py-3 px-4 text-right">Actions</th>
@@ -689,20 +1395,11 @@ export default function AdminPortal({
                                 <p className="text-[11px] text-[#0B1230]/65 truncate">
                                   {b.venue}
                                 </p>
-                                {b.womenOnly && (
-                                  <span className="text-[10px] font-extrabold text-[#011C92] block mt-0.5">
-                                    Women-Only Cohort
-                                  </span>
-                                )}
                               </td>
+                              <td className="py-3 px-4 font-semibold">{b.partnerName}</td>
                               <td className="py-3 px-4">
-                                <p className="font-semibold text-[#0B1230]">{b.partnerName}</p>
-                              </td>
-                              <td className="py-3 px-4">
-                                <p className="font-semibold text-[#0B1230]">{b.dayLabel}</p>
-                                <p className="text-[11px] text-[#0B1230]/65">
-                                  {b.startHour} · 2h Prior Ack
-                                </p>
+                                <p className="font-semibold">{b.dayLabel}</p>
+                                <p className="text-[11px] text-[#0B1230]/65">{b.startHour}</p>
                               </td>
                               <td className="py-3 px-4 tabular-nums">
                                 <p className="font-bold text-[#0A2EB8]">
@@ -712,7 +1409,7 @@ export default function AdminPortal({
                                   Host ₹{b.partnerPayoutInr} / Fee ₹{b.platformFeeInr}
                                 </p>
                               </td>
-                              <td className="py-3 px-4 font-mono font-bold text-[#0B1230] tabular-nums">
+                              <td className="py-3 px-4 font-mono font-bold tabular-nums">
                                 {b.happyKeyPin}
                               </td>
                               <td className="py-3 px-4 font-bold uppercase text-[11px]">
@@ -722,17 +1419,25 @@ export default function AdminPortal({
                                 <div className="inline-flex items-center gap-1.5">
                                   <select
                                     value={b.status}
-                                    onChange={(e) =>
-                                      updateBookingStatus(
-                                        b.bookingId,
-                                        e.target.value as BookingStatus
-                                      )
-                                    }
+                                    onChange={async (e) => {
+                                      const next = e.target.value as BookingStatus;
+                                      await updateBookingStatus(b.bookingId, next);
+                                      await logAdminAction({
+                                        action: "UPDATE_BOOKING_STATUS",
+                                        targetCollection: "bookings",
+                                        targetId: b.bookingId,
+                                        details: `Changed status ${b.status} -> ${next}`,
+                                      });
+                                    }}
                                     className="text-[11px] py-1 px-2 border border-[#0A2EB8]/25 rounded-lg bg-white"
                                   >
+                                    <option value="CONFIRMED">CONFIRMED</option>
+                                    <option value="checked_in">checked_in</option>
+                                    <option value="COMPLETED">COMPLETED</option>
+                                    <option value="REFUND_PENDING">REFUND_PENDING</option>
+                                    <option value="CANCELLED">CANCELLED</option>
                                     <option value="pending">pending</option>
                                     <option value="accepted">accepted</option>
-                                    <option value="checked_in">checked_in</option>
                                     <option value="completed">completed</option>
                                     <option value="declined">declined</option>
                                     <option value="cancelled">cancelled</option>
@@ -755,11 +1460,10 @@ export default function AdminPortal({
                   )}
                 </div>
 
-                {/* Selected Booking Inspector */}
                 {selectedBooking && (
                   <div className="bg-white border border-[#0A2EB8]/25 rounded-2xl p-5 space-y-3">
                     <div className="flex items-center justify-between">
-                      <h4 className="font-serif text-lg font-bold text-[#0B1230]">
+                      <h4 className="font-display text-lg font-bold text-[#0B1230]">
                         Booking Audit Detail · {selectedBooking.bookingId}
                       </h4>
                       <button
@@ -776,35 +1480,23 @@ export default function AdminPortal({
                         <p className="font-bold">{selectedBooking.seekerName}</p>
                         <p>{selectedBooking.seekerEmail}</p>
                         <p className="tabular-nums">+91 {selectedBooking.seekerPhone}</p>
-                        <p>Gender: {selectedBooking.seekerGender}</p>
                       </div>
                       <div className="bg-[#F3F7FF] p-3.5 rounded-xl space-y-1">
                         <span className="font-bold text-[#0A2EB8] block">Experience &amp; Partner</span>
                         <p className="font-bold">{selectedBooking.experienceTitle}</p>
                         <p>Partner: {selectedBooking.partnerName}</p>
                         <p>Venue: {selectedBooking.venue}</p>
-                        <p>
-                          {selectedBooking.dayLabel} · {selectedBooking.startHour}
-                        </p>
                       </div>
                       <div className="bg-[#F3F7FF] p-3.5 rounded-xl space-y-1 tabular-nums">
                         <span className="font-bold text-[#0A2EB8] block">Ledger &amp; Pin</span>
+                        <p>Charged: ₹{selectedBooking.chargedPriceInr}</p>
                         <p>
-                          Charged: ₹{selectedBooking.chargedPriceInr} (Standard ₹
-                          {selectedBooking.standardPriceInr})
-                        </p>
-                        <p>
-                          Partner Payout: ₹{selectedBooking.partnerPayoutInr} · Platform Fee: ₹
+                          Partner ₹{selectedBooking.partnerPayoutInr} · Fee ₹
                           {selectedBooking.platformFeeInr}
                         </p>
                         <p className="font-mono font-bold">
                           Happy Key PIN: {selectedBooking.happyKeyPin}
                         </p>
-                        {selectedBooking.cancelReason && (
-                          <p className="text-rose-700">
-                            Cancel Reason: {selectedBooking.cancelReason}
-                          </p>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -812,12 +1504,113 @@ export default function AdminPortal({
               </div>
             )}
 
-            {/* TAB 2: HANGOUT PARTNERS & KYC APPROVAL */}
+            {/* TAB 2: PAYMENTS, 10% COMMISSION & REFUND QUEUE */}
+            {tab === "payments" && (
+              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                <div className="p-5 border-b border-[#0A2EB8]/10 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                      <Receipt className="w-4 h-4 text-[#0A2EB8]" />
+                      <span>Payments, Payout Settlements &amp; Refunds ({payments.length})</span>
+                    </h3>
+                    <p className="text-xs text-[#475569]">
+                      Internal 10% commission breakdown, Partner UPI settlement toggles, and refund approvals.
+                    </p>
+                  </div>
+                </div>
+                {payments.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-[#0B1230]/65">
+                    No verified payment records yet. Server-verified Seeker checkouts appear here automatically.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs tabular-nums">
+                      <thead>
+                        <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                          <th className="py-3 px-4">Payment &amp; Booking</th>
+                          <th className="py-3 px-4">Gateway</th>
+                          <th className="py-3 px-4">Total / Partner / 10% Fee</th>
+                          <th className="py-3 px-4">Payment Status</th>
+                          <th className="py-3 px-4">Payout</th>
+                          <th className="py-3 px-4 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {payments.map((p) => (
+                          <tr key={p.paymentId} className="hover:bg-[#F3F7FF]/50">
+                            <td className="py-3 px-4">
+                              <p className="font-mono font-bold text-[#0B1230]">{p.paymentId}</p>
+                              <p className="font-mono text-[11px] text-[#475569]">{p.bookingId}</p>
+                            </td>
+                            <td className="py-3 px-4">
+                              <p className="uppercase font-bold">{p.gateway}</p>
+                              <p className="font-mono text-[10px] text-[#475569]">
+                                {p.gatewayPaymentId || p.gatewayOrderId}
+                              </p>
+                            </td>
+                            <td className="py-3 px-4">
+                              <p className="font-bold text-[#0A2EB8]">₹{p.amountInr}</p>
+                              <p className="text-[11px] text-[#475569]">
+                                Partner ₹{p.partnerPayoutInr} · Fee ₹{p.platformFeeInr}
+                              </p>
+                            </td>
+                            <td className="py-3 px-4 font-bold uppercase text-[11px]">
+                              {p.status}
+                              {p.refundReason && (
+                                <span className="block font-normal normal-case text-rose-700">
+                                  {p.refundReason}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 font-bold uppercase text-[11px]">
+                              {p.payoutStatus}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <div className="inline-flex items-center gap-1.5">
+                                {p.status === "CAPTURED" && p.payoutStatus === "PENDING" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => settlePartnerPayoutByAdmin(p)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-[#19C37D] text-[#0B1230] font-bold text-[11px] cursor-pointer"
+                                  >
+                                    Settle Payout
+                                  </button>
+                                )}
+                                {p.status === "REFUND_PENDING" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => resolveRefundByAdmin(p, "refund")}
+                                      className="px-2.5 py-1.5 rounded-lg bg-[#FFC83D] text-[#0B1230] font-extrabold text-[11px] cursor-pointer"
+                                    >
+                                      Approve Refund
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => resolveRefundByAdmin(p, "reject")}
+                                      className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-[#0B1230] font-bold text-[11px] cursor-pointer"
+                                    >
+                                      Keep Active
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 3: HANGOUT PARTNERS & KYC APPROVAL */}
             {tab === "partners" && (
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
                 {partners.length === 0 && canonicalPartners.length === 0 ? (
                   <div className="p-10 text-center text-sm text-[#0B1230]/65">
-                    No Hangout Partner applications in Firestore yet. Users who apply in the Partner Portal appear here for KYC verification &amp; payout tracking.
+                    No Hangout Partner applications in Firestore yet.
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
@@ -828,7 +1621,7 @@ export default function AdminPortal({
                           <th className="py-3 px-4">City &amp; Hubs</th>
                           <th className="py-3 px-4">Activities &amp; Rates</th>
                           <th className="py-3 px-4">KYC Docs</th>
-                          <th className="py-3 px-4">Verification Status</th>
+                          <th className="py-3 px-4">Status</th>
                           <th className="py-3 px-4 text-right">Admin Action</th>
                         </tr>
                       </thead>
@@ -836,6 +1629,7 @@ export default function AdminPortal({
                         {(canonicalPartners.length > 0
                           ? canonicalPartners.map((cp) => ({
                               partnerId: cp.partnerId,
+                              partnerUid: cp.uid,
                               displayName: cp.displayName,
                               gender: cp.gender,
                               rating: cp.ratingAvg,
@@ -845,11 +1639,13 @@ export default function AdminPortal({
                               activitiesText: cp.activities.join(" · "),
                               ratesText: `₹${cp.pricing30mInr} / ₹${cp.pricing1hInr} / ₹${cp.pricing2hInr}`,
                               docCount: kycDocCounts[cp.partnerId] ?? 0,
+                              docPaths: kycDocPathsByPartner[cp.partnerId] || [],
                               status: cp.verificationStatus,
                               isLive: cp.isActive,
                             }))
                           : partners.map((p) => ({
                               partnerId: p.partnerId,
+                              partnerUid: p.ownerUid,
                               displayName: p.displayName,
                               gender: p.gender,
                               rating: p.rating,
@@ -859,6 +1655,7 @@ export default function AdminPortal({
                               activitiesText: p.experienceTitle,
                               ratesText: "₹99 / ₹199 / ₹449",
                               docCount: 0,
+                              docPaths: [] as string[],
                               status: p.kycStatus,
                               isLive: p.active,
                             }))
@@ -885,9 +1682,16 @@ export default function AdminPortal({
                               </p>
                             </td>
                             <td className="py-3 px-4 font-semibold">
-                              {row.docCount > 0
-                                ? `${row.docCount} private file(s)`
-                                : "No files uploaded"}
+                              <p>
+                                {row.docCount > 0
+                                  ? `${row.docCount} private file(s)`
+                                  : "No files uploaded"}
+                              </p>
+                              {row.docPaths.length > 0 && (
+                                <p className="text-[10px] font-mono text-[#475569] max-w-[160px] truncate">
+                                  {row.docPaths[0].split("/").pop()}
+                                </p>
+                              )}
                             </td>
                             <td className="py-3 px-4 font-bold uppercase text-[11px]">
                               {row.status} · {row.isLive ? "Active" : "Offline"}
@@ -897,7 +1701,13 @@ export default function AdminPortal({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleUpdatePartnerKyc(row.partnerId, "verified", true)
+                                    handleUpdatePartnerKyc(
+                                      row.partnerId,
+                                      row.partnerUid,
+                                      row.displayName,
+                                      "verified",
+                                      true
+                                    )
                                   }
                                   className="px-2.5 py-1.5 rounded-lg bg-[#19C37D] text-[#0B1230] font-bold text-[11px] cursor-pointer"
                                 >
@@ -909,7 +1719,13 @@ export default function AdminPortal({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    handleUpdatePartnerKyc(row.partnerId, "suspended", false)
+                                    handleUpdatePartnerKyc(
+                                      row.partnerId,
+                                      row.partnerUid,
+                                      row.displayName,
+                                      "suspended",
+                                      false
+                                    )
                                   }
                                   className="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-rose-100 text-[#0B1230] font-bold text-[11px] cursor-pointer"
                                 >
@@ -926,219 +1742,595 @@ export default function AdminPortal({
               </div>
             )}
 
-            {/* TAB 3: REGISTERED USERS & SEEKERS */}
+            {/* TAB 4: SEEKERS & MEMBERS DIRECTORY */}
             {tab === "users" && (
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
-                {users.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-[#0B1230]/65">
-                    No member profiles recorded yet.
+              <div className="space-y-4">
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-[#0B1230]/40 absolute left-3.5 top-3" />
+                    <input
+                      type="text"
+                      value={userSearch}
+                      onChange={(e) => setUserSearch(e.target.value)}
+                      placeholder="Search member name, email, phone, or city..."
+                      className="w-full pl-10 text-xs"
+                    />
                   </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 text-[#0B1230]/70 font-bold">
-                          <th className="py-3 px-4">Member</th>
-                          <th className="py-3 px-4">Phone &amp; Emergency</th>
-                          <th className="py-3 px-4">City / Hub</th>
-                          <th className="py-3 px-4">Govt ID Check</th>
-                          <th className="py-3 px-4">KYC / Status</th>
-                          <th className="py-3 px-4 text-right">Controls</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {users.map((u) => (
-                          <tr key={u.uid} className="hover:bg-[#F3F7FF]/50">
-                            <td className="py-3 px-4">
-                              <p className="font-bold text-[#0B1230]">{u.name}</p>
-                              <p className="text-[11px] text-[#0B1230]/65">
-                                {u.email} · {u.role} · {u.gender}
-                              </p>
-                            </td>
-                            <td className="py-3 px-4 tabular-nums">
-                              <p>+91 {u.phone}</p>
-                              <p className="text-[11px] text-[#0B1230]/65">
-                                {u.emergencyContact ? `SOS: +91 ${u.emergencyContact}` : "SOS: Not submitted yet"}
-                              </p>
-                            </td>
-                            <td className="py-3 px-4">
-                              <p className="font-semibold">{u.city}</p>
-                              <p className="text-[11px] text-[#0B1230]/65">{u.preferredHub}</p>
-                            </td>
-                            <td className="py-3 px-4 tabular-nums">
-                              {u.govtIdLast4 && u.govtIdType
-                                ? `${u.govtIdType} · ****${u.govtIdLast4}`
-                                : "KYC not started"}
-                            </td>
-                            <td className="py-3 px-4 font-bold text-[11px]">
-                              {u.kycVerified
-                                ? "Verified & Live ✓"
-                                : u.govtIdLast4
-                                ? "Pending KYC Review"
-                                : "Profile Created · KYC Pending"} ·{" "}
-                              {u.suspended ? "Suspended" : "Active"}
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleUserKyc(u.uid, u.kycVerified)}
-                                  className="px-2.5 py-1 rounded-lg bg-[#F3F7FF] border border-[#0A2EB8]/25 text-[#0A2EB8] font-bold cursor-pointer"
-                                >
-                                  {u.kycVerified ? "Unverify" : "Approve & Go Live"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleToggleUserSuspended(u.uid, u.suspended)
-                                  }
-                                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 text-[#0B1230] font-bold cursor-pointer"
-                                >
-                                  {u.suspended ? "Restore" : "Suspend"}
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB 4: COMMUNITY SAFETY REPORTS */}
-            {tab === "reports" && (
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
-                {reports.length === 0 ? (
-                  <div className="p-10 text-center space-y-2">
-                    <Flag className="w-7 h-7 text-[#0A2EB8]/40 mx-auto" />
-                    <p className="text-sm font-semibold text-[#0B1230]">
-                      No Safety Reports Logged Yet
-                    </p>
-                    <p className="text-xs text-[#0B1230]/65 max-w-md mx-auto">
-                      When signed-in members click &quot;Report&quot; on an experience card to flag inappropriate or unsafe content, it appears here in real time for review.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 text-[#0B1230]/70 font-bold">
-                          <th className="py-3 px-4">Experience Flagged</th>
-                          <th className="py-3 px-4">Reason &amp; Details</th>
-                          <th className="py-3 px-4">Reporter</th>
-                          <th className="py-3 px-4">Status</th>
-                          <th className="py-3 px-4 text-right">Moderation</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {reports.map((rep) => (
-                          <tr key={rep.reportId} className="hover:bg-[#F3F7FF]/50">
-                            <td className="py-3 px-4 max-w-[220px]">
-                              <p className="font-bold text-[#0B1230] truncate">
-                                {rep.experienceTitle}
-                              </p>
-                              <p className="text-[11px] text-[#0B1230]/65">
-                                Host: {rep.partnerName} · {rep.city}
-                              </p>
-                            </td>
-                            <td className="py-3 px-4 max-w-[260px]">
-                              <p className="font-semibold text-rose-700">
-                                {REPORT_REASON_LABELS[rep.reason]}
-                              </p>
-                              {rep.details && (
-                                <p className="text-[11px] text-[#0B1230]/75 mt-0.5 line-clamp-2">
-                                  {rep.details}
-                                </p>
-                              )}
-                            </td>
-                            <td className="py-3 px-4">
-                              <p className="font-semibold text-[#0B1230]">{rep.reporterName}</p>
-                              <p className="text-[11px] text-[#0B1230]/65">{rep.reporterEmail}</p>
-                            </td>
-                            <td className="py-3 px-4 font-bold uppercase text-[11px]">
-                              {rep.status}
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <select
-                                value={rep.status}
-                                onChange={(e) =>
-                                  updateContentReportStatus(
-                                    rep.reportId,
-                                    e.target.value as ReportStatus
-                                  )
-                                }
-                                className="text-[11px] py-1 px-2 border border-[#0A2EB8]/25 rounded-lg bg-white"
-                              >
-                                <option value="open">open</option>
-                                <option value="reviewing">reviewing</option>
-                                <option value="resolved">resolved</option>
-                                <option value="dismissed">dismissed</option>
-                              </select>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* TAB 5: PRICING & SAFETY RULES AUDIT */}
-            {tab === "rules" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
-                    <IndianRupee className="w-4 h-4" />
-                    <span>Fixed Pricing &amp; Internal 10% Commission</span>
-                  </div>
-                  <div className="space-y-2 text-xs tabular-nums">
-                    <div className="flex justify-between py-2 border-b border-slate-100">
-                      <span>30 Min Hangout (Affordable Starter)</span>
-                      <span className="font-bold">₹99 total · ₹89 partner · ₹10 commission (10%)</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-b border-slate-100">
-                      <span>1 Hour Hangout (Popular)</span>
-                      <span className="font-bold">₹199 total · ₹179 partner · ₹20 commission (10%)</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-b border-slate-100">
-                      <span>2 Hours Hangout (Extended)</span>
-                      <span className="font-bold">₹449 total · ₹404 partner · ₹45 commission (10%)</span>
-                    </div>
-                    <div className="flex justify-between py-2">
-                      <span>Process Mode</span>
-                      <span className="font-bold text-[#0A2EB8]">Automated slot locking &amp; in-app booking workflow</span>
-                    </div>
-                  </div>
+                  <select
+                    value={userRoleFilter}
+                    onChange={(e) => setUserRoleFilter(e.target.value as any)}
+                    className="text-xs font-semibold"
+                  >
+                    <option value="all">All Roles ({users.length})</option>
+                    <option value="seeker">
+                      Seekers ({users.filter((u) => u.role === "seeker").length})
+                    </option>
+                    <option value="partner">
+                      Partner Signups ({users.filter((u) => u.role === "partner").length})
+                    </option>
+                  </select>
                 </div>
 
-                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
-                    <Calendar className="w-4 h-4" />
-                    <span>Safety &amp; Scheduling Enforcements</span>
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                  {filteredUsers.length === 0 ? (
+                    <div className="p-10 text-center text-sm text-[#0B1230]/65">
+                      No member profiles match that filter.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 text-[#0B1230]/70 font-bold">
+                            <th className="py-3 px-4">Member</th>
+                            <th className="py-3 px-4">Phone &amp; Emergency</th>
+                            <th className="py-3 px-4">City / Hub</th>
+                            <th className="py-3 px-4">Govt ID Check</th>
+                            <th className="py-3 px-4">KYC / Status</th>
+                            <th className="py-3 px-4 text-right">Controls</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredUsers.map((u) => (
+                            <tr key={u.uid} className="hover:bg-[#F3F7FF]/50">
+                              <td className="py-3 px-4">
+                                <p className="font-bold text-[#0B1230]">{u.name}</p>
+                                <p className="text-[11px] text-[#0B1230]/65">
+                                  {u.email} · {u.role} · {u.gender}
+                                </p>
+                              </td>
+                              <td className="py-3 px-4 tabular-nums">
+                                <p>+91 {u.phone}</p>
+                                <p className="text-[11px] text-[#0B1230]/65">
+                                  {u.emergencyContact
+                                    ? `SOS: +91 ${u.emergencyContact}`
+                                    : "SOS: Not submitted yet"}
+                                </p>
+                              </td>
+                              <td className="py-3 px-4">
+                                <p className="font-semibold">{u.city}</p>
+                                <p className="text-[11px] text-[#0B1230]/65">
+                                  {u.preferredHub}
+                                </p>
+                              </td>
+                              <td className="py-3 px-4 tabular-nums">
+                                {u.govtIdLast4 && u.govtIdType
+                                  ? `${u.govtIdType} · ****${u.govtIdLast4}`
+                                  : "KYC not started"}
+                              </td>
+                              <td className="py-3 px-4 font-bold text-[11px]">
+                                {u.kycVerified ? "Verified ✓" : "KYC Pending"} ·{" "}
+                                {u.suspended ? "Suspended" : "Active"}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleUserKyc(u)}
+                                    className="px-2.5 py-1 rounded-lg bg-[#F3F7FF] border border-[#0A2EB8]/25 text-[#0A2EB8] font-bold cursor-pointer"
+                                  >
+                                    {u.kycVerified ? "Unverify" : "Approve KYC"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleUserSuspended(u)}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 text-[#0B1230] font-bold cursor-pointer"
+                                  >
+                                    {u.suspended ? "Restore" : "Suspend"}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 5: REVIEWS MODERATION & SAFETY REPORTS */}
+            {tab === "moderation" && (
+              <div className="space-y-6">
+                {/* Safety Reports */}
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                  <div className="p-5 border-b border-[#0A2EB8]/10 flex items-center gap-2">
+                    <Flag className="w-4 h-4 text-[#0A2EB8]" />
+                    <h3 className="font-display text-lg font-bold">
+                      Community Safety Reports ({reports.length})
+                    </h3>
                   </div>
-                  <ul className="space-y-2 text-xs text-[#0B1230]/80 leading-relaxed">
-                    <li className="flex items-start gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-[#19C37D] shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Minimum 2-Hour Advance Notice:</strong> Seekers must request at least 2 hours prior (e.g. by 3:00 PM for 5:00 PM start).
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Cancellation Policy:</strong> You can&apos;t cancel last hour (1-hour lock prior to hangout start).
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <Ban className="w-4 h-4 text-[#0A2EB8] shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Optional Women-Only Preference:</strong> Female seekers can book any partner (Standard Open) or optionally pick Women-Only (`seekerGender == &apos;female&apos;`).
-                      </span>
-                    </li>
-                  </ul>
+                  {reports.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-[#475569]">
+                      No safety reports logged yet.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                            <th className="py-3 px-4">Experience Flagged</th>
+                            <th className="py-3 px-4">Reason &amp; Details</th>
+                            <th className="py-3 px-4">Reporter</th>
+                            <th className="py-3 px-4">Status</th>
+                            <th className="py-3 px-4 text-right">Moderation</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {reports.map((rep) => (
+                            <tr key={rep.reportId}>
+                              <td className="py-3 px-4 max-w-[220px]">
+                                <p className="font-bold truncate">{rep.experienceTitle}</p>
+                                <p className="text-[11px] text-[#475569]">
+                                  Host: {rep.partnerName} · {rep.city}
+                                </p>
+                              </td>
+                              <td className="py-3 px-4 max-w-[260px]">
+                                <p className="font-semibold text-rose-700">
+                                  {REPORT_REASON_LABELS[rep.reason]}
+                                </p>
+                                {rep.details && (
+                                  <p className="text-[11px] text-[#475569] mt-0.5 line-clamp-2">
+                                    {rep.details}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="py-3 px-4">
+                                <p className="font-semibold">{rep.reporterName}</p>
+                                <p className="text-[11px] text-[#475569]">{rep.reporterEmail}</p>
+                              </td>
+                              <td className="py-3 px-4 font-bold uppercase text-[11px]">
+                                {rep.status}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <select
+                                  value={rep.status}
+                                  onChange={async (e) => {
+                                    const nextStatus = e.target.value as ReportStatus;
+                                    await updateContentReportStatus(rep.reportId, nextStatus);
+                                    await logAdminAction({
+                                      action: "MODERATE_SAFETY_REPORT",
+                                      targetCollection: "reports",
+                                      targetId: rep.reportId,
+                                      details: `Changed report status -> ${nextStatus}`,
+                                    });
+                                  }}
+                                  className="text-[11px] py-1 px-2 border border-[#0A2EB8]/25 rounded-lg bg-white"
+                                >
+                                  <option value="open">open</option>
+                                  <option value="reviewing">reviewing</option>
+                                  <option value="resolved">resolved</option>
+                                  <option value="dismissed">dismissed</option>
+                                </select>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Reviews Moderation */}
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                  <div className="p-5 border-b border-[#0A2EB8]/10 flex items-center gap-2">
+                    <Star className="w-4 h-4 text-[#FFC83D]" />
+                    <h3 className="font-display text-lg font-bold">
+                      Verified Reviews Moderation ({reviews.length})
+                    </h3>
+                  </div>
+                  {reviews.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-[#475569]">
+                      No post-session reviews submitted yet.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                            <th className="py-3 px-4">Reviewer</th>
+                            <th className="py-3 px-4">Rating &amp; Comment</th>
+                            <th className="py-3 px-4">Booking / Partner</th>
+                            <th className="py-3 px-4">Visibility</th>
+                            <th className="py-3 px-4 text-right">Moderate</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {reviews.map((rev) => (
+                            <tr key={rev.reviewId}>
+                              <td className="py-3 px-4 font-bold">{rev.seekerName}</td>
+                              <td className="py-3 px-4 max-w-[280px]">
+                                <span className="font-bold text-[#0A2EB8]">
+                                  ★ {rev.rating}/5
+                                </span>
+                                <p className="text-[#475569] mt-0.5">{rev.comment}</p>
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[11px]">
+                                {rev.bookingId}
+                              </td>
+                              <td className="py-3 px-4 font-bold uppercase text-[11px]">
+                                {rev.status}
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <select
+                                  value={rev.status}
+                                  onChange={async (e) => {
+                                    const next = e.target.value as
+                                      | "published"
+                                      | "flagged"
+                                      | "hidden";
+                                    await moderateReviewByAdmin(rev.reviewId, next);
+                                    await logAdminAction({
+                                      action: "MODERATE_REVIEW",
+                                      targetCollection: "reviews",
+                                      targetId: rev.reviewId,
+                                      details: `Changed review visibility -> ${next}`,
+                                    });
+                                  }}
+                                  className="text-[11px] py-1 px-2 border border-[#0A2EB8]/25 rounded-lg bg-white"
+                                >
+                                  <option value="published">published</option>
+                                  <option value="flagged">flagged</option>
+                                  <option value="hidden">hidden</option>
+                                </select>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 6: ACTIVITY CATEGORIES MANAGEMENT */}
+            {tab === "categories" && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <div className="lg:col-span-5 bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                      <FolderPlus className="w-4 h-4 text-[#0A2EB8]" />
+                      <span>Add / Update Category</span>
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const count = await seedDefaultActivityCategories();
+                        await logAdminAction({
+                          action: "SEED_CATEGORIES",
+                          targetCollection: "activity_categories",
+                          targetId: "defaults",
+                          details: `Seeded ${count} default categories`,
+                        });
+                        setAdminNotice(`Seeded ${count} default activity categories.`);
+                      }}
+                      className="px-3 py-1.5 rounded-lg bg-[#F3F7FF] border border-[#0A2EB8]/20 text-[11px] font-bold text-[#0A2EB8] cursor-pointer"
+                    >
+                      Seed Defaults
+                    </button>
+                  </div>
+
+                  <form onSubmit={handleSaveCategory} className="space-y-3 text-xs">
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block col-span-2">
+                        <span className="font-semibold block mb-1">Category Name *</span>
+                        <input
+                          type="text"
+                          required
+                          value={catName}
+                          onChange={(e) => setCatName(e.target.value)}
+                          placeholder="e.g. Weekend Pickleball"
+                          className="w-full"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="font-semibold block mb-1">Icon *</span>
+                        <input
+                          type="text"
+                          required
+                          value={catIcon}
+                          onChange={(e) => setCatIcon(e.target.value)}
+                          className="w-full"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block">
+                        <span className="font-semibold block mb-1">Slug *</span>
+                        <input
+                          type="text"
+                          value={catSlug}
+                          onChange={(e) => setCatSlug(e.target.value)}
+                          placeholder="pickleball"
+                          className="w-full"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="font-semibold block mb-1">Min ₹</span>
+                        <input
+                          type="number"
+                          value={catPrice}
+                          onChange={(e) => setCatPrice(e.target.value)}
+                          className="w-full"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="font-semibold block mb-1">Sort Order</span>
+                        <input
+                          type="number"
+                          value={catOrder}
+                          onChange={(e) => setCatOrder(e.target.value)}
+                          className="w-full"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="block">
+                      <span className="font-semibold block mb-1">Description *</span>
+                      <textarea
+                        required
+                        minLength={4}
+                        maxLength={240}
+                        rows={3}
+                        value={catDesc}
+                        onChange={(e) => setCatDesc(e.target.value)}
+                        placeholder="Short summary for filters & partner onboarding..."
+                        className="w-full"
+                      />
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={savingCat}
+                      className="btn w-full text-xs"
+                    >
+                      {savingCat ? "Saving..." : "Save Activity Category"}
+                    </button>
+                  </form>
+                </div>
+
+                <div className="lg:col-span-7 bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
+                  <h3 className="font-display text-lg font-bold">
+                    Live Marketplace Categories ({categories.length})
+                  </h3>
+                  <div className="space-y-2.5">
+                    {categories.map((cat) => (
+                      <div
+                        key={cat.categoryId}
+                        className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#0B1230]">
+                            {cat.icon} {cat.name}{" "}
+                            <span className="font-mono text-[11px] text-[#475569]">
+                              ({cat.categoryId})
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-[#475569] truncate">
+                            {cat.description}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await upsertActivityCategoryByAdmin({
+                              categoryId: cat.categoryId,
+                              name: cat.name,
+                              slug: cat.slug,
+                              description: cat.description,
+                              icon: cat.icon,
+                              baseMinPriceInr: cat.baseMinPriceInr,
+                              sortOrder: cat.sortOrder,
+                              isActive: !cat.isActive,
+                            });
+                            await logAdminAction({
+                              action: "TOGGLE_CATEGORY_ACTIVE",
+                              targetCollection: "activity_categories",
+                              targetId: cat.categoryId,
+                              details: `Set isActive=${!cat.isActive}`,
+                            });
+                          }}
+                          className={`px-3 py-1.5 rounded-lg font-bold text-[11px] cursor-pointer shrink-0 ${
+                            cat.isActive
+                              ? "bg-[#19C37D] text-[#0B1230]"
+                              : "bg-slate-200 text-[#475569]"
+                          }`}
+                        >
+                          {cat.isActive ? "Active" : "Paused"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 7: NOTIFICATION BROADCASTS */}
+            {tab === "notifications" && (
+              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 max-w-2xl space-y-4">
+                <h3 className="font-display text-lg font-bold flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-[#0A2EB8]" />
+                  <span>Send Operational Notification Broadcast</span>
+                </h3>
+                <form onSubmit={handleSendBroadcast} className="space-y-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="font-semibold block mb-1">Target Audience</span>
+                      <select
+                        value={broadcastAudience}
+                        onChange={(e) => setBroadcastAudience(e.target.value as any)}
+                        className="w-full"
+                      >
+                        <option value="all_seekers">
+                          All Seekers ({users.filter((u) => u.role === "seeker").length})
+                        </option>
+                        <option value="all_partners">
+                          All Partners ({users.filter((u) => u.role === "partner").length})
+                        </option>
+                        <option value="single_uid">Specific Member UID</option>
+                      </select>
+                    </label>
+                    {broadcastAudience === "single_uid" && (
+                      <label className="block">
+                        <span className="font-semibold block mb-1">Member UID *</span>
+                        <input
+                          type="text"
+                          required
+                          value={broadcastTargetUid}
+                          onChange={(e) => setBroadcastTargetUid(e.target.value)}
+                          placeholder="Firebase UID"
+                          className="w-full font-mono"
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  <label className="block">
+                    <span className="font-semibold block mb-1">Title *</span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={120}
+                      value={broadcastTitle}
+                      onChange={(e) => setBroadcastTitle(e.target.value)}
+                      placeholder="e.g. Weekend Sunrise Cohort Spots Open!"
+                      className="w-full"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <span className="font-semibold block mb-1">Message Body *</span>
+                    <textarea
+                      required
+                      maxLength={400}
+                      rows={3}
+                      value={broadcastBody}
+                      onChange={(e) => setBroadcastBody(e.target.value)}
+                      placeholder="Enter verified notice or platform announcement..."
+                      className="w-full"
+                    />
+                  </label>
+
+                  <button
+                    type="submit"
+                    disabled={sendingBroadcast}
+                    className="btn text-xs inline-flex items-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{sendingBroadcast ? "Sending..." : "Send Notification"}</span>
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {/* TAB 8: IMMUTABLE ADMIN LOGS & POLICY RULES */}
+            {tab === "logs" && (
+              <div className="space-y-6">
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+                  <div className="p-5 border-b border-[#0A2EB8]/10 flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#0A2EB8]" />
+                    <h3 className="font-display text-lg font-bold">
+                      Immutable Admin Audit Logs ({adminLogs.length})
+                    </h3>
+                  </div>
+                  {adminLogs.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-[#475569]">
+                      No admin actions recorded yet. Approvals, suspensions, payout settlements, refunds, and moderation actions log here immutably.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                            <th className="py-3 px-4">Action</th>
+                            <th className="py-3 px-4">Target</th>
+                            <th className="py-3 px-4">Admin</th>
+                            <th className="py-3 px-4">Details</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {adminLogs.map((log) => (
+                            <tr key={log.logId}>
+                              <td className="py-3 px-4 font-mono font-bold text-[#0A2EB8]">
+                                {log.action}
+                              </td>
+                              <td className="py-3 px-4 font-mono text-[11px]">
+                                {log.targetCollection}/{log.targetId}
+                              </td>
+                              <td className="py-3 px-4 text-[#475569]">{log.adminEmail}</td>
+                              <td className="py-3 px-4 text-[#0B1230]">{log.details || "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
+                      <IndianRupee className="w-4 h-4" />
+                      <span>Fixed Pricing &amp; Internal 10% Commission</span>
+                    </div>
+                    <div className="space-y-2 text-xs tabular-nums">
+                      <div className="flex justify-between py-2 border-b border-slate-100">
+                        <span>30 Min Hangout</span>
+                        <span className="font-bold">₹99 · Partner ₹89 · Fee ₹10 (10%)</span>
+                      </div>
+                      <div className="flex justify-between py-2 border-b border-slate-100">
+                        <span>1 Hour Hangout</span>
+                        <span className="font-bold">₹199 · Partner ₹179 · Fee ₹20 (10%)</span>
+                      </div>
+                      <div className="flex justify-between py-2">
+                        <span>2 Hours Hangout</span>
+                        <span className="font-bold">₹449 · Partner ₹404 · Fee ₹45 (10%)</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
+                      <Calendar className="w-4 h-4" />
+                      <span>Safety &amp; Scheduling Enforcements</span>
+                    </div>
+                    <ul className="space-y-2 text-xs text-[#0B1230]/80 leading-relaxed">
+                      <li className="flex items-start gap-2">
+                        <CheckCircle2 className="w-4 h-4 text-[#19C37D] shrink-0 mt-0.5" />
+                        <span>Server-verified checkout required before any booking enters CONFIRMED.</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <span>Atomic slot HELD/BOOKED locks prevent double booking.</span>
+                      </li>
+                      <li className="flex items-start gap-2">
+                        <Ban className="w-4 h-4 text-[#0A2EB8] shrink-0 mt-0.5" />
+                        <span>Invite-only Admin access enforced on both Express server &amp; Firestore rules.</span>
+                      </li>
+                    </ul>
+                  </div>
                 </div>
               </div>
             )}

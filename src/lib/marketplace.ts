@@ -511,7 +511,8 @@ export async function respondToProposalBySeeker(input: {
       } else if (
         current.status !== "REQUESTED" &&
         current.status !== "PARTNER_ACCEPTED" &&
-        current.status !== "AWAITING_SEEKER_APPROVAL"
+        current.status !== "AWAITING_SEEKER_APPROVAL" &&
+        current.status !== "PAYMENT_PENDING"
       ) {
         throw new Error(`Cannot cancel a request in ${current.status} state.`);
       }
@@ -547,3 +548,197 @@ export async function respondToProposalBySeeker(input: {
     );
   }
 }
+
+/**
+ * Step 11: Partner marks an active CONFIRMED / checked_in / accepted hangout as COMPLETED
+ * and atomically increments their partner_profiles.completedCount.
+ */
+export async function completeBookingByPartner(input: {
+  bookingId: string;
+  partnerId: string;
+  nextStatus: "checked_in" | "COMPLETED";
+}): Promise<void> {
+  const bkRef = doc(db, "bookings", input.bookingId);
+  const partnerRef = doc(db, "partner_profiles", input.partnerId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const bkSnap = await tx.get(bkRef);
+      if (!bkSnap.exists()) throw new Error("Booking not found.");
+      const partnerSnap =
+        input.nextStatus === "COMPLETED" ? await tx.get(partnerRef) : null;
+
+      tx.update(bkRef, {
+        status: input.nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+
+      if (input.nextStatus === "COMPLETED" && partnerSnap?.exists()) {
+        const prevCount = Number(partnerSnap.data()?.completedCount || 0);
+        tx.update(partnerRef, {
+          completedCount: prevCount + 1,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `bookings/${input.bookingId}`);
+  }
+}
+
+/**
+ * Step 12: Verified Seeker submits a 1-to-1 post-completion review and atomically updates Partner ratingAvg & reviewCount.
+ */
+export async function submitBookingReview(input: {
+  bookingId: string;
+  seekerUid: string;
+  seekerName: string;
+  partnerUid: string;
+  partnerId: string;
+  rating: number;
+  comment: string;
+}): Promise<string> {
+  const reviewId = normalizeDocId(`rev_${input.bookingId}`);
+  const cleanComment = clampString(input.comment, FIELD_LIMITS.REVIEW_COMMENT_MAX);
+  if (cleanComment.length < 3) {
+    throw new Error("Please write at least 3 characters in your review.");
+  }
+  const safeRating = Math.max(1, Math.min(5, Math.round(input.rating)));
+
+  const reviewRef = doc(db, "reviews", reviewId);
+  const partnerRef = doc(db, "partner_profiles", input.partnerId);
+
+  const reviewPayload: Record<string, unknown> = {
+    reviewId,
+    bookingId: normalizeDocId(input.bookingId),
+    seekerUid: normalizeDocId(input.seekerUid),
+    seekerName: clampString(input.seekerName || "Verified Seeker", FIELD_LIMITS.NAME_MAX),
+    partnerUid: normalizeDocId(input.partnerUid),
+    partnerId: normalizeDocId(input.partnerId),
+    rating: safeRating,
+    comment: cleanComment,
+    status: "published",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const existingRev = await tx.get(reviewRef);
+      if (existingRev.exists()) {
+        throw new Error("You have already reviewed this hangout.");
+      }
+
+      const partnerSnap = await tx.get(partnerRef);
+      if (partnerSnap.exists()) {
+        const pData = partnerSnap.data() as PartnerProfileRecord;
+        const prevCount = Number(pData.reviewCount || 0);
+        const prevAvg = Number(pData.ratingAvg || 5);
+        const newCount = prevCount + 1;
+        const newAvg =
+          prevCount === 0
+            ? safeRating
+            : Number(((prevAvg * prevCount + safeRating) / newCount).toFixed(2));
+        tx.update(partnerRef, {
+          ratingAvg: Math.max(1, Math.min(5, newAvg)),
+          reviewCount: newCount,
+          lastReviewId: reviewId,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      tx.set(reviewRef, reviewPayload);
+    });
+    return reviewId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `reviews/${reviewId}`);
+  }
+}
+
+export function subscribeSeekerReviews(
+  seekerUid: string,
+  onData: (reviews: ReviewRecord[]) => void
+) {
+  const q = query(collection(db, "reviews"), where("seekerUid", "==", seekerUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as ReviewRecord));
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, "reviews")
+  );
+}
+
+export function subscribeAllReviewsForAdmin(
+  onData: (reviews: ReviewRecord[]) => void
+) {
+  const q = query(collection(db, "reviews"));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as ReviewRecord)
+        .sort(
+          (a, b) =>
+            (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+        );
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, "reviews")
+  );
+}
+
+export async function moderateReviewByAdmin(
+  reviewId: string,
+  status: "published" | "flagged" | "hidden"
+): Promise<void> {
+  const { updateDoc } = await import("firebase/firestore");
+  try {
+    await updateDoc(doc(db, "reviews", reviewId), {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `reviews/${reviewId}`);
+  }
+}
+
+export function subscribeAllBookingRequestsForAdmin(
+  onData: (rows: BookingRequestRecord[]) => void
+) {
+  return onSnapshot(
+    collection(db, "booking_requests"),
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as BookingRequestRecord)
+        .sort(
+          (a, b) =>
+            (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+        );
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, "booking_requests")
+  );
+}
+
+export async function sendAdminBroadcastNotification(input: {
+  recipientUids: { uid: string; role: "seeker" | "partner" | "admin" }[];
+  title: string;
+  body: string;
+}): Promise<number> {
+  const { setDoc } = await import("firebase/firestore");
+  let sent = 0;
+  for (const target of input.recipientUids) {
+    const { notificationId, payload } = buildNotificationDoc({
+      recipientUid: target.uid,
+      recipientRole: target.role,
+      type: "ADMIN_BROADCAST",
+      title: input.title,
+      body: input.body,
+    });
+    await setDoc(doc(db, "notifications", notificationId), payload);
+    sent += 1;
+  }
+  return sent;
+}
+

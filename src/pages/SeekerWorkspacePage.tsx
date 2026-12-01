@@ -1,16 +1,19 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
+  Award,
   Calendar,
   Check,
   CheckCircle2,
   Clock,
+  CreditCard,
   FileText,
-  Key,
   LogOut,
   MapPin,
+  Radio,
+  Receipt,
   Search,
   ShieldCheck,
   Sparkles,
@@ -28,20 +31,42 @@ import {
 } from "../lib/bookings";
 import {
   BookingRequestRecord,
-  BookingRequestStatus,
+  ReviewRecord,
   respondToProposalBySeeker,
   subscribeAllOpenAvailabilitySlots,
   subscribeApprovedPartners,
   subscribeSeekerBookingRequests,
+  subscribeSeekerReviews,
 } from "../lib/marketplace";
+import {
+  PaymentRecord,
+  requestBookingRefundBySeeker,
+  subscribeSeekerPayments,
+} from "../lib/payments";
+import {
+  ActivityCategoryRecord,
+  subscribeActivityCategories,
+} from "../lib/categories";
 import { NotificationRecord, subscribeMyNotifications } from "../lib/notifications";
 import {
   PartnerAvailabilitySlotRecord,
   PartnerProfileRecord,
 } from "../lib/partners";
+import {
+  HangoutSessionRecord,
+  claimBluePointsForCompletedSession,
+  subscribeMyHangoutSessions,
+} from "../lib/hangoutSessions";
 import HappyHangoutsLogo from "../components/HappyHangoutsLogo";
 import NotificationsCenter from "../components/NotificationsCenter";
 import PartnerDetailModal from "../components/PartnerDetailModal";
+import PaymentCheckoutModal from "../components/PaymentCheckoutModal";
+import ReviewModal from "../components/ReviewModal";
+import BlueLightBeacon from "../components/BlueLightBeacon";
+import BlueLightTrustStrip from "../components/BlueLightTrustStrip";
+import HangoutPassCard from "../components/HangoutPassCard";
+import MergingHandsAnimationModal from "../components/MergingHandsAnimationModal";
+import ActiveHangoutModal from "../components/ActiveHangoutModal";
 import { audio } from "../utils/audio";
 
 const HUBS_BY_CITY: Record<"Gurugram" | "Delhi", string[]> = {
@@ -61,29 +86,6 @@ const HUBS_BY_CITY: Record<"Gurugram" | "Delhi", string[]> = {
   ],
 };
 
-function getRequestStatusLabel(status: BookingRequestStatus): string {
-  switch (status) {
-    case "REQUESTED":
-      return "Waiting for Partner Response";
-    case "PARTNER_ACCEPTED":
-      return "Partner Accepted · Approve Terms";
-    case "AWAITING_SEEKER_APPROVAL":
-      return "New Time/Terms Proposed · Review";
-    case "PAYMENT_PENDING":
-      return "Terms Approved · Payment Pending";
-    case "CONFIRMED":
-      return "Confirmed";
-    case "PARTNER_DECLINED":
-      return "Partner Declined · Slot Released";
-    case "CANCELLED":
-      return "Cancelled · Slot Released";
-    case "EXPIRED":
-      return "Expired";
-    default:
-      return status;
-  }
-}
-
 export default function SeekerWorkspacePage() {
   const {
     firebaseUser,
@@ -98,6 +100,9 @@ export default function SeekerWorkspacePage() {
   const [bookingRequests, setBookingRequests] = useState<BookingRequestRecord[]>(
     []
   );
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [myReviews, setMyReviews] = useState<ReviewRecord[]>([]);
+  const [categories, setCategories] = useState<ActivityCategoryRecord[]>([]);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [approvedPartners, setApprovedPartners] = useState<PartnerProfileRecord[]>(
     []
@@ -105,9 +110,35 @@ export default function SeekerWorkspacePage() {
   const [openSlots, setOpenSlots] = useState<PartnerAvailabilitySlotRecord[]>(
     []
   );
+
+  // Browse filters
   const [selectedPartner, setSelectedPartner] =
     useState<PartnerProfileRecord | null>(null);
   const [partnerSearch, setPartnerSearch] = useState("");
+  const [cityFilter, setCityFilter] = useState<"all" | "Gurugram" | "Delhi">("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [maxPriceFilter, setMaxPriceFilter] = useState<"all" | "99" | "199" | "449">("all");
+  const [openSlotsOnly, setOpenSlotsOnly] = useState(false);
+
+  // Checkout & Review modals
+  const [checkoutRequest, setCheckoutRequest] =
+    useState<BookingRequestRecord | null>(null);
+  const [reviewBooking, setReviewBooking] = useState<BookingRecord | null>(null);
+
+  // Blue Light & Two-Way Verification state
+  const [hangoutSessions, setHangoutSessions] = useState<HangoutSessionRecord[]>(
+    []
+  );
+  const [activeHangoutPair, setActiveHangoutPair] = useState<{
+    booking: BookingRecord;
+    session: HangoutSessionRecord;
+  } | null>(null);
+  const [handsIntroPair, setHandsIntroPair] = useState<{
+    booking: BookingRecord;
+    session: HangoutSessionRecord;
+  } | null>(null);
+  const seenActivationIdsRef = useRef<Set<string>>(new Set());
+  const initialSessionHydratedRef = useRef(false);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -127,6 +158,7 @@ export default function SeekerWorkspacePage() {
 
   const [bookingMsg, setBookingMsg] = useState<string | null>(null);
   const [busyReqId, setBusyReqId] = useState<string | null>(null);
+  const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (userProfile) {
@@ -144,10 +176,12 @@ export default function SeekerWorkspacePage() {
   useEffect(() => {
     const unsubPartners = subscribeApprovedPartners(setApprovedPartners);
     const unsubSlots = subscribeAllOpenAvailabilitySlots(setOpenSlots);
+    const unsubCats = subscribeActivityCategories(setCategories);
     if (!firebaseUser) {
       return () => {
         unsubPartners();
         unsubSlots();
+        unsubCats();
       };
     }
     const unsubBookings = subscribeSeekerBookings(firebaseUser.uid, setBookings);
@@ -155,18 +189,70 @@ export default function SeekerWorkspacePage() {
       firebaseUser.uid,
       setBookingRequests
     );
+    const unsubPayments = subscribeSeekerPayments(firebaseUser.uid, setPayments);
+    const unsubReviews = subscribeSeekerReviews(firebaseUser.uid, setMyReviews);
     const unsubNotifs = subscribeMyNotifications(
       firebaseUser.uid,
       setNotifications
     );
+    const unsubSessions = subscribeMyHangoutSessions(
+      firebaseUser.uid,
+      "seeker",
+      setHangoutSessions
+    );
     return () => {
       unsubPartners();
       unsubSlots();
+      unsubCats();
       unsubBookings();
       unsubRequests();
+      unsubPayments();
+      unsubReviews();
       unsubNotifs();
+      unsubSessions();
     };
   }, [firebaseUser]);
+
+  // Auto-claim earned Blue Points & trigger Merging Hands reveal when a session goes live
+  useEffect(() => {
+    if (!userProfile || hangoutSessions.length === 0) return;
+
+    // Claim Blue Points for any newly completed session
+    const nextToClaim = hangoutSessions.find(
+      (s) =>
+        s.status === "COMPLETED" &&
+        s.bluePointsAwarded > 0 &&
+        userProfile.lastBluePointsSessionId !== s.bookingId &&
+        localStorage.getItem(`hh_bp_claimed_${userProfile.uid}_${s.bookingId}`) !== "1"
+    );
+    if (nextToClaim) {
+      claimBluePointsForCompletedSession(userProfile, nextToClaim).catch(() => {});
+    }
+
+    if (!initialSessionHydratedRef.current) {
+      hangoutSessions.forEach((s) => {
+        if (s.blueLightActive) seenActivationIdsRef.current.add(s.bookingId);
+      });
+      initialSessionHydratedRef.current = true;
+      return;
+    }
+
+    const newlyActivated = hangoutSessions.find(
+      (s) =>
+        s.blueLightActive &&
+        s.status === "ACTIVE_BLUE_LIGHT" &&
+        !seenActivationIdsRef.current.has(s.bookingId)
+    );
+    if (newlyActivated) {
+      seenActivationIdsRef.current.add(newlyActivated.bookingId);
+      const matchedBooking = bookings.find(
+        (b) => b.bookingId === newlyActivated.bookingId
+      );
+      if (matchedBooking) {
+        setHandsIntroPair({ booking: matchedBooking, session: newlyActivated });
+      }
+    }
+  }, [hangoutSessions, bookings, userProfile]);
 
   const slotCountByPartnerId = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -184,9 +270,35 @@ export default function SeekerWorkspacePage() {
     return map;
   }, [approvedPartners]);
 
+  const partnerPhotoByKey = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of approvedPartners) {
+      if (p.avatarUrl) {
+        map[p.partnerId] = p.avatarUrl;
+        map[p.displayName] = p.avatarUrl;
+      }
+    }
+    return map;
+  }, [approvedPartners]);
+
+  const reviewedBookingIds = useMemo(
+    () => new Set(myReviews.map((r) => r.bookingId)),
+    [myReviews]
+  );
+
   const filteredPartners = useMemo(() => {
     const q = partnerSearch.trim().toLowerCase();
     return approvedPartners.filter((p) => {
+      if (cityFilter !== "all" && p.city !== cityFilter) return false;
+      if (categoryFilter !== "all" && !p.categoryIds.includes(categoryFilter)) {
+        return false;
+      }
+      if (maxPriceFilter !== "all" && p.pricing30mInr > Number(maxPriceFilter)) {
+        return false;
+      }
+      if (openSlotsOnly && (slotCountByPartnerId[p.partnerId] || 0) === 0) {
+        return false;
+      }
       if (!q) return true;
       const haystack = [
         p.displayName,
@@ -200,7 +312,15 @@ export default function SeekerWorkspacePage() {
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [approvedPartners, partnerSearch]);
+  }, [
+    approvedPartners,
+    partnerSearch,
+    cityFilter,
+    categoryFilter,
+    maxPriceFilter,
+    openSlotsOnly,
+    slotCountByPartnerId,
+  ]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,11 +401,16 @@ export default function SeekerWorkspacePage() {
     try {
       await respondToProposalBySeeker({ request: req, decision });
       audio.playSuccess();
-      setBookingMsg(
-        decision === "approve"
-          ? `Terms approved for ${req.activityTitle}. Request moved to PAYMENT_PENDING.`
-          : `Request ${req.requestId} cancelled and held availability slot released.`
-      );
+      if (decision === "approve") {
+        setBookingMsg(
+          `Terms approved for ${req.activityTitle}. Complete payment below to lock your booking.`
+        );
+        setCheckoutRequest({ ...req, status: "PAYMENT_PENDING" });
+      } else {
+        setBookingMsg(
+          `Request ${req.requestId} cancelled and held availability slot released.`
+        );
+      }
     } catch (err: any) {
       setBookingMsg(err?.message || "Could not update booking request.");
     } finally {
@@ -300,45 +425,65 @@ export default function SeekerWorkspacePage() {
       setBookingMsg("You can't cancel last hour — this hangout is already active.");
       return;
     }
-    await updateBookingStatus(
-      b.bookingId,
-      "cancelled",
-      "Cancelled by seeker >= 1hr prior"
-    );
-    setBookingMsg(`Booking ${b.bookingId} cancelled with ₹0 fee.`);
+
+    setBusyBookingId(b.bookingId);
+    try {
+      if (b.status === "CONFIRMED" && b.paymentId) {
+        await requestBookingRefundBySeeker({
+          booking: b,
+          reason: "Cancelled by Seeker (>= 1hr prior)",
+        });
+        audio.playSuccess();
+        setBookingMsg(
+          `Confirmed booking ${b.bookingId} cancelled. Slot reopened & refund queued for Admin processing.`
+        );
+      } else {
+        await updateBookingStatus(
+          b.bookingId,
+          "cancelled",
+          "Cancelled by seeker >= 1hr prior"
+        );
+        audio.playSuccess();
+        setBookingMsg(`Booking ${b.bookingId} cancelled cleanly.`);
+      }
+    } catch (err: any) {
+      setBookingMsg(err?.message || "Could not cancel booking.");
+    } finally {
+      setBusyBookingId(null);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-[#F3F7FF] text-[#0B1230] flex flex-col">
-      <header className="bg-white border-b border-[#0A2EB8]/15">
+    <div className="min-h-screen hh-grid-surface text-[#0B1230] flex flex-col">
+      <header className="bg-white/92 backdrop-blur-md border-b border-[#0B1230]/8 sticky top-0 z-30">
         <div className="wrap h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <Link to="/" className="shrink-0">
               <HappyHangoutsLogo variant="header" />
             </Link>
-            <span className="hidden sm:inline-block text-xs font-bold px-3 py-1 rounded-full bg-[#F3F7FF] border border-[#0A2EB8]/20 text-[#0A2EB8]">
+            <span className="hidden sm:inline-block text-xs font-semibold text-[#475569] border-l border-[#0B1230]/15 pl-3 whitespace-nowrap">
               Seeker Workspace
             </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 shrink-0">
             <Link
               to="/"
-              className="px-3.5 py-2 rounded-full border border-[#0A2EB8]/20 text-xs font-semibold text-[#0A2EB8] hover:bg-[#F3F7FF] inline-flex items-center gap-1.5"
+              className="px-3.5 py-2 rounded-full border border-[#0B1230]/15 text-xs font-semibold text-[#0B1230] hover:border-[#0A2EB8] hover:text-[#0A2EB8] bg-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>Marketplace</span>
             </Link>
             <Link
               to="/partner"
-              className="hidden sm:inline-flex px-3.5 py-2 rounded-full bg-[#0A2EB8] text-white text-xs font-semibold"
+              className="hidden sm:inline-flex px-3.5 py-2 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-semibold whitespace-nowrap transition-colors"
             >
               Partner Portal
             </Link>
             {isAdmin && (
               <Link
                 to="/admin"
-                className="hidden sm:inline-flex px-3.5 py-2 rounded-full bg-[#011C92] text-white text-xs font-semibold"
+                className="hidden sm:inline-flex px-3.5 py-2 rounded-full bg-[#011C92] hover:bg-[#0A2EB8] text-white text-xs font-semibold whitespace-nowrap transition-colors"
               >
                 Admin
               </Link>
@@ -346,7 +491,7 @@ export default function SeekerWorkspacePage() {
             <button
               type="button"
               onClick={() => logout()}
-              className="p-2 rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 cursor-pointer"
+              className="p-2 rounded-full border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 cursor-pointer transition-colors"
               title="Sign Out"
             >
               <LogOut className="w-4 h-4" />
@@ -356,23 +501,36 @@ export default function SeekerWorkspacePage() {
       </header>
 
       <main className="wrap py-8 flex-1 grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left column: Profile & Safety Card */}
+        {/* Left column: Profile, KYC & Notifications */}
         <section className="space-y-5 h-fit">
-          <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-6 shadow-xs space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-[#0A2EB8] text-[#FFC83D] flex items-center justify-center shrink-0">
-                <UserIcon className="w-5 h-5" />
+          <div className="bg-white border border-[#0B1230]/12 rounded-2xl p-6 shadow-[0_12px_32px_-24px_rgba(11,18,48,0.2)] space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-[#0A2EB8] text-[#FFC83D] flex items-center justify-center shrink-0">
+                  <UserIcon className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h1 className="font-display text-lg font-bold truncate">
+                    {userProfile?.name || firebaseUser?.email}
+                  </h1>
+                  <p className="text-xs text-[#475569] truncate">
+                    {userProfile?.kycVerified
+                      ? "Verified Seeker Account"
+                      : "Verification Pending Admin Review"}
+                  </p>
+                </div>
               </div>
-              <div className="min-w-0">
-                <h1 className="font-display text-lg font-bold truncate">
-                  {userProfile?.name || firebaseUser?.email}
-                </h1>
-                <p className="text-xs text-[#475569] truncate">
-                  {userProfile?.kycVerified
-                    ? "Verified Seeker Account"
-                    : "Verification Pending Admin Review"}
-                </p>
-              </div>
+              {userProfile && (
+                <div className="px-3 py-1.5 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-right shrink-0">
+                  <span className="text-[10px] font-bold uppercase text-[#0A2EB8] flex items-center gap-1 justify-end">
+                    <Award className="w-3 h-3 text-[#FFC83D]" />
+                    <span>Blue Points</span>
+                  </span>
+                  <p className="font-display text-base font-extrabold text-[#011C92] tabular-nums">
+                    {userProfile.bluePoints || 0}
+                  </p>
+                </div>
+              )}
             </div>
 
             {!userProfile ? (
@@ -587,7 +745,7 @@ export default function SeekerWorkspacePage() {
           />
         </section>
 
-        {/* Right 2 columns: Booking Requests Pipeline + Bookings + Live Partners */}
+        {/* Right 2 columns: Requests, Bookings, Payment History & Live Partner Search */}
         <section className="lg:col-span-2 space-y-6">
           {bookingMsg && (
             <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-xs font-semibold flex items-center gap-2">
@@ -596,255 +754,286 @@ export default function SeekerWorkspacePage() {
             </div>
           )}
 
+          {/* Live Blue Light Trust Card for Seekers */}
+          <BlueLightTrustStrip audience="seeker" compact />
+
           {/* Automated Booking Requests Pipeline */}
-          <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-6 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          {bookingRequests.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-xl font-bold">
+                  Pending Hangout Requests ({bookingRequests.length})
+                </h2>
+                <a href="#seeker-directory" className="btn text-xs">
+                  Browse Partners
+                </a>
+              </div>
+              <div className="space-y-4">
+                {bookingRequests.map((req) => (
+                  <HangoutPassCard
+                    key={req.requestId}
+                    role="seeker"
+                    currentUid={firebaseUser?.uid || ""}
+                    actorName={userProfile?.name || "Seeker"}
+                    request={req}
+                    partnerDisplayName={partnerNameById[req.partnerId] || req.partnerId}
+                    partnerPhotoUrl={
+                      partnerPhotoByKey[req.partnerId] ||
+                      partnerPhotoByKey[partnerNameById[req.partnerId] || ""]
+                    }
+                    busy={busyReqId === req.requestId}
+                    onApproveRequest={(r) => handleProposalDecision(r, "approve")}
+                    onCancelRequest={(r) => handleProposalDecision(r, "cancel")}
+                    onPayRequest={(r) => setCheckoutRequest(r)}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Live Blue Light Active Banner when a hangout is currently in progress */}
+          {hangoutSessions
+            .filter(
+              (s) =>
+                s.blueLightActive ||
+                s.status === "ACTIVE_BLUE_LIGHT" ||
+                s.status === "END_REQUESTED"
+            )
+            .map((liveSession) => {
+              const matchedBooking = bookings.find(
+                (b) => b.bookingId === liveSession.bookingId
+              );
+              if (!matchedBooking) return null;
+              return (
+                <div
+                  key={liveSession.bookingId}
+                  className="bg-gradient-to-r from-[#011C92] via-[#0A2EB8] to-[#011C92] text-white rounded-3xl p-5 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <BlueLightBeacon state="active" size="md" />
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#3DAAFC] block">
+                        Blue Light Active · Your Hangout Has Officially Started!
+                      </span>
+                      <p className="font-display text-lg font-extrabold truncate">
+                        {liveSession.activityTitle} with {liveSession.partnerName}
+                      </p>
+                      <p className="text-xs text-white/80 truncate">
+                        {liveSession.venue} · Started{" "}
+                        {liveSession.startedAtMs
+                          ? new Date(liveSession.startedAtMs).toLocaleTimeString(
+                              "en-IN",
+                              { hour: "2-digit", minute: "2-digit" }
+                            )
+                          : "Live"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveHangoutPair({
+                        booking: matchedBooking,
+                        session: liveSession,
+                      })
+                    }
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  >
+                    <Radio className="w-4 h-4" />
+                    <span>Open Active Hangout</span>
+                  </button>
+                </div>
+              );
+            })}
+
+          {/* My Hangout Passes */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="font-display text-xl font-bold">
-                  Booking Requests &amp; Proposals ({bookingRequests.length})
+                  My Hangout Passes ({bookings.length})
                 </h2>
                 <p className="text-xs text-[#475569]">
-                  Real-time slot locks, Partner proposals, and booking term approvals.
+                  Swap 6-character meeting codes in person to turn on the Blue Light.
                 </p>
               </div>
-              <Link to="/#match" className="btn text-xs">
-                Browse Partners
-              </Link>
+              {bookingRequests.length === 0 && (
+                <a href="#seeker-directory" className="btn text-xs">
+                  Browse Partners
+                </a>
+              )}
             </div>
 
-            {bookingRequests.length === 0 ? (
-              <div className="bg-[#F3F7FF] border border-[#0A2EB8]/10 rounded-2xl p-6 text-center space-y-2">
-                <p className="text-xs sm:text-sm text-[#475569]">
-                  No active booking requests yet. Pick any verified Hangout Partner below to lock a live time slot.
-                </p>
+            {bookings.length === 0 ? (
+              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 text-xs text-[#475569]">
+                No passes yet. Pick any verified Hangout Partner below to request your first hangout.
               </div>
             ) : (
-              <div className="space-y-3">
-                {bookingRequests.map((req) => {
-                  const canApprove =
-                    req.status === "PARTNER_ACCEPTED" ||
-                    req.status === "AWAITING_SEEKER_APPROVAL";
-                  const canCancel =
-                    req.status === "REQUESTED" ||
-                    req.status === "PARTNER_ACCEPTED" ||
-                    req.status === "AWAITING_SEEKER_APPROVAL";
-                  const busy = busyReqId === req.requestId;
-                  const finalDate = req.proposedAltDate || req.requestedDate;
-                  const finalTime = req.proposedAltTime || req.requestedStartTime;
-                  const finalLocation = req.proposedAltLocation || req.location;
-                  const finalPrice =
-                    req.proposedAltPriceInr ?? req.proposedPriceInr;
-
+              <div className="space-y-4">
+                {bookings.map((b) => {
+                  const linkedSession = hangoutSessions.find(
+                    (s) => s.bookingId === b.bookingId
+                  );
                   return (
-                    <div
-                      key={req.requestId}
-                      className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-4 space-y-3"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="px-2.5 py-1 rounded-md bg-white border border-[#0A2EB8]/20 font-bold text-[#0A2EB8]">
-                          {getRequestStatusLabel(req.status)}
-                        </span>
-                        <span className="font-mono text-[11px] text-[#475569]">
-                          {req.requestId}
-                        </span>
-                      </div>
-
-                      <div>
-                        <h3 className="font-display text-lg font-bold text-[#0B1230]">
-                          {req.activityTitle}
-                        </h3>
-                        <p className="text-xs text-[#475569]">
-                          Partner:{" "}
-                          <strong className="text-[#0B1230]">
-                            {partnerNameById[req.partnerId] || req.partnerId}
-                          </strong>{" "}
-                          · {req.durationMinutes} min ·{" "}
-                          <strong className="text-[#0B1230]">₹{finalPrice}</strong>
-                        </p>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#475569]">
-                        <div className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                          <span>
-                            {finalDate} at {finalTime} IST
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                          <span>{finalLocation}</span>
-                        </div>
-                      </div>
-
-                      {req.partnerNote && (
-                        <div className="p-2.5 rounded-xl bg-white border border-[#0A2EB8]/10 text-xs text-[#0B1230]">
-                          <strong>Partner note:</strong> {req.partnerNote}
-                        </div>
-                      )}
-
-                      {req.status === "PAYMENT_PENDING" && (
-                        <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 font-medium">
-                          Terms approved. Slot remains reserved while awaiting payment verification.
-                        </div>
-                      )}
-
-                      {(canApprove || canCancel) && (
-                        <div className="flex flex-wrap gap-2 pt-2 border-t border-[#0A2EB8]/10">
-                          {canApprove && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                handleProposalDecision(req, "approve")
-                              }
-                              className="px-4 py-2 rounded-xl bg-[#19C37D] hover:bg-[#16ad6e] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>
-                                Approve Terms (₹{finalPrice}) &amp; Proceed
-                              </span>
-                            </button>
-                          )}
-                          {canCancel && (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                handleProposalDecision(req, "cancel")
-                              }
-                              className="px-3.5 py-2 rounded-xl bg-white border border-rose-300 hover:bg-rose-50 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                              <span>Cancel &amp; Release Slot</span>
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                    <HangoutPassCard
+                      key={b.bookingId}
+                      role="seeker"
+                      currentUid={firebaseUser?.uid || ""}
+                      actorName={userProfile?.name || b.seekerName}
+                      booking={b}
+                      linkedSession={linkedSession}
+                      partnerPhotoUrl={
+                        partnerPhotoByKey[b.partnerId] ||
+                        partnerPhotoByKey[b.partnerName]
+                      }
+                      alreadyReviewed={reviewedBookingIds.has(b.bookingId)}
+                      busy={busyBookingId === b.bookingId}
+                      onCancelBooking={(bk) => handleCancelBooking(bk)}
+                      onReviewBooking={(bk) => setReviewBooking(bk)}
+                      onOpenActiveHangout={(bk, sess, replayIntro) => {
+                        if (replayIntro) {
+                          seenActivationIdsRef.current.add(bk.bookingId);
+                          setHandsIntroPair({ booking: bk, session: sess });
+                        } else {
+                          setActiveHangoutPair({ booking: bk, session: sess });
+                        }
+                      }}
+                    />
                   );
                 })}
               </div>
             )}
           </div>
 
-          {/* Confirmed & Past Bookings */}
+          {/* Seeker Payment History & Receipts (zero commission details exposed) */}
           <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-6 shadow-xs space-y-4">
-            <div>
-              <h2 className="font-display text-xl font-bold">
-                Confirmed &amp; Past Hangouts ({bookings.length})
-              </h2>
-              <p className="text-xs text-[#475569]">
-                Happy Key check-in PINs and completed session history.
-              </p>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-bold flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-[#0A2EB8]" />
+                  <span>Payment History ({payments.length})</span>
+                </h2>
+                <p className="text-xs text-[#475569]">
+                  Server-verified transaction receipts and refund statuses.
+                </p>
+              </div>
             </div>
 
-            {bookings.length === 0 ? (
+            {payments.length === 0 ? (
               <p className="text-xs text-[#475569]">
-                Confirmed hangouts and check-in PINs will appear here once booked.
+                Your verified payment receipts will appear here after your first hangout checkout.
               </p>
             ) : (
-              <div className="space-y-3">
-                {bookings.map((b) => (
-                  <div
-                    key={b.bookingId}
-                    className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-4 space-y-2.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-bold uppercase text-[#0A2EB8]">
-                        {b.status === "pending"
-                          ? "Awaiting Partner Confirmation"
-                          : b.status === "accepted" || b.status === "CONFIRMED"
-                          ? "Confirmed · Ready to Meet"
-                          : `Status: ${b.status}`}
-                      </span>
-                      <span className="font-mono font-bold text-[#0B1230] flex items-center gap-1">
-                        <Key className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                        PIN: {b.happyKeyPin}
-                      </span>
-                    </div>
-
-                    <h3 className="font-display text-lg font-bold">
-                      {b.experienceTitle}
-                    </h3>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-[#475569]">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                        <span>
-                          {b.dayLabel} at {b.startHour} ({b.durationLabel})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <MapPin className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                        <span>{b.venue}</span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#19C37D]" />
-                        <span>
-                          Partner:{" "}
-                          <strong className="text-[#0B1230]">
-                            {b.partnerName}
-                          </strong>
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                        <span>
-                          Price:{" "}
-                          <strong className="text-[#0B1230]">
-                            ₹{b.chargedPriceInr}
-                          </strong>
-                        </span>
-                      </div>
-                    </div>
-
-                    {(b.status === "pending" || b.status === "accepted") && (
-                      <div className="pt-2 border-t border-[#0A2EB8]/10 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-[#475569]">
-                          You can&apos;t cancel within 1 hour of start time.
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCancelBooking(b)}
-                          className="px-3 py-1.5 rounded-lg border border-rose-300 bg-white hover:bg-rose-50 text-rose-700 text-xs font-bold cursor-pointer"
-                        >
-                          Cancel Booking
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs tabular-nums">
+                  <thead>
+                    <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold text-[#0B1230]/75">
+                      <th className="py-2.5 px-3">Payment ID</th>
+                      <th className="py-2.5 px-3">Booking</th>
+                      <th className="py-2.5 px-3">Gateway Ref</th>
+                      <th className="py-2.5 px-3">Amount</th>
+                      <th className="py-2.5 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {payments.map((p) => (
+                      <tr key={p.paymentId}>
+                        <td className="py-2.5 px-3 font-mono text-[11px]">{p.paymentId}</td>
+                        <td className="py-2.5 px-3 font-mono text-[11px]">{p.bookingId}</td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-[#475569]">
+                          {p.gatewayPaymentId || p.gatewayOrderId}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-[#0B1230]">
+                          ₹{p.amountInr}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold uppercase text-[11px] text-[#0A2EB8]">
+                          {p.status}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
 
-          {/* Live Verified Partners Directory */}
-          <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-6 shadow-xs space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-xl font-bold flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#0A2EB8]" />
-                  <span>Verified Hangout Partners ({filteredPartners.length})</span>
-                </h2>
-                <p className="text-xs text-[#475569]">
-                  Select any approved Partner to view live availability slots and send an instant request.
-                </p>
+          {/* Experience-First Directory with Full Filters (Profile Photos Hidden Until Accept) */}
+          <div
+            id="seeker-directory"
+            className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-6 shadow-xs space-y-4"
+          >
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl font-bold flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#0A2EB8]" />
+                    <span>Explore Experiences &amp; Interests ({filteredPartners.length})</span>
+                  </h2>
+                  <p className="text-xs text-[#475569]">
+                    Browse by interest, goals &amp; hobbies first · Host profile photo unlocks once your request is accepted
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <input
+                    type="text"
+                    value={partnerSearch}
+                    onChange={(e) => setPartnerSearch(e.target.value)}
+                    placeholder="Search activity, hobby, hub..."
+                    className="w-full pl-9 pr-3 py-2 text-xs"
+                  />
+                  <Search className="w-3.5 h-3.5 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
+                </div>
               </div>
-              <div className="relative w-full sm:w-64">
-                <input
-                  type="text"
-                  value={partnerSearch}
-                  onChange={(e) => setPartnerSearch(e.target.value)}
-                  placeholder="Search partner, activity, hub..."
-                  className="w-full pl-9 pr-3 py-2 text-xs"
-                />
-                <Search className="w-3.5 h-3.5 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <select
+                  value={cityFilter}
+                  onChange={(e) => setCityFilter(e.target.value as any)}
+                  className="text-xs font-semibold"
+                >
+                  <option value="all">All NCR Cities</option>
+                  <option value="Gurugram">Gurugram</option>
+                  <option value="Delhi">Delhi</option>
+                </select>
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="text-xs font-semibold"
+                >
+                  <option value="all">All Activities</option>
+                  {categories.map((cat) => (
+                    <option key={cat.categoryId} value={cat.categoryId}>
+                      {cat.icon} {cat.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={maxPriceFilter}
+                  onChange={(e) => setMaxPriceFilter(e.target.value as any)}
+                  className="text-xs font-semibold"
+                >
+                  <option value="all">Any Base Price</option>
+                  <option value="99">Up to ₹99 / 30m</option>
+                  <option value="199">Up to ₹199 / 30m</option>
+                  <option value="449">Up to ₹449 / 30m</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setOpenSlotsOnly((v) => !v)}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                    openSlotsOnly
+                      ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
+                      : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/20"
+                  }`}
+                >
+                  Open Slots Only
+                </button>
               </div>
             </div>
 
             {filteredPartners.length === 0 ? (
               <div className="p-6 rounded-2xl bg-[#F3F7FF] text-xs text-[#475569] text-center">
-                No approved live Hangout Partners match right now. Check back soon or explore the main Experiences directory.
+                No verified experiences match those filters right now. Try broadening your filters.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -858,7 +1047,7 @@ export default function SeekerWorkspacePage() {
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="font-display text-base font-bold text-[#0B1230] truncate">
-                            {partner.displayName}
+                            {partner.activities.join(" · ") || "Verified Experience"}
                           </h3>
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0A2EB8] shrink-0">
                             <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
@@ -868,9 +1057,17 @@ export default function SeekerWorkspacePage() {
                         <p className="text-xs text-[#475569]">
                           {partner.city} · {partner.hubs.slice(0, 2).join(", ")}
                         </p>
-                        <p className="text-xs font-semibold text-[#0B1230] line-clamp-1">
-                          {partner.activities.join(" · ")}
-                        </p>
+                        {partner.bio && (
+                          <p className="text-xs text-[#0B1230] line-clamp-2">
+                            <span className="font-bold text-[#0A2EB8]">Goal: </span>
+                            {partner.bio}
+                          </p>
+                        )}
+                        {partner.skills.length > 0 && (
+                          <p className="text-xs font-semibold text-[#475569] line-clamp-1">
+                            Hobbies: {partner.skills.slice(0, 3).join(" · ")}
+                          </p>
+                        )}
                         <div className="flex items-center justify-between text-[11px] pt-1">
                           <span className="font-bold text-[#0B1230]">
                             From ₹{partner.pricing30mInr}
@@ -895,7 +1092,7 @@ export default function SeekerWorkspacePage() {
                         }}
                         className="w-full py-2.5 px-4 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer"
                       >
-                        View Profile &amp; Request
+                        Choose Host &amp; Request
                       </button>
                     </div>
                   );
@@ -910,6 +1107,53 @@ export default function SeekerWorkspacePage() {
         partner={selectedPartner}
         onClose={() => setSelectedPartner(null)}
         onRequireAuth={() => setSelectedPartner(null)}
+      />
+
+      <PaymentCheckoutModal
+        request={checkoutRequest}
+        partnerName={
+          (checkoutRequest && partnerNameById[checkoutRequest.partnerId]) ||
+          "Verified Partner"
+        }
+        seekerProfile={userProfile}
+        onClose={() => setCheckoutRequest(null)}
+        onConfirmed={({ happyKeyPin }) => {
+          setBookingMsg(
+            `Payment verified! Your booking is CONFIRMED with Happy Key PIN ${happyKeyPin}.`
+          );
+        }}
+      />
+
+      <ReviewModal
+        booking={reviewBooking}
+        onClose={() => setReviewBooking(null)}
+        onSubmitted={() => {
+          setBookingMsg("Thank you! Your verified review has been published.");
+        }}
+      />
+
+      <MergingHandsAnimationModal
+        isOpen={Boolean(handsIntroPair)}
+        seekerName={handsIntroPair?.session.seekerName || userProfile?.name || "Seeker"}
+        partnerName={handsIntroPair?.session.partnerName || "Partner"}
+        activityTitle={handsIntroPair?.session.activityTitle || "Happy Hangout"}
+        startedAtMs={handsIntroPair?.session.startedAtMs}
+        onComplete={() => {
+          if (handsIntroPair) {
+            setActiveHangoutPair(handsIntroPair);
+          }
+          setHandsIntroPair(null);
+        }}
+      />
+
+      <ActiveHangoutModal
+        isOpen={Boolean(activeHangoutPair)}
+        booking={activeHangoutPair?.booking || null}
+        initialSession={activeHangoutPair?.session || null}
+        role="seeker"
+        actorName={userProfile?.name || "Seeker"}
+        onClose={() => setActiveHangoutPair(null)}
+        onOpenReview={(bk) => setReviewBooking(bk)}
       />
     </div>
   );

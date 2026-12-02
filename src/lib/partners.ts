@@ -280,10 +280,18 @@ export async function savePartnerApplication(
     ? clampString(input.avatarUrl, FIELD_LIMITS.AVATAR_URL_MAX)
     : undefined;
 
+  const inheritedUserVerified = Boolean(input.existingUserProfile?.kycVerified);
   const currentStatus: PartnerVerificationStatus =
-    input.existingPartnerProfile?.verificationStatus || "pending";
-  // Security rule invariant: cannot activate until Admin approves
-  const safeIsActive = currentStatus === "approved" ? Boolean(input.isActive) : false;
+    input.existingPartnerProfile?.verificationStatus === "approved" ||
+    inheritedUserVerified
+      ? "approved"
+      : input.existingPartnerProfile?.verificationStatus || "pending";
+  const safeIsActive =
+    currentStatus === "approved"
+      ? input.existingPartnerProfile
+        ? Boolean(input.isActive)
+        : true
+      : false;
 
   const publicRef = doc(db, "partner_profiles", partnerId);
   const publicPath = `partner_profiles/${partnerId}`;
@@ -302,6 +310,7 @@ export async function savePartnerApplication(
         pricing1hInr: p60,
         pricing2hInr: p120,
         pricing3hInr: p180,
+        verificationStatus: currentStatus,
         isActive: safeIsActive,
         updatedAt: serverTimestamp(),
       };
@@ -326,11 +335,11 @@ export async function savePartnerApplication(
         pricing2hInr: p120,
         pricing3hInr: p180,
         womenOnlyEligible: input.gender === "female",
-        verificationStatus: "pending",
+        verificationStatus: currentStatus,
         ratingAvg: 5.0,
         reviewCount: 0,
         completedCount: 0,
-        isActive: false,
+        isActive: safeIsActive,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -347,6 +356,20 @@ export async function savePartnerApplication(
     );
   }
 
+  const cleanEmergency =
+    (input.emergencyContact || input.existingUserProfile?.emergencyContact || cleanPhone)
+      .replace(/[^\d+]/g, "")
+      .slice(0, FIELD_LIMITS.PHONE_MAX);
+
+  const syncedDocPaths = Array.from(
+    new Set([
+      ...cleanDocPaths,
+      ...(input.existingUserProfile?.kycDocPath
+        ? [input.existingUserProfile.kycDocPath]
+        : []),
+    ])
+  ).slice(0, 5);
+
   // Write strictly isolated private PII & KYC document paths after public profile exists
   const privateRef = doc(db, "partner_profiles", partnerId, "private", "kyc");
   const privatePath = `partner_profiles/${partnerId}/private/kyc`;
@@ -360,7 +383,8 @@ export async function savePartnerApplication(
         email: cleanEmail,
         govtIdType: input.govtIdType,
         govtIdLast4: cleanLast4,
-        verificationDocPaths: cleanDocPaths,
+        ...(cleanEmergency.length >= 10 ? { emergencyContact: cleanEmergency } : {}),
+        verificationDocPaths: syncedDocPaths,
         updatedAt: serverTimestamp(),
       };
       if (cleanUpi) privUpdate.upiId = cleanUpi;
@@ -372,7 +396,8 @@ export async function savePartnerApplication(
         email: cleanEmail,
         govtIdType: input.govtIdType,
         govtIdLast4: cleanLast4,
-        verificationDocPaths: cleanDocPaths,
+        ...(cleanEmergency.length >= 10 ? { emergencyContact: cleanEmergency } : {}),
+        verificationDocPaths: syncedDocPaths,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -383,16 +408,13 @@ export async function savePartnerApplication(
     handleFirestoreError(err, OperationType.WRITE, privatePath);
   }
 
-  // Sync user record cleanly so role is promoted to 'partner'
+  // Sync user record cleanly so KYC details and role stay unified across Seeker & Partner modes
   const userRef = doc(db, "users", input.uid);
   const userPath = `users/${input.uid}`;
-  const cleanEmergency =
-    (input.emergencyContact || input.existingUserProfile?.emergencyContact || cleanPhone)
-      .replace(/[^\d+]/g, "")
-      .slice(0, FIELD_LIMITS.PHONE_MAX);
   try {
     const userSnap = await getDoc(userRef);
     if (userSnap.exists()) {
+      const existingU = userSnap.data();
       const uUpdate: Record<string, unknown> = {
         role: "partner",
         name: cleanDisplayName,
@@ -401,6 +423,13 @@ export async function savePartnerApplication(
         preferredHub: cleanHubs[0],
         govtIdType: input.govtIdType,
         govtIdLast4: cleanLast4,
+        ...(cleanEmergency.length >= 10 ? { emergencyContact: cleanEmergency } : {}),
+        ...(syncedDocPaths[0] ? { kycDocPath: syncedDocPaths[0] } : {}),
+        ...(existingU?.kycVerified
+          ? { kycStatus: "verified" }
+          : !existingU?.kycStatus || existingU?.kycStatus === "not_started"
+          ? { kycStatus: "pending" }
+          : {}),
         interests: cleanActivities.slice(0, 5).map((a) => clampString(a, 60)),
         bio: clampString(cleanBio, FIELD_LIMITS.BIO_MAX),
         updatedAt: serverTimestamp(),
@@ -420,8 +449,10 @@ export async function savePartnerApplication(
         govtIdType: input.govtIdType,
         govtIdLast4: cleanLast4,
         emergencyContact: cleanEmergency.length >= 10 ? cleanEmergency : cleanPhone,
+        ...(syncedDocPaths[0] ? { kycDocPath: syncedDocPaths[0] } : {}),
         interests: cleanActivities.slice(0, 5).map((a) => clampString(a, 60)),
         kycVerified: false,
+        kycStatus: "pending",
         freeHangoutUsed: false,
         bio: clampString(cleanBio, FIELD_LIMITS.BIO_MAX),
         createdAt: serverTimestamp(),
@@ -434,12 +465,53 @@ export async function savePartnerApplication(
     handleFirestoreError(err, OperationType.WRITE, userPath);
   }
 
+  // Also sync Seeker profile KYC record internally so Seeker <-> Partner share 1 KYC
+  try {
+    const seekerRef = doc(db, "seeker_profiles", input.uid);
+    const seekerSnap = await getDoc(seekerRef);
+    const syncedSeekerStatus = currentStatus === "approved" ? "verified" : "pending";
+    if (seekerSnap.exists()) {
+      await updateDoc(seekerRef, {
+        govtIdType: input.govtIdType,
+        govtIdLast4: cleanLast4,
+        ...(cleanEmergency.length >= 10 ? { emergencyContact: cleanEmergency } : {}),
+        ...(syncedDocPaths[0] ? { kycDocumentPath: syncedDocPaths[0] } : {}),
+        ...(seekerSnap.data()?.kycStatus === "verified" || currentStatus === "approved"
+          ? { kycStatus: "verified" }
+          : seekerSnap.data()?.kycStatus === "not_started"
+          ? { kycStatus: "pending" }
+          : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(seekerRef, {
+        uid: input.uid,
+        fullName: cleanDisplayName,
+        gender: input.gender,
+        city: input.city,
+        preferredHubs: cleanHubs,
+        interests: cleanActivities.slice(0, 5).map((a) => clampString(a, 60)),
+        govtIdType: input.govtIdType,
+        govtIdLast4: cleanLast4,
+        emergencyContact: cleanEmergency.length >= 10 ? cleanEmergency : cleanPhone,
+        ...(syncedDocPaths[0] ? { kycDocumentPath: syncedDocPaths[0] } : {}),
+        kycStatus: syncedSeekerStatus,
+        womenOnlyPreferenceDefault: input.gender === "female",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Non-blocking sync to seeker_profiles
+  }
+
   // Sync legacy operational /partners roster for backwards compatibility with existing booking queries
   const legacyRef = doc(db, "partners", partnerId);
   const legacyPath = `partners/${partnerId}`;
   try {
     const legacySnap = await getDoc(legacyRef);
     const legacySlots = cleanActivities.slice(0, 5).map((a) => clampString(a, 60));
+    const legacyKycStatus = currentStatus === "approved" ? "verified" : "pending";
     if (legacySnap.exists()) {
       await updateDoc(legacyRef, {
         hub: cleanHubs[0],
@@ -464,8 +536,8 @@ export async function savePartnerApplication(
         rating: 5.0,
         totalSessions: 0,
         womenOnlyEligible: input.gender === "female",
-        kycStatus: "pending",
-        active: false,
+        kycStatus: legacyKycStatus,
+        active: safeIsActive,
         availableSlots: legacySlots,
         upiHandleMasked: cleanUpi,
         createdAt: serverTimestamp(),

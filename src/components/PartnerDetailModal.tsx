@@ -25,6 +25,7 @@ import {
   subscribePartnerPublishedReviews,
 } from "../lib/marketplace";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
+import { BlueLightOrbs } from "./BlueLightRatingScale";
 import { audio } from "../utils/audio";
 
 export interface PartnerBookingDraft {
@@ -317,19 +318,28 @@ export default function PartnerDetailModal({
                         No written reviews yet ({partner.completedCount} completed hangouts). Reviews unlock after a completed session.
                       </p>
                     ) : (
-                      <div className="divide-y divide-[#0B1230]/8 max-h-52 overflow-y-auto pr-1">
+                      <div className="divide-y divide-[#0B1230]/8 max-h-56 overflow-y-auto pr-1">
                         {reviews.slice(0, 5).map((rev) => (
                           <div
                             key={rev.reviewId}
-                            className="py-3.5 first:pt-2 last:pb-0 text-xs space-y-1.5"
+                            className="py-3.5 first:pt-2 last:pb-0 text-xs space-y-2"
                           >
-                            <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
                               <span className="font-bold text-[#0B1230]">{rev.seekerName}</span>
-                              <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8] tabular-nums">
-                                <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
-                                {rev.rating.toFixed(1)}
-                              </span>
+                              <BlueLightOrbs rating={rev.rating} size="xs" showLabel />
                             </div>
+                            {Array.isArray(rev.vibeTags) && rev.vibeTags.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {rev.vibeTags.map((tag) => (
+                                  <span
+                                    key={tag}
+                                    className="px-2 py-0.5 rounded-lg bg-[#EBF4FF] border border-[#3DAAFC]/35 text-[10px] font-bold text-[#011C92]"
+                                  >
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
                             <p className="text-[#475569] leading-relaxed">{rev.comment}</p>
                           </div>
                         ))}
@@ -392,7 +402,12 @@ export default function PartnerDetailModal({
 
                 {/* Duration & Live Partner Pricing */}
                 <div>
-                  <span className="text-xs font-bold block mb-1.5">Duration &amp; Rate</span>
+                  <span className="text-xs font-bold block mb-0.5">
+                    Duration &amp; Companion Time Rate
+                  </span>
+                  <p className="text-[11px] text-[#475569] mb-2">
+                    Pays for your Partner&apos;s companion time only — court fees, venue entry tickets &amp; café bills are separate.
+                  </p>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
                     {[
                       { mins: 30 as const, label: "30 min", price: partner.pricing30mInr },

@@ -8,9 +8,11 @@ import {
   LogOut,
   User as UserIcon,
   Calendar,
+  ShieldAlert,
   ShieldCheck,
   Home,
-  Ticket,
+  CalendarCheck,
+  MessageCircle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { collection, getDocs, query, where } from "firebase/firestore";
@@ -23,6 +25,7 @@ import {
   BookingRecord,
   PartnerRecord,
   createBookingRecord,
+  isPartnerPhotoUnlocked,
   subscribeSeekerBookings,
   updateBookingStatus,
 } from "./lib/bookings";
@@ -48,6 +51,19 @@ import SeekerHomeTab from "./components/SeekerHomeTab";
 import SeekerBookingsTab from "./components/SeekerBookingsTab";
 import SeekerBlueLightTab from "./components/SeekerBlueLightTab";
 import SeekerProfileTab from "./components/SeekerProfileTab";
+import RoleGatewayScreen from "./components/RoleGatewayScreen";
+import HangoutChatDrawer, {
+  HangoutChatContext,
+  HangoutChatPartnerInfo,
+} from "./components/HangoutChatDrawer";
+import HangoutMessagesDrawer, {
+  HangoutMessageThreadItem,
+} from "./components/HangoutMessagesDrawer";
+import {
+  HangoutChatThreadRecord,
+  getCanonicalChatThreadId,
+  subscribeMyHangoutChats,
+} from "./lib/chat";
 import {
   SEEKER_TIME_SLOTS,
   SeekerTimeSlotFilter,
@@ -72,11 +88,13 @@ import {
 } from "./lib/payments";
 import { NotificationRecord, subscribeMyNotifications } from "./lib/notifications";
 import {
+  GuardianDispatchRecord,
   HangoutSessionRecord,
   claimBluePointsForCompletedSession,
   isBookingCancelledOrClosed,
   selfTestAutoAcceptBooking,
   selfTestAutoConfirmBookingRequest,
+  subscribeGuardianSosDispatches,
   subscribeMyHangoutSessions,
 } from "./lib/hangoutSessions";
 import {
@@ -429,9 +447,47 @@ export const TIME_SLOT_OPTIONS = [
 ];
 
 type SeekerPrimaryTab = "home" | "bookings" | "bluelight" | "profile";
+type AppEntryMode = "gateway" | "seeker" | "partner";
+
+function getInitialEntryMode(): AppEntryMode {
+  if (typeof window === "undefined") return "gateway";
+  try {
+    const param = new URLSearchParams(window.location.search).get("mode");
+    if (param === "gateway" || param === "seeker" || param === "partner") {
+      sessionStorage.setItem("hh_active_mode", param);
+      return param;
+    }
+    const stored = sessionStorage.getItem("hh_active_mode");
+    if (stored === "seeker" || stored === "partner" || stored === "gateway") {
+      return stored;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return "gateway";
+}
 
 function MarketplaceHome() {
   const { firebaseUser, userProfile, isAdmin, logout } = useAuth();
+
+  // Entry Role Gateway vs Isolated Seeker / Partner Interfaces
+  const [activeMode, setActiveMode] = useState<AppEntryMode>(getInitialEntryMode);
+  const [activeChat, setActiveChat] = useState<HangoutChatContext | null>(null);
+
+  const switchMode = (mode: AppEntryMode) => {
+    audio.playPageTransition();
+    setActiveMode(mode);
+    setAccountMenuOpen(false);
+    try {
+      sessionStorage.setItem("hh_active_mode", mode);
+      if (window.location.search) {
+        window.history.replaceState({}, "", window.location.pathname);
+      }
+    } catch {
+      // ignore
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   // 4-Tab Hangout Seeker Mobile App Navigation & Discovery State
   const [activeTab, setActiveTab] = useState<SeekerPrimaryTab>("home");
@@ -456,6 +512,15 @@ function MarketplaceHome() {
   const [seekerNotifications, setSeekerNotifications] = useState<NotificationRecord[]>([]);
   const [seekerPayments, setSeekerPayments] = useState<PaymentRecord[]>([]);
   const [hangoutSessions, setHangoutSessions] = useState<HangoutSessionRecord[]>([]);
+  const [seekerChats, setSeekerChats] = useState<HangoutChatThreadRecord[]>([]);
+  const [messagesDrawerOpen, setMessagesDrawerOpen] = useState(false);
+  const [acceptedChatBanner, setAcceptedChatBanner] = useState<{
+    title: string;
+    subtitle: string;
+    ctx: HangoutChatContext;
+  } | null>(null);
+  const knownAcceptedIdsRef = useRef<Set<string>>(new Set());
+  const acceptedHydratedRef = useRef(false);
 
   // Modals & Portals State
   const [selectedLivePartner, setSelectedLivePartner] = useState<PartnerProfileRecord | null>(null);
@@ -491,6 +556,9 @@ function MarketplaceHome() {
     booking: BookingRecord;
     session: HangoutSessionRecord;
   } | null>(null);
+  const [guardianDispatches, setGuardianDispatches] = useState<
+    GuardianDispatchRecord[]
+  >([]);
   const seenActivationIdsRef = useRef<Set<string>>(new Set());
   const initialSessionHydratedRef = useRef(false);
 
@@ -538,6 +606,11 @@ function MarketplaceHome() {
       setSeekerNotifications([]);
       setSeekerPayments([]);
       setHangoutSessions([]);
+      setSeekerChats([]);
+      setGuardianDispatches([]);
+      setAcceptedChatBanner(null);
+      knownAcceptedIdsRef.current.clear();
+      acceptedHydratedRef.current = false;
       return;
     }
     const unsubBookings = subscribeSeekerBookings(firebaseUser.uid, setSeekerBookings);
@@ -550,6 +623,15 @@ function MarketplaceHome() {
       "seeker",
       setHangoutSessions
     );
+    const unsubChats = subscribeMyHangoutChats(
+      firebaseUser.uid,
+      "seeker",
+      setSeekerChats
+    );
+    const unsubGuardians = subscribeGuardianSosDispatches(
+      firebaseUser.uid,
+      setGuardianDispatches
+    );
     return () => {
       unsubBookings();
       unsubReqs();
@@ -557,6 +639,8 @@ function MarketplaceHome() {
       unsubNotifs();
       unsubPayments();
       unsubSessions();
+      unsubChats();
+      unsubGuardians();
     };
   }, [firebaseUser]);
 
@@ -632,6 +716,46 @@ function MarketplaceHome() {
         map[p.partnerId] = p.avatarUrl;
         map[p.displayName] = p.avatarUrl;
       }
+    }
+    return map;
+  }, [approvedPartners]);
+
+  const partnerInfoByKey = useMemo(() => {
+    const map: Record<string, HangoutChatPartnerInfo> = {};
+    for (const c of COMPANIONS) {
+      const revCount = getCuratedPartnerReviews(c.id).length;
+      const baseInfo: HangoutChatPartnerInfo = {
+        name: c.name,
+        photoUrl: c.partnerPhoto,
+        city: c.city,
+        hubs: [c.location],
+        bio: c.vibeText,
+        skills: c.hobbies,
+        rating: c.rating,
+        reviewCount: revCount,
+        completedCount: 18,
+      };
+      map[c.id] = baseInfo;
+      map[c.name] = baseInfo;
+      map[c.womenCaptainName] = {
+        ...baseInfo,
+        name: c.womenCaptainName,
+      };
+    }
+    for (const p of approvedPartners) {
+      const liveInfo: HangoutChatPartnerInfo = {
+        name: p.displayName,
+        photoUrl: p.avatarUrl,
+        city: p.city,
+        hubs: p.hubs,
+        bio: p.bio,
+        skills: p.skills,
+        rating: p.ratingAvg,
+        reviewCount: p.reviewCount,
+        completedCount: p.completedCount,
+      };
+      map[p.partnerId] = liveInfo;
+      map[p.displayName] = liveInfo;
     }
     return map;
   }, [approvedPartners]);
@@ -1155,6 +1279,388 @@ function MarketplaceHome() {
         r.status !== "EXPIRED"
     ).length;
 
+  const buildChatContextForRequest = (req: BookingRequestRecord): HangoutChatContext => {
+    const pName = partnerNameById[req.partnerId] || req.partnerId;
+    const pInfo = partnerInfoByKey[req.partnerId] || partnerInfoByKey[pName];
+    return {
+      threadId: getCanonicalChatThreadId({ requestId: req.requestId }),
+      seekerUid: req.seekerUid,
+      partnerUid: req.partnerUid,
+      seekerName: userProfile?.name || "Seeker",
+      partnerName: pName,
+      activityTitle: req.activityTitle,
+      venue: req.proposedAltLocation || req.location,
+      scheduleLabel: `${req.proposedAltDate || req.requestedDate} · ${
+        req.proposedAltTime || req.requestedStartTime
+      }`,
+      statusLabel:
+        req.status === "PARTNER_ACCEPTED"
+          ? "Partner Accepted · Chat & Plan Meetup"
+          : `Request ${req.status.replace(/_/g, " ")}`,
+      viewerRole: "seeker",
+      actorName: userProfile?.name || "Seeker",
+      partnerInfo: pInfo || {
+        name: pName,
+        photoUrl: partnerPhotoByKey[req.partnerId] || partnerPhotoByKey[pName],
+        hubs: [req.proposedAltLocation || req.location],
+      },
+    };
+  };
+
+  const buildChatContextForBooking = (b: BookingRecord): HangoutChatContext => {
+    const pInfo = partnerInfoByKey[b.partnerId] || partnerInfoByKey[b.partnerName];
+    return {
+      threadId: getCanonicalChatThreadId({
+        requestId: b.requestId,
+        bookingId: b.bookingId,
+      }),
+      seekerUid: b.seekerUid,
+      partnerUid: b.partnerUid,
+      seekerName: userProfile?.name || b.seekerName || "Seeker",
+      partnerName: b.partnerName,
+      activityTitle: b.experienceTitle,
+      venue: b.venue,
+      scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+      statusLabel:
+        b.status === "checked_in"
+          ? "Blue Light Active · Live Chat"
+          : `Accepted & Confirmed · Chat & Plan`,
+      viewerRole: "seeker",
+      actorName: userProfile?.name || b.seekerName || "Seeker",
+      partnerInfo: pInfo || {
+        name: b.partnerName,
+        photoUrl: partnerPhotoByKey[b.partnerId] || partnerPhotoByKey[b.partnerName],
+        hubs: [b.venue],
+      },
+    };
+  };
+
+  const openChatForRequest = (req: BookingRequestRecord) => {
+    if (!firebaseUser) return;
+    setAcceptedChatBanner(null);
+    setActiveChat(buildChatContextForRequest(req));
+  };
+
+  const openChatForBooking = (b: BookingRecord) => {
+    if (!firebaseUser) return;
+    setAcceptedChatBanner(null);
+    setActiveChat(buildChatContextForBooking(b));
+  };
+
+  const seekerMessageThreads = useMemo<HangoutMessageThreadItem[]>(() => {
+    const chatByTid: Record<string, HangoutChatThreadRecord> = {};
+    for (const c of seekerChats) chatByTid[c.threadId] = c;
+
+    const map = new Map<string, HangoutMessageThreadItem>();
+    for (const r of seekerRequests) {
+      if (
+        !isPartnerPhotoUnlocked(r.status) ||
+        ["CANCELLED", "PARTNER_DECLINED", "EXPIRED", "CONFIRMED"].includes(r.status)
+      ) {
+        continue;
+      }
+      const tid = getCanonicalChatThreadId({ requestId: r.requestId });
+      const thread = chatByTid[tid];
+      const pName = partnerNameById[r.partnerId] || thread?.partnerName || "Hangout Partner";
+      const ts =
+        thread?.lastMessageAtMs ||
+        thread?.updatedAt?.toMillis?.() ||
+        r.updatedAt?.toMillis?.() ||
+        r.createdAt?.toMillis?.() ||
+        0;
+      map.set(tid, {
+        key: tid,
+        peerName: pName,
+        peerPhotoUrl: partnerPhotoByKey[r.partnerId] || partnerPhotoByKey[pName],
+        activityTitle: r.activityTitle,
+        scheduleLabel: `${r.proposedAltDate || r.requestedDate} · ${
+          r.proposedAltTime || r.requestedStartTime
+        }`,
+        venue: r.proposedAltLocation || r.location,
+        statusLabel:
+          r.status === "PARTNER_ACCEPTED"
+            ? "Accepted · Plan Meetup"
+            : r.status.replace(/_/g, " "),
+        lastMessage: thread?.lastMessage,
+        lastSenderName: thread?.lastSenderName,
+        lastTimestampMs: ts,
+        chatContext: buildChatContextForRequest(r),
+      });
+    }
+
+    for (const b of seekerBookings) {
+      if (isBookingCancelledOrClosed(b.status) || !isPartnerPhotoUnlocked(b.status)) {
+        continue;
+      }
+      const tid = getCanonicalChatThreadId({
+        requestId: b.requestId,
+        bookingId: b.bookingId,
+      });
+      const thread = chatByTid[tid];
+      const ts =
+        thread?.lastMessageAtMs ||
+        thread?.updatedAt?.toMillis?.() ||
+        b.updatedAt?.toMillis?.() ||
+        b.createdAt?.toMillis?.() ||
+        0;
+      map.set(tid, {
+        key: tid,
+        peerName: b.partnerName,
+        peerPhotoUrl: partnerPhotoByKey[b.partnerId] || partnerPhotoByKey[b.partnerName],
+        activityTitle: b.experienceTitle,
+        scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+        venue: b.venue,
+        statusLabel:
+          b.status === "COMPLETED" || b.status === "completed"
+            ? "Completed"
+            : b.status === "checked_in"
+            ? "Blue Light Active"
+            : "Accepted & Confirmed",
+        lastMessage: thread?.lastMessage,
+        lastSenderName: thread?.lastSenderName,
+        lastTimestampMs: ts,
+        chatContext: buildChatContextForBooking(b),
+      });
+    }
+
+    for (const c of seekerChats) {
+      if (map.has(c.threadId)) continue;
+      const ts =
+        c.lastMessageAtMs ||
+        c.updatedAt?.toMillis?.() ||
+        c.createdAt?.toMillis?.() ||
+        0;
+      map.set(c.threadId, {
+        key: c.threadId,
+        peerName: c.partnerName,
+        peerPhotoUrl: partnerPhotoByKey[c.partnerName],
+        activityTitle: c.activityTitle,
+        statusLabel: "Hangout Chat",
+        lastMessage: c.lastMessage,
+        lastSenderName: c.lastSenderName,
+        lastTimestampMs: ts,
+        chatContext: {
+          threadId: c.threadId,
+          seekerUid: c.seekerUid,
+          partnerUid: c.partnerUid,
+          seekerName: c.seekerName,
+          partnerName: c.partnerName,
+          activityTitle: c.activityTitle,
+          viewerRole: "seeker",
+          actorName: userProfile?.name || c.seekerName,
+          partnerInfo: partnerInfoByKey[c.partnerName],
+        },
+      });
+    }
+
+    return Array.from(map.values()).sort(
+      (a, b) => b.lastTimestampMs - a.lastTimestampMs
+    );
+  }, [
+    seekerChats,
+    seekerRequests,
+    seekerBookings,
+    partnerNameById,
+    partnerPhotoByKey,
+    partnerInfoByKey,
+    userProfile?.name,
+  ]);
+
+  // Real-time alert banner when a Partner accepts a request or booking while Seeker is browsing
+  useEffect(() => {
+    if (!firebaseUser) return;
+    const unlockedReqs = seekerRequests.filter((r) =>
+      ["PARTNER_ACCEPTED", "AWAITING_SEEKER_APPROVAL", "PAYMENT_PENDING"].includes(
+        r.status
+      )
+    );
+    const unlockedBookings = seekerBookings.filter(
+      (b) => !isBookingCancelledOrClosed(b.status) && isPartnerPhotoUnlocked(b.status)
+    );
+
+    if (!acceptedHydratedRef.current) {
+      unlockedReqs.forEach((r) => knownAcceptedIdsRef.current.add(r.requestId));
+      unlockedBookings.forEach((b) => knownAcceptedIdsRef.current.add(b.bookingId));
+      acceptedHydratedRef.current = true;
+      return;
+    }
+
+    const freshReq = unlockedReqs.find(
+      (r) => !knownAcceptedIdsRef.current.has(r.requestId)
+    );
+    if (freshReq) {
+      knownAcceptedIdsRef.current.add(freshReq.requestId);
+      const pName = partnerNameById[freshReq.partnerId] || "Your Partner";
+      setAcceptedChatBanner({
+        title: `${pName} accepted your hangout request!`,
+        subtitle: `Photo unlocked & live chat is now open for ${freshReq.activityTitle}. Message to plan your meetup.`,
+        ctx: buildChatContextForRequest(freshReq),
+      });
+      audio.playSuccess();
+      return;
+    }
+
+    const freshBooking = unlockedBookings.find(
+      (b) => !knownAcceptedIdsRef.current.has(b.bookingId)
+    );
+    if (freshBooking) {
+      knownAcceptedIdsRef.current.add(freshBooking.bookingId);
+      setAcceptedChatBanner({
+        title: `${freshBooking.partnerName} accepted your hangout!`,
+        subtitle: `Live chat is open for ${freshBooking.experienceTitle} (${freshBooking.dayLabel}).`,
+        ctx: buildChatContextForBooking(freshBooking),
+      });
+      audio.playSuccess();
+    }
+  }, [firebaseUser, seekerRequests, seekerBookings, partnerNameById]);
+
+  const sharedOverlays = (
+    <>
+      <AuthBookingGateModal
+        isOpen={authModalOpen}
+        pendingExperience={pendingBookingCompanion || pickerExperience}
+        pendingPartner={pendingBookingPartner}
+        initialMode={authInitialMode}
+        defaultRole={authDefaultRole}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setPendingBookingCompanion(null);
+          setPendingBookingPartner(null);
+          setPendingPartnerDraft(null);
+        }}
+        onAuthenticatedReady={() => {
+          setAuthModalOpen(false);
+          if (pendingBookingPartner) {
+            const partnerTarget = pendingBookingPartner;
+            const draftTarget = pendingPartnerDraft;
+            setPendingBookingPartner(null);
+            setPendingPartnerDraft(null);
+            setPendingBookingCompanion(null);
+            setActivePartnerDraft(draftTarget);
+            setSelectedLivePartner(partnerTarget);
+            return;
+          }
+          if (pendingBookingCompanion) {
+            const target = pendingBookingCompanion;
+            const womenPref = pendingWomenOnlyOverride;
+            const prefsTarget = pendingCuratedPrefs;
+            setPendingBookingCompanion(null);
+            setPendingWomenOnlyOverride(false);
+            setPendingCuratedPrefs(null);
+            launchBookingModal(target, womenPref, prefsTarget);
+          }
+        }}
+      />
+
+      <AdminPortal
+        isOpen={adminOpen}
+        onClose={() => setAdminOpen(false)}
+        onOpenAuth={() => {
+          setPendingBookingCompanion(null);
+          setPendingBookingPartner(null);
+          setAuthInitialMode("signin");
+          setAuthModalOpen(true);
+        }}
+      />
+
+      <HangoutMessagesDrawer
+        isOpen={messagesDrawerOpen}
+        viewerRole="seeker"
+        threads={seekerMessageThreads}
+        onSelectThread={(ctx) => setActiveChat(ctx)}
+        onClose={() => setMessagesDrawerOpen(false)}
+      />
+
+      <HangoutChatDrawer
+        chat={activeChat}
+        currentUid={firebaseUser?.uid || ""}
+        onClose={() => setActiveChat(null)}
+      />
+    </>
+  );
+
+  const activeGuardianSos = useMemo(
+    () =>
+      guardianDispatches.filter(
+        (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
+      ),
+    [guardianDispatches]
+  );
+
+  const guardianSosBanner =
+    activeGuardianSos.length > 0 ? (
+      <div className="bg-rose-600 text-white border-b border-rose-500">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+            <ShieldAlert className="w-5 h-5 text-white animate-pulse shrink-0 mt-0.5 sm:mt-0" />
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-extrabold truncate">
+                Blue Light Guardian SOS Nearby ({activeGuardianSos.length} active) ·{" "}
+                {activeGuardianSos[0].reporterName}
+              </p>
+              <p className="text-[11px] text-rose-100 truncate">
+                {activeGuardianSos[0].venue} ({activeGuardianSos[0].city}) — Live location &amp; contact shared
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              audio.playBeacon();
+              switchMode("partner");
+            }}
+            className="min-h-[36px] px-4 py-1.5 rounded-full bg-white hover:bg-rose-50 text-rose-700 text-xs font-extrabold cursor-pointer shrink-0"
+          >
+            Open Guardians Radar →
+          </button>
+        </div>
+      </div>
+    ) : null;
+
+  if (activeMode === "gateway") {
+    return (
+      <>
+        {guardianSosBanner}
+        <RoleGatewayScreen
+          isSignedIn={Boolean(firebaseUser)}
+          isAdmin={isAdmin}
+          userProfile={userProfile}
+          onSelectSeeker={() => switchMode("seeker")}
+          onSelectPartner={() => switchMode("partner")}
+          onOpenSignIn={() => {
+            setPendingBookingCompanion(null);
+            setPendingBookingPartner(null);
+            setAuthInitialMode(firebaseUser ? "signin" : "signin");
+            setAuthModalOpen(true);
+          }}
+          onOpenAdmin={isAdmin ? () => setAdminOpen(true) : undefined}
+        />
+        {sharedOverlays}
+      </>
+    );
+  }
+
+  if (activeMode === "partner") {
+    return (
+      <>
+        <PartnerPortal
+          isOpen={true}
+          embedded={true}
+          backLabel="Switch Role"
+          onClose={() => switchMode("gateway")}
+          onOpenAuth={() => {
+            setPendingBookingCompanion(null);
+            setPendingBookingPartner(null);
+            setAuthInitialMode("signup");
+            setAuthDefaultRole("partner");
+            setAuthModalOpen(true);
+          }}
+        />
+        {sharedOverlays}
+      </>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col font-body bg-[#F9FBFF] text-[#0B1230] selection:bg-[#3DAAFC]/25 selection:text-[#011C92] overflow-x-hidden pb-[74px] md:pb-0">
       {/* 1. CLEAN MOBILE-FIRST APP TOP BAR + 3-ZONE DESKTOP NAVIGATION */}
@@ -1199,7 +1705,7 @@ function MarketplaceHome() {
                   : "hover:text-white"
               }`}
             >
-              <Ticket className="w-3.5 h-3.5" />
+              <CalendarCheck className="w-3.5 h-3.5" />
               <span>Your Bookings</span>
               {activeBookingsAndReqsCount > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-[#FFC83D] text-[#0B1230] text-[10px] font-extrabold tabular-nums">
@@ -1226,6 +1732,23 @@ function MarketplaceHome() {
 
             <button
               type="button"
+              onClick={() => {
+                audio.playClick();
+                setMessagesDrawerOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 py-1.5 cursor-pointer transition-colors hover:text-white"
+            >
+              <MessageCircle className="w-3.5 h-3.5 text-[#19C37D]" />
+              <span>Messages</span>
+              {seekerMessageThreads.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#19C37D] text-[#0B1230] text-[10px] font-extrabold tabular-nums">
+                  {seekerMessageThreads.length}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
               onClick={() => switchSeekerTab("profile")}
               className={`inline-flex items-center gap-1.5 py-1.5 cursor-pointer transition-colors ${
                 activeTab === "profile"
@@ -1239,17 +1762,34 @@ function MarketplaceHome() {
 
             <button
               type="button"
-              onClick={() => {
-                audio.playClick();
-                setPartnerPortalOpen(true);
-              }}
-              className="hover:text-white transition-colors cursor-pointer"
+              onClick={() => switchMode("gateway")}
+              className="px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-white transition-colors cursor-pointer"
             >
-              Partner Portal
+              Switch Role
             </button>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            {firebaseUser && (
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  setMessagesDrawerOpen(true);
+                }}
+                aria-label="Open Hangout Messages"
+                className="md:hidden relative min-h-[38px] px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-[#19C37D]" />
+                <span>Chat</span>
+                {seekerMessageThreads.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-[#19C37D] text-[#0B1230] text-[9px] font-extrabold tabular-nums">
+                    {seekerMessageThreads.length}
+                  </span>
+                )}
+              </button>
+            )}
+
             {isAdmin && (
               <button
                 type="button"
@@ -1316,14 +1856,14 @@ function MarketplaceHome() {
                     <Calendar className="w-3.5 h-3.5 text-[#0A2EB8]" />
                     <span>Seeker Workspace</span>
                   </Link>
-                  <Link
-                    to="/partner"
-                    onClick={() => setAccountMenuOpen(false)}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2"
+                  <button
+                    type="button"
+                    onClick={() => switchMode("gateway")}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2 cursor-pointer"
                   >
                     <Briefcase className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                    <span>Partner Portal</span>
-                  </Link>
+                    <span>Switch Role (Seeker / Partner)</span>
+                  </button>
                   {isAdmin && (
                     <Link
                       to="/admin"
@@ -1351,6 +1891,48 @@ function MarketplaceHome() {
           </div>
         </div>
       </header>
+
+      {guardianSosBanner}
+
+      {acceptedChatBanner && (
+        <div className="bg-emerald-600 text-white border-b border-emerald-500">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <MessageCircle className="w-5 h-5 text-[#FFC83D] shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-extrabold truncate">
+                  {acceptedChatBanner.title}
+                </p>
+                <p className="text-[11px] text-white/90 truncate">
+                  {acceptedChatBanner.subtitle}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  const ctx = acceptedChatBanner.ctx;
+                  setAcceptedChatBanner(null);
+                  setActiveChat(ctx);
+                }}
+                className="min-h-[36px] px-4 py-1.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold cursor-pointer"
+              >
+                Open Chat &amp; Plan
+              </button>
+              <button
+                type="button"
+                onClick={() => setAcceptedChatBanner(null)}
+                aria-label="Dismiss notification"
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 2. 4-TAB HANGOUT SEEKER CONTENT */}
       <main className="flex-1">
@@ -1382,8 +1964,12 @@ function MarketplaceHome() {
             pendingRequest={pendingRequest}
             notifications={seekerNotifications}
             reportedIds={reportedIds}
+            partnerNameById={partnerNameById}
+            partnerPhotoByKey={partnerPhotoByKey}
             onSelectPartner={(item) => handleRequestSelectedPartner(item)}
             onReportCuratedPartner={(comp) => setReportTarget(comp)}
+            onOpenRequestChat={openChatForRequest}
+            onOpenBookingChat={openChatForBooking}
             onGoToBookings={() => switchSeekerTab("bookings")}
             onGoToBlueLight={(bookingId) => switchSeekerTab("bluelight", bookingId)}
             onGoToProfile={() => switchSeekerTab("profile")}
@@ -1403,6 +1989,7 @@ function MarketplaceHome() {
             hangoutSessions={hangoutSessions}
             partnerNameById={partnerNameById}
             partnerPhotoByKey={partnerPhotoByKey}
+            partnerInfoByKey={partnerInfoByKey}
             reviewedBookingIds={reviewedBookingIds}
             busyId={busyPassId}
             noticeMsg={passNotice}
@@ -1412,6 +1999,8 @@ function MarketplaceHome() {
             onOpenBookingDetails={(booking) => setDetailsBooking(booking)}
             onOpenBlueLight={(bookingId) => switchSeekerTab("bluelight", bookingId)}
             onReviewBooking={(booking) => setReviewBooking(booking)}
+            onOpenRequestChat={openChatForRequest}
+            onOpenBookingChat={openChatForBooking}
             onExploreHome={() => switchSeekerTab("home")}
             onOpenSignIn={() => {
               setPendingBookingCompanion(null);
@@ -1433,12 +2022,14 @@ function MarketplaceHome() {
             hangoutSessions={hangoutSessions}
             selectedBookingId={blueLightBookingId}
             partnerPhotoByKey={partnerPhotoByKey}
+            reviewedBookingIds={reviewedBookingIds}
             onSelectBookingId={(id) => setBlueLightBookingId(id)}
             onReplayMergingHands={(bk, sess) => {
               seenActivationIdsRef.current.add(bk.bookingId);
               setHandsIntroPair({ booking: bk, session: sess });
             }}
             onOpenReview={(bk) => setReviewBooking(bk)}
+            onOpenChat={openChatForBooking}
             onExploreHome={() => switchSeekerTab("home")}
             onGoToBookings={() => switchSeekerTab("bookings")}
             onOpenSignIn={() => {
@@ -1461,7 +2052,9 @@ function MarketplaceHome() {
                 setAuthDefaultRole(role || "seeker");
                 setAuthModalOpen(true);
               }}
-              onOpenPartnerPortal={() => setPartnerPortalOpen(true)}
+              onOpenPartnerPortal={() => switchMode("partner")}
+              onSwitchRole={() => switchMode("gateway")}
+              isolatedSeekerMode={true}
               onOpenAdminPortal={isAdmin ? () => setAdminOpen(true) : undefined}
             />
 
@@ -1512,10 +2105,10 @@ function MarketplaceHome() {
             </button>
             <button
               type="button"
-              onClick={() => setPartnerPortalOpen(true)}
+              onClick={() => switchMode("gateway")}
               className="hover:text-white cursor-pointer"
             >
-              Partner Portal
+              Switch Role
             </button>
             <a
               href="https://wa.me/917217813236"
@@ -1557,7 +2150,7 @@ function MarketplaceHome() {
                 : "text-white/65"
             }`}
           >
-            <Ticket className="w-4 h-4" />
+            <CalendarCheck className="w-4 h-4" />
             <span>Bookings</span>
             {activeBookingsAndReqsCount > 0 && (
               <span className="absolute top-1.5 right-4 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FFC83D] text-[#0B1230] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
@@ -1839,7 +2432,7 @@ function MarketplaceHome() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#0B1230] mb-1.5">
-                      Session Duration &amp; Budget
+                      Companion Duration &amp; Time Rate
                     </label>
                     <div className="grid grid-cols-4 gap-2 tabular-nums">
                       {DURATION_OPTIONS.map((opt) => {
@@ -1866,11 +2459,18 @@ function MarketplaceHome() {
                     </div>
                   </div>
 
-                  <div className="p-3.5 bg-[#F8FAFC] border border-[#0B1230]/10 rounded-xl flex items-center justify-between text-xs">
-                    <span className="text-[#475569]">Rate ({activeModalPricing.durationLabel})</span>
-                    <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums">
-                      ₹{activeModalPricing.chargedPriceInr}
-                    </span>
+                  <div className="p-3.5 bg-[#F8FAFC] border border-[#0B1230]/10 rounded-xl space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#475569]">
+                        Companion Time Rate ({activeModalPricing.durationLabel})
+                      </span>
+                      <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums">
+                        ₹{activeModalPricing.chargedPriceInr}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#475569]">
+                      Covers your companion&apos;s time only. Court bookings, venue entry tickets &amp; food bills are separate at the spot.
+                    </p>
                   </div>
 
                   {bookingError && (
@@ -1900,53 +2500,7 @@ function MarketplaceHome() {
         )}
       </AnimatePresence>
 
-      {/* AUTH GATE & PORTALS */}
-      <AuthBookingGateModal
-        isOpen={authModalOpen}
-        pendingExperience={pendingBookingCompanion || pickerExperience}
-        pendingPartner={pendingBookingPartner}
-        initialMode={authInitialMode}
-        defaultRole={authDefaultRole}
-        onClose={() => {
-          setAuthModalOpen(false);
-          setPendingBookingCompanion(null);
-          setPendingBookingPartner(null);
-          setPendingPartnerDraft(null);
-        }}
-        onAuthenticatedReady={() => {
-          setAuthModalOpen(false);
-          if (pendingBookingPartner) {
-            const partnerTarget = pendingBookingPartner;
-            const draftTarget = pendingPartnerDraft;
-            setPendingBookingPartner(null);
-            setPendingPartnerDraft(null);
-            setPendingBookingCompanion(null);
-            setActivePartnerDraft(draftTarget);
-            setSelectedLivePartner(partnerTarget);
-            return;
-          }
-          if (pendingBookingCompanion) {
-            const target = pendingBookingCompanion;
-            const womenPref = pendingWomenOnlyOverride;
-            const prefsTarget = pendingCuratedPrefs;
-            setPendingBookingCompanion(null);
-            setPendingWomenOnlyOverride(false);
-            setPendingCuratedPrefs(null);
-            launchBookingModal(target, womenPref, prefsTarget);
-          }
-        }}
-      />
-
-      <AdminPortal
-        isOpen={adminOpen}
-        onClose={() => setAdminOpen(false)}
-        onOpenAuth={() => {
-          setPendingBookingCompanion(null);
-          setPendingBookingPartner(null);
-          setAuthInitialMode("signin");
-          setAuthModalOpen(true);
-        }}
-      />
+      {sharedOverlays}
 
       <PartnerPortal
         isOpen={partnerPortalOpen}
@@ -2084,8 +2638,14 @@ function MarketplaceHome() {
         initialSession={activeHangoutPair?.session || null}
         role="seeker"
         actorName={userProfile?.name || "Seeker"}
+        alreadyReviewed={
+          activeHangoutPair
+            ? reviewedBookingIds.has(activeHangoutPair.booking.bookingId)
+            : false
+        }
         onClose={() => setActiveHangoutPair(null)}
         onOpenReview={(bk) => setReviewBooking(bk)}
+        onOpenChat={openChatForBooking}
       />
 
       <BookingDetailsModal
@@ -2101,6 +2661,12 @@ function MarketplaceHome() {
               partnerPhotoByKey[detailsBooking.partnerName]
             : undefined
         }
+        partnerInfo={
+          detailsBooking
+            ? partnerInfoByKey[detailsBooking.partnerId] ||
+              partnerInfoByKey[detailsBooking.partnerName]
+            : undefined
+        }
         alreadyReviewed={
           detailsBooking ? reviewedBookingIds.has(detailsBooking.bookingId) : false
         }
@@ -2110,6 +2676,10 @@ function MarketplaceHome() {
             (isAdmin || detailsBooking.partnerUid.startsWith("platform_partner_"))
         )}
         onAutoAcceptBooking={handleAutoAcceptBooking}
+        onOpenChat={(bk) => {
+          setDetailsBooking(null);
+          openChatForBooking(bk);
+        }}
         onClose={() => setDetailsBooking(null)}
         onOpenBlueLight={(bk) => {
           setDetailsBooking(null);

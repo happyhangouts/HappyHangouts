@@ -37,6 +37,7 @@ import {
   isEmbeddedInIframe,
   normalizeDocId,
 } from "../lib/firebase";
+import { safeFetchJson } from "../lib/http";
 
 export type UserRole = "seeker" | "partner";
 export type EffectiveRole = "guest" | "seeker" | "partner" | "admin";
@@ -196,13 +197,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const syncServerSession = useCallback(async (user: User, forceRefresh = false) => {
     try {
       const token = await user.getIdToken(forceRefresh);
-      const res = await fetch("/api/auth/me", {
+      const res = await safeFetchJson<ServerSessionInfo>("/api/auth/me", {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.ok) {
-        const data = (await res.json()) as ServerSessionInfo;
-        setServerSession(data);
-        return data;
+      if (res.ok && res.data) {
+        setServerSession(res.data);
+        return res.data;
       }
       setServerSession(null);
       return null;
@@ -516,7 +516,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error("Sign in and verify your email before redeeming an Admin invite.");
     }
     const token = await auth.currentUser.getIdToken(true);
-    const res = await fetch("/api/auth/verify-admin-invite", {
+    const res = await safeFetchJson<{
+      authorized?: boolean;
+      method?: string;
+      error?: string;
+    }>("/api/auth/verify-admin-invite", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -524,14 +528,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
       body: JSON.stringify({ inviteCode: inviteCode.trim() }),
     });
-    const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || "Admin invitation code rejected.");
+      throw new Error(res.errorMessage || "Admin invitation code rejected.");
     }
-    if (data.authorized) {
+    if (res.data?.authorized) {
       setInviteVerifiedAdmin(true);
     }
-    return { authorized: Boolean(data.authorized), method: data.method };
+    return { authorized: Boolean(res.data?.authorized), method: res.data?.method };
   };
 
   const saveProfileAfterAuth = async (
@@ -570,20 +573,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       handleFirestoreError(error, OperationType.GET, userPath);
     }
 
+    const resolvedGovtIdType = form.govtIdType || existingData?.govtIdType;
+    const resolvedLast4 = FIELD_LIMITS.LAST4_REGEX.test(rawLast4)
+      ? rawLast4
+      : existingData?.govtIdLast4 || "";
+    const resolvedEmergency =
+      cleanEmergency.length >= 10
+        ? cleanEmergency
+        : existingData?.emergencyContact || "";
+
     const kycFields: Record<string, unknown> = {};
-    if (form.govtIdType && FIELD_LIMITS.LAST4_REGEX.test(rawLast4)) {
-      kycFields.govtIdType = form.govtIdType;
-      kycFields.govtIdLast4 = rawLast4;
+    if (resolvedGovtIdType && FIELD_LIMITS.LAST4_REGEX.test(resolvedLast4)) {
+      kycFields.govtIdType = resolvedGovtIdType;
+      kycFields.govtIdLast4 = resolvedLast4;
     }
-    if (cleanEmergency.length >= 10) {
-      kycFields.emergencyContact = cleanEmergency;
+    if (resolvedEmergency.length >= 10) {
+      kycFields.emergencyContact = resolvedEmergency;
+    }
+    if (existingData?.kycDocPath) {
+      kycFields.kycDocPath = existingData.kycDocPath;
     }
 
-    const resolvedKycStatus: KycWorkflowStatus = existingData?.kycVerified
+    const alreadyKycVerified = Boolean(existingData?.kycVerified);
+    const hasResolvedKycFields =
+      Boolean(resolvedGovtIdType) &&
+      FIELD_LIMITS.LAST4_REGEX.test(resolvedLast4) &&
+      resolvedEmergency.length >= 10;
+
+    const resolvedKycStatus: KycWorkflowStatus = alreadyKycVerified
       ? "verified"
       : existingData?.kycStatus && existingData.kycStatus !== "not_started"
       ? existingData.kycStatus
-      : hasKycFields
+      : hasKycFields || hasResolvedKycFields
       ? "pending"
       : "not_started";
 
@@ -597,15 +618,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       city: form.city,
       preferredHub: clampString(form.preferredHub, FIELD_LIMITS.HUB_MAX),
       interests: safeInterests,
-      kycVerified: existingData ? existingData.kycVerified : false,
+      kycVerified: alreadyKycVerified,
       kycStatus: resolvedKycStatus,
       freeHangoutUsed: existingData ? existingData.freeHangoutUsed : false,
       ...kycFields,
       ...(form.partnerExtra?.upiHandleMasked
         ? { upiId: clampString(form.partnerExtra.upiHandleMasked, FIELD_LIMITS.UPI_MAX) }
+        : existingData?.upiId
+        ? { upiId: existingData.upiId }
         : {}),
       ...(form.partnerExtra?.bio
         ? { bio: clampString(form.partnerExtra.bio, FIELD_LIMITS.BIO_MAX) }
+        : existingData?.bio
+        ? { bio: existingData.bio }
         : {}),
       updatedAt: serverTimestamp(),
     };
@@ -621,7 +646,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           preferredHub: basePayload.preferredHub,
           interests: basePayload.interests,
           ...kycFields,
-          ...(hasKycFields && (!existingData.kycStatus || existingData.kycStatus === "not_started")
+          ...(alreadyKycVerified
+            ? { kycStatus: "verified" }
+            : (hasKycFields || hasResolvedKycFields) &&
+              (!existingData.kycStatus || existingData.kycStatus === "not_started")
             ? { kycStatus: "pending" }
             : {}),
           ...(basePayload.upiId ? { upiId: basePayload.upiId } : {}),
@@ -643,46 +671,61 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
-    // Sync Seeker profile record so Seeker Workspace & KYC state start cleanly post-profile
-    if (safeRole === "seeker") {
-      const seekerPath = `seeker_profiles/${uid}`;
-      try {
-        const seekerRef = doc(db, "seeker_profiles", uid);
-        const existingSeeker = await getDoc(seekerRef);
-        if (existingSeeker.exists()) {
-          await updateDoc(seekerRef, {
-            fullName: basePayload.name,
-            gender: form.gender,
-            city: form.city,
-            preferredHubs: [clampString(form.preferredHub, FIELD_LIMITS.HUB_MAX)],
-            interests: safeInterests,
-            ...kycFields,
-            ...(hasKycFields && existingSeeker.data()?.kycStatus === "not_started"
-              ? { kycStatus: "pending" }
-              : {}),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          await setDoc(seekerRef, {
-            uid,
-            fullName: basePayload.name,
-            gender: form.gender,
-            city: form.city,
-            preferredHubs: [clampString(form.preferredHub, FIELD_LIMITS.HUB_MAX)],
-            interests: safeInterests,
-            ...kycFields,
-            kycStatus: hasKycFields ? "pending" : "not_started",
-            womenOnlyPreferenceDefault: form.gender === "female",
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      } catch (error) {
+    // Sync Seeker profile record so Seeker Workspace & KYC state stay internally synced across roles
+    const seekerPath = `seeker_profiles/${uid}`;
+    try {
+      const seekerRef = doc(db, "seeker_profiles", uid);
+      const existingSeeker = await getDoc(seekerRef);
+      const seekerKycSyncFields: Record<string, unknown> = {};
+      if (kycFields.govtIdType && kycFields.govtIdLast4) {
+        seekerKycSyncFields.govtIdType = kycFields.govtIdType;
+        seekerKycSyncFields.govtIdLast4 = kycFields.govtIdLast4;
+      }
+      if (kycFields.emergencyContact) {
+        seekerKycSyncFields.emergencyContact = kycFields.emergencyContact;
+      }
+      if (existingData?.kycDocPath) {
+        seekerKycSyncFields.kycDocumentPath = existingData.kycDocPath;
+      }
+
+      if (existingSeeker.exists()) {
+        const curSeekerStatus = existingSeeker.data()?.kycStatus;
+        await updateDoc(seekerRef, {
+          fullName: basePayload.name,
+          gender: form.gender,
+          city: form.city,
+          preferredHubs: [clampString(form.preferredHub, FIELD_LIMITS.HUB_MAX)],
+          interests: safeInterests,
+          ...seekerKycSyncFields,
+          ...(alreadyKycVerified
+            ? { kycStatus: "verified" }
+            : resolvedKycStatus === "pending" && curSeekerStatus === "not_started"
+            ? { kycStatus: "pending" }
+            : {}),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (safeRole === "seeker" || alreadyKycVerified || hasResolvedKycFields) {
+        await setDoc(seekerRef, {
+          uid,
+          fullName: basePayload.name,
+          gender: form.gender,
+          city: form.city,
+          preferredHubs: [clampString(form.preferredHub, FIELD_LIMITS.HUB_MAX)],
+          interests: safeInterests,
+          ...seekerKycSyncFields,
+          kycStatus: resolvedKycStatus,
+          womenOnlyPreferenceDefault: form.gender === "female",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      if (safeRole === "seeker") {
         handleFirestoreError(error, OperationType.WRITE, seekerPath);
       }
     }
 
-    // Partner applications always enter as kycStatus: "pending" & active: false until Admin approval
+    // Partner applications sync KYC internally: if already verified via Seeker KYC, unlock verified status immediately
     if (safeRole === "partner") {
       const partnerId = normalizeDocId(`partner_${uid}`);
       const partnerPath = `partners/${partnerId}`;
@@ -719,8 +762,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             rating: 5.0,
             totalSessions: 0,
             womenOnlyEligible: form.gender === "female",
-            kycStatus: "pending",
-            active: false,
+            kycStatus: alreadyKycVerified ? "verified" : "pending",
+            active: alreadyKycVerified,
             availableSlots: extra.availableSlots.slice(0, 5),
             upiHandleMasked: clampString(extra.upiHandleMasked, FIELD_LIMITS.UPI_MAX),
             createdAt: serverTimestamp(),
@@ -752,24 +795,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             pricing2hInr: 449,
             pricing3hInr: 649,
             womenOnlyEligible: form.gender === "female",
-            verificationStatus: "pending",
+            verificationStatus: alreadyKycVerified ? "approved" : "pending",
             ratingAvg: 5.0,
             reviewCount: 0,
             completedCount: 0,
-            isActive: false,
+            isActive: alreadyKycVerified,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
         }
         const privateRef = doc(db, "partner_profiles", partnerId, "private", "kyc");
         const existingPriv = await getDoc(privateRef);
+        const privKycSubset: Record<string, unknown> = {};
+        if (kycFields.govtIdType && kycFields.govtIdLast4) {
+          privKycSubset.govtIdType = kycFields.govtIdType;
+          privKycSubset.govtIdLast4 = kycFields.govtIdLast4;
+        }
+        if (kycFields.emergencyContact) {
+          privKycSubset.emergencyContact = kycFields.emergencyContact;
+        }
         if (!existingPriv.exists()) {
           const privPayload: Record<string, unknown> = {
             uid,
             phone: basePayload.phone,
             email: basePayload.email,
-            ...kycFields,
-            verificationDocPaths: [],
+            ...privKycSubset,
+            verificationDocPaths: existingData?.kycDocPath
+              ? [existingData.kycDocPath]
+              : [],
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           };
@@ -826,12 +879,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       handleFirestoreError(error, OperationType.GET, userPath);
     }
 
+    const syncedVerified = Boolean(currentProfile?.kycVerified);
+    const syncedSeekerStatus: KycWorkflowStatus = syncedVerified ? "verified" : "pending";
+
     try {
       await updateDoc(doc(db, "users", uid), {
         govtIdType: kyc.govtIdType,
         govtIdLast4: cleanLast4,
         emergencyContact: cleanEmergency,
-        ...(currentProfile?.kycVerified ? {} : { kycStatus: "pending" }),
+        ...(syncedVerified ? { kycStatus: "verified" } : { kycStatus: "pending" }),
         ...(cleanDocPath ? { kycDocPath: cleanDocPath } : {}),
         updatedAt: serverTimestamp(),
       });
@@ -839,83 +895,83 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       handleFirestoreError(error, OperationType.UPDATE, userPath);
     }
 
-    if (currentProfile?.role === "seeker") {
-      const seekerPath = `seeker_profiles/${uid}`;
-      try {
-        const seekerRef = doc(db, "seeker_profiles", uid);
-        const seekerSnap = await getDoc(seekerRef);
-        if (seekerSnap.exists()) {
-          await updateDoc(seekerRef, {
+    // Always sync Seeker profile KYC record regardless of which role is currently active
+    const seekerPath = `seeker_profiles/${uid}`;
+    try {
+      const seekerRef = doc(db, "seeker_profiles", uid);
+      const seekerSnap = await getDoc(seekerRef);
+      if (seekerSnap.exists()) {
+        await updateDoc(seekerRef, {
+          govtIdType: kyc.govtIdType,
+          govtIdLast4: cleanLast4,
+          emergencyContact: cleanEmergency,
+          ...(seekerSnap.data()?.kycStatus === "verified" || syncedVerified
+            ? { kycStatus: "verified" }
+            : { kycStatus: "pending" }),
+          ...(cleanDocPath ? { kycDocumentPath: cleanDocPath } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      } else if (currentProfile) {
+        await setDoc(seekerRef, {
+          uid,
+          fullName: currentProfile.name,
+          gender: currentProfile.gender,
+          city: currentProfile.city,
+          preferredHubs: [currentProfile.preferredHub],
+          interests: currentProfile.interests,
+          govtIdType: kyc.govtIdType,
+          govtIdLast4: cleanLast4,
+          emergencyContact: cleanEmergency,
+          ...(cleanDocPath ? { kycDocumentPath: cleanDocPath } : {}),
+          kycStatus: syncedSeekerStatus,
+          womenOnlyPreferenceDefault: currentProfile.gender === "female",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, seekerPath);
+    }
+
+    // Always sync Partner private KYC record if a Partner profile exists for this UID
+    const partnerId = normalizeDocId(`partner_${uid}`);
+    const privPath = `partner_profiles/${partnerId}/private/kyc`;
+    try {
+      const partnerRef = doc(db, "partner_profiles", partnerId);
+      const partnerSnap = await getDoc(partnerRef);
+      if (partnerSnap.exists()) {
+        const privRef = doc(db, "partner_profiles", partnerId, "private", "kyc");
+        const privSnap = await getDoc(privRef);
+        if (privSnap.exists()) {
+          const existingDocs: string[] = Array.isArray(privSnap.data()?.verificationDocPaths)
+            ? privSnap.data().verificationDocPaths
+            : [];
+          const nextDocs = cleanDocPath
+            ? Array.from(new Set([...existingDocs, cleanDocPath])).slice(0, 5)
+            : existingDocs;
+          await updateDoc(privRef, {
             govtIdType: kyc.govtIdType,
             govtIdLast4: cleanLast4,
             emergencyContact: cleanEmergency,
-            ...(seekerSnap.data()?.kycStatus === "verified" ? {} : { kycStatus: "pending" }),
-            ...(cleanDocPath ? { kycDocumentPath: cleanDocPath } : {}),
+            verificationDocPaths: nextDocs,
             updatedAt: serverTimestamp(),
           });
-        } else {
-          await setDoc(seekerRef, {
+        } else if (currentProfile) {
+          await setDoc(privRef, {
             uid,
-            fullName: currentProfile.name,
-            gender: currentProfile.gender,
-            city: currentProfile.city,
-            preferredHubs: [currentProfile.preferredHub],
-            interests: currentProfile.interests,
+            phone: currentProfile.phone,
+            email: currentProfile.email,
             govtIdType: kyc.govtIdType,
             govtIdLast4: cleanLast4,
             emergencyContact: cleanEmergency,
-            ...(cleanDocPath ? { kycDocumentPath: cleanDocPath } : {}),
-            kycStatus: "pending",
-            womenOnlyPreferenceDefault: currentProfile.gender === "female",
+            verificationDocPaths: cleanDocPath ? [cleanDocPath] : [],
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
         }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, seekerPath);
       }
-    }
-
-    if (currentProfile?.role === "partner") {
-      const partnerId = normalizeDocId(`partner_${uid}`);
-      const privPath = `partner_profiles/${partnerId}/private/kyc`;
-      try {
-        const partnerRef = doc(db, "partner_profiles", partnerId);
-        const partnerSnap = await getDoc(partnerRef);
-        if (partnerSnap.exists()) {
-          const privRef = doc(db, "partner_profiles", partnerId, "private", "kyc");
-          const privSnap = await getDoc(privRef);
-          if (privSnap.exists()) {
-            const existingDocs: string[] = Array.isArray(privSnap.data()?.verificationDocPaths)
-              ? privSnap.data().verificationDocPaths
-              : [];
-            const nextDocs = cleanDocPath
-              ? Array.from(new Set([...existingDocs, cleanDocPath])).slice(0, 5)
-              : existingDocs;
-            await updateDoc(privRef, {
-              govtIdType: kyc.govtIdType,
-              govtIdLast4: cleanLast4,
-              emergencyContact: cleanEmergency,
-              verificationDocPaths: nextDocs,
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            await setDoc(privRef, {
-              uid,
-              phone: currentProfile.phone,
-              email: currentProfile.email,
-              govtIdType: kyc.govtIdType,
-              govtIdLast4: cleanLast4,
-              emergencyContact: cleanEmergency,
-              verificationDocPaths: cleanDocPath ? [cleanDocPath] : [],
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
-        }
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, privPath);
-      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, privPath);
     }
 
     try {

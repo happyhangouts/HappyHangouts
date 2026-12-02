@@ -4,6 +4,7 @@ import {
   Calendar,
   Clock,
   MapPin,
+  MessageCircle,
   Radio,
   ShieldCheck,
   Sparkles,
@@ -29,9 +30,11 @@ interface SeekerBlueLightTabProps {
   hangoutSessions: HangoutSessionRecord[];
   selectedBookingId: string | null;
   partnerPhotoByKey: Record<string, string>;
+  reviewedBookingIds?: Set<string>;
   onSelectBookingId: (bookingId: string) => void;
   onReplayMergingHands: (booking: BookingRecord, session: HangoutSessionRecord) => void;
   onOpenReview: (booking: BookingRecord) => void;
+  onOpenChat?: (booking: BookingRecord) => void;
   onExploreHome: () => void;
   onGoToBookings: () => void;
   onOpenSignIn: () => void;
@@ -81,14 +84,17 @@ export default function SeekerBlueLightTab({
   hangoutSessions,
   selectedBookingId,
   partnerPhotoByKey,
+  reviewedBookingIds,
   onSelectBookingId,
   onReplayMergingHands,
   onOpenReview,
+  onOpenChat,
   onExploreHome,
   onGoToBookings,
   onOpenSignIn,
 }: SeekerBlueLightTabProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [pinnedCompletedIds, setPinnedCompletedIds] = useState<string[]>([]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
@@ -101,13 +107,45 @@ export default function SeekerBlueLightTab({
     return map;
   }, [hangoutSessions]);
 
+  // Pin any hangout that just transitioned to COMPLETED while viewing or within the last 60 minutes unreviewed
+  useEffect(() => {
+    const recentUnreviewedCompleted = hangoutSessions
+      .filter((s) => {
+        if (s.status !== "COMPLETED") return false;
+        if (reviewedBookingIds?.has(s.bookingId)) return false;
+        const endedRecently =
+          !s.endedAtMs || Date.now() - s.endedAtMs < 60 * 60 * 1000;
+        return endedRecently || s.bookingId === selectedBookingId;
+      })
+      .map((s) => s.bookingId);
+
+    if (recentUnreviewedCompleted.length > 0) {
+      setPinnedCompletedIds((prev) => {
+        const merged = new Set([...prev, ...recentUnreviewedCompleted]);
+        return merged.size === prev.length ? prev : Array.from(merged);
+      });
+    }
+  }, [hangoutSessions, reviewedBookingIds, selectedBookingId]);
+
   const relevantBookings = useMemo(() => {
+    const pinnedSet = new Set(pinnedCompletedIds);
     return bookings
       .filter((b) => {
         const s = sessionByBookingId[b.bookingId];
         if (isBookingCancelledOrClosed(b.status)) return false;
-        if (b.status === "COMPLETED" || b.status === "completed") return false;
-        if (s?.status === "COMPLETED" || s?.status === "CANCELLED" || s?.status === "EXPIRED") {
+        const isCompleted =
+          b.status === "COMPLETED" ||
+          b.status === "completed" ||
+          s?.status === "COMPLETED";
+        if (isCompleted) {
+          const isUnreviewed = !reviewedBookingIds?.has(b.bookingId);
+          return (
+            Boolean(s) &&
+            (pinnedSet.has(b.bookingId) ||
+              (b.bookingId === selectedBookingId && isUnreviewed))
+          );
+        }
+        if (s?.status === "CANCELLED" || s?.status === "EXPIRED") {
           return false;
         }
         return isBookingEligibleForMeeting(b.status) || Boolean(s);
@@ -115,11 +153,11 @@ export default function SeekerBlueLightTab({
       .sort((a, b) => {
         const sa = sessionByBookingId[a.bookingId];
         const sb = sessionByBookingId[b.bookingId];
-        const liveA = sa?.blueLightActive ? 1 : 0;
-        const liveB = sb?.blueLightActive ? 1 : 0;
+        const liveA = sa?.blueLightActive ? 2 : sa?.status === "COMPLETED" ? 1 : 0;
+        const liveB = sb?.blueLightActive ? 2 : sb?.status === "COMPLETED" ? 1 : 0;
         return liveB - liveA;
       });
-  }, [bookings, sessionByBookingId]);
+  }, [bookings, sessionByBookingId, pinnedCompletedIds, reviewedBookingIds, selectedBookingId]);
 
   const activeBooking = useMemo(() => {
     if (relevantBookings.length === 0) return null;
@@ -139,7 +177,8 @@ export default function SeekerBlueLightTab({
       (activeSession.blueLightActive ||
         activeSession.status === "ACTIVE_BLUE_LIGHT" ||
         activeSession.status === "END_REQUESTED" ||
-        activeSession.status === "DISPUTED")
+        activeSession.status === "DISPUTED" ||
+        activeSession.status === "COMPLETED")
   );
 
   // Showcase / Empty View when signed out or no confirmed/active booking yet
@@ -234,16 +273,18 @@ export default function SeekerBlueLightTab({
         </div>
       )}
 
-      {/* ACTIVE HANGOUT MODE */}
+      {/* ACTIVE OR JUST-COMPLETED HANGOUT MODE */}
       {isBlueLightLive && activeSession ? (
         <ActiveHangoutPanel
           booking={activeBooking}
           initialSession={activeSession}
           role="seeker"
           actorName={actorName}
+          alreadyReviewed={reviewedBookingIds?.has(activeBooking.bookingId)}
           embedded={true}
           onReplayIntro={() => onReplayMergingHands(activeBooking, activeSession)}
           onOpenReview={onOpenReview}
+          onOpenChat={onOpenChat}
         />
       ) : (
         /* UPCOMING CONFIRMED BOOKING — CODE SWAP RITUAL SCREEN */
@@ -298,6 +339,23 @@ export default function SeekerBlueLightTab({
                 {activeBooking.venue.split(",")[0]}
               </span>
             </div>
+
+            {onOpenChat &&
+              isPartnerPhotoUnlocked(activeSession?.status || activeBooking.status) && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audio.playClick();
+                      onOpenChat(activeBooking);
+                    }}
+                    className="min-h-[42px] px-5 py-2 rounded-full bg-[#19C37D] hover:bg-[#15b070] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Message {activeBooking.partnerName.split(" ")[0]} &amp; Plan</span>
+                  </button>
+                </div>
+              )}
           </section>
 
           {/* Code Exchange + Map */}

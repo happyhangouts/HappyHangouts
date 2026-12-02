@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Award,
@@ -8,26 +8,31 @@ import {
   Flag,
   Loader2,
   MapPin,
+  MessageCircle,
   Navigation,
   PhoneCall,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
-  Star,
   UserCheck,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { BookingRecord } from "../lib/bookings";
 import {
+  GuardianDispatchRecord,
   HangoutSessionRecord,
   getBluePointsForDuration,
+  markGuardianSosResolvedByReporter,
   raiseHangoutDispute,
   requestOrConfirmEndHangout,
   selfTestConfirmPeerEndHangout,
   subscribeHangoutSession,
+  subscribeMyReporterGuardianDispatches,
   toggleHangoutLocationSharing,
   triggerHangoutSos,
 } from "../lib/hangoutSessions";
 import BlueLightBeacon from "./BlueLightBeacon";
+import BlueLightFeedbackForm from "./BlueLightFeedbackForm";
 import { LOGO_IMAGE_PATH } from "./HappyHangoutsLogo";
 import VenueLocationMap from "./VenueLocationMap";
 import { audio } from "../utils/audio";
@@ -37,10 +42,12 @@ export interface ActiveHangoutPanelProps {
   initialSession: HangoutSessionRecord;
   role: "seeker" | "partner";
   actorName: string;
+  alreadyReviewed?: boolean;
   embedded?: boolean;
   onReplayIntro?: () => void;
   onClose?: () => void;
   onOpenReview?: (booking: BookingRecord) => void;
+  onOpenChat?: (booking: BookingRecord) => void;
 }
 
 function formatElapsed(ms: number): string {
@@ -56,12 +63,13 @@ export default function ActiveHangoutPanel({
   initialSession,
   role,
   actorName,
+  alreadyReviewed = false,
   embedded = false,
   onReplayIntro,
   onClose,
-  onOpenReview,
+  onOpenChat,
 }: ActiveHangoutPanelProps) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, userProfile, firebaseUser } = useAuth();
   const [session, setSession] = useState<HangoutSessionRecord>(initialSession);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [locationBusy, setLocationBusy] = useState(false);
@@ -70,6 +78,8 @@ export default function ActiveHangoutPanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [endingBusy, setEndingBusy] = useState(false);
   const [selfTestEndBusy, setSelfTestEndBusy] = useState(false);
+  const reviewSectionRef = useRef<HTMLDivElement | null>(null);
+  const wasCompletedRef = useRef(initialSession.status === "COMPLETED");
 
   const canSelfTest = Boolean(
     isAdmin || booking.partnerUid.startsWith("platform_partner_")
@@ -78,6 +88,10 @@ export default function ActiveHangoutPanel({
   const [showSosPanel, setShowSosPanel] = useState(false);
   const [sosDetails, setSosDetails] = useState("");
   const [sosBusy, setSosBusy] = useState(false);
+  const [myGuardianDispatches, setMyGuardianDispatches] = useState<
+    GuardianDispatchRecord[]
+  >([]);
+  const [resolvingSosBusy, setResolvingSosBusy] = useState(false);
 
   const [showDisputePanel, setShowDisputePanel] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
@@ -94,12 +108,39 @@ export default function ActiveHangoutPanel({
     });
   }, [booking?.bookingId]);
 
+  const currentReporterUid =
+    firebaseUser?.uid ||
+    (role === "seeker" ? session.seekerUid : session.partnerUid);
+
+  useEffect(() => {
+    if (!booking?.bookingId || !currentReporterUid) return;
+    return subscribeMyReporterGuardianDispatches(
+      booking.bookingId,
+      currentReporterUid,
+      setMyGuardianDispatches
+    );
+  }, [booking?.bookingId, currentReporterUid]);
+
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
   const isCompleted = session.status === "COMPLETED";
+
+  useEffect(() => {
+    if (isCompleted && !wasCompletedRef.current) {
+      wasCompletedRef.current = true;
+      window.setTimeout(() => {
+        reviewSectionRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 120);
+    } else if (!isCompleted) {
+      wasCompletedRef.current = false;
+    }
+  }, [isCompleted]);
   const isCancelled =
     session.status === "CANCELLED" || session.status === "EXPIRED";
   const isDisputed = session.status === "DISPUTED";
@@ -255,18 +296,26 @@ export default function ActiveHangoutPanel({
 
     const sendNow = async (coords?: { lat: number; lng: number } | null) => {
       try {
-        await triggerHangoutSos({
+        const res = await triggerHangoutSos({
           session,
           actorName,
           details:
             sosDetails.trim() ||
             "Emergency SOS triggered from Active Hangout screen.",
           coords,
+          contact: {
+            phone: userProfile?.phone,
+            email: userProfile?.email || firebaseUser?.email || undefined,
+            emergencyContact: userProfile?.emergencyContact,
+            city: userProfile?.city,
+          },
         });
         setShowSosPanel(false);
         setSosDetails("");
         setStatusMsg(
-          "SOS Alert sent to Happy Hangouts Safety Admins and your peer. Call 112 immediately if in immediate danger."
+          res.guardiansNotifiedCount > 0
+            ? `SOS Alert sent! Your live location & contact details were shared with ${res.guardiansNotifiedCount} nearby Blue Light Guardians in ${res.city}, Safety Admins, and your hangout peer.`
+            : "SOS Alert sent with your location & contact details to Safety Admins and your hangout peer. Call 112 immediately if in immediate danger."
         );
       } catch (err: any) {
         setErrorMsg(err?.message || "Failed to dispatch SOS alert.");
@@ -368,6 +417,48 @@ export default function ActiveHangoutPanel({
         </div>
       )}
 
+      {/* Open Review & 1-5 Blue Lights Feedback Section immediately when Hangout Ends */}
+      {isCompleted && (
+        <div
+          ref={reviewSectionRef}
+          className="rounded-3xl bg-white border-2 border-[#3DAAFC]/60 shadow-[0_18px_45px_-16px_rgba(10,46,184,0.35)] p-5 sm:p-6 space-y-4"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#0A2EB8]">
+                <span className="w-2 h-2 rounded-full bg-[#3DAAFC] shadow-[0_0_8px_#3DAAFC]" />
+                Hangout Ended · Review Open
+              </span>
+              <h4 className="font-display text-lg sm:text-xl font-extrabold text-[#0B1230] mt-0.5">
+                Rate Your Hangout with {peerName}
+              </h4>
+              <p className="text-xs text-[#475569] mt-0.5">
+                +{session.bluePointsAwarded} Blue Points unlocked ·{" "}
+                {role === "partner"
+                  ? `Payout ₹${booking.partnerPayoutInr} queued`
+                  : "Verified hangout recorded"}
+              </p>
+            </div>
+            <Award className="w-6 h-6 text-[#19C37D] shrink-0" />
+          </div>
+
+          <BlueLightFeedbackForm
+            booking={booking}
+            role={role}
+            actorName={actorName}
+            alreadySubmitted={alreadyReviewed}
+            compact
+            onSubmitted={() =>
+              setStatusMsg(
+                "1–5 Blue Lights feedback sent! Thank you for keeping Happy Hangouts glowing."
+              )
+            }
+            onDoneAction={onClose}
+            doneActionLabel={onClose ? "Close Hangout Screen" : "Done"}
+          />
+        </div>
+      )}
+
       {/* Elapsed Timer + Start Time */}
       <div className="rounded-2xl bg-[#F3F7FF] border border-[#0A2EB8]/15 p-4 flex items-center justify-between gap-3">
         <div>
@@ -430,6 +521,20 @@ export default function ActiveHangoutPanel({
             </p>
           </div>
         </div>
+
+        {onOpenChat && !isCancelled && (
+          <button
+            type="button"
+            onClick={() => {
+              audio.playClick();
+              onOpenChat(booking);
+            }}
+            className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#0A2EB8] hover:bg-[#011C92] text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <MessageCircle className="w-3.5 h-3.5" />
+            <span>Message {peerName.split(" ")[0]} in Happy Hangouts</span>
+          </button>
+        )}
       </div>
 
       {/* Live Meeting Location Map */}
@@ -536,9 +641,9 @@ export default function ActiveHangoutPanel({
 
       {/* Completion Summary or Mutual End Hangout Control */}
       {isCompleted ? (
-        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-3">
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Award className="w-5 h-5 text-[#19C37D]" />
+            <Award className="w-5 h-5 text-[#19C37D] shrink-0" />
             <div>
               <p className="text-sm font-extrabold text-[#0B1230]">
                 Hangout Successfully Completed!
@@ -551,20 +656,18 @@ export default function ActiveHangoutPanel({
               </p>
             </div>
           </div>
-
-          {role === "seeker" && onOpenReview && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose?.();
-                onOpenReview(booking);
-              }}
-              className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <Star className="w-4 h-4" />
-              <span>Rate &amp; Review Your Hangout</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() =>
+              reviewSectionRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              })
+            }
+            className="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-xs font-extrabold text-[#0A2EB8] hover:bg-[#F3F7FF] cursor-pointer shrink-0"
+          >
+            Jump to Review ↑
+          </button>
         </div>
       ) : isDisputed ? (
         <div className="rounded-2xl bg-amber-50 border border-amber-300 p-4 space-y-2 text-xs">
@@ -582,7 +685,9 @@ export default function ActiveHangoutPanel({
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950 space-y-2.5">
               <div className="flex items-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin text-amber-700 shrink-0" />
-                <span>Waiting for the other participant to confirm completion.</span>
+                <span>
+                  Waiting for {peerName} to confirm ending. Your 1–5 Blue Lights review section will open automatically right after!
+                </span>
               </div>
               {canSelfTest && (
                 <button
@@ -596,7 +701,7 @@ export default function ActiveHangoutPanel({
                   ) : (
                     <Sparkles className="w-4 h-4" />
                   )}
-                  <span>Self-Test: Confirm Peer End Hangout</span>
+                  <span>Self-Test: Confirm Peer End &amp; Open Review</span>
                 </button>
               )}
             </div>
@@ -667,9 +772,70 @@ export default function ActiveHangoutPanel({
         </div>
       ) : null}
 
-      {/* SOS Emergency Safety Bar */}
+      {/* SOS Emergency Safety Bar & Blue Light Guardian Response Tracker */}
       {!isCompleted && !isCancelled && (
-        <div>
+        <div className="space-y-3">
+          {myGuardianDispatches.some(
+            (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
+          ) && (
+            <div className="rounded-2xl bg-rose-50 border-2 border-rose-300 p-4 space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-extrabold text-rose-900">
+                  <ShieldCheck className="w-4 h-4 text-rose-600" />
+                  <span>
+                    Blue Light Guardians Alerted (
+                    {
+                      myGuardianDispatches.filter(
+                        (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
+                      ).length
+                    }{" "}
+                    nearby)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={resolvingSosBusy}
+                  onClick={async () => {
+                    setResolvingSosBusy(true);
+                    try {
+                      await markGuardianSosResolvedByReporter(myGuardianDispatches);
+                      setStatusMsg(
+                        "Marked your SOS alert safe for nearby Blue Light Guardians."
+                      );
+                    } finally {
+                      setResolvingSosBusy(false);
+                    }
+                  }}
+                  className="px-3 py-1 rounded-full bg-white border border-rose-300 text-rose-800 font-bold hover:bg-rose-100 cursor-pointer"
+                >
+                  {resolvingSosBusy ? "Updating..." : "I'm Safe Now"}
+                </button>
+              </div>
+              <p className="text-[11px] text-rose-900">
+                Your live location, venue, and verified contact info are active with nearby Blue Light Guardians.
+              </p>
+              <div className="space-y-1.5">
+                {myGuardianDispatches
+                  .filter((d) => d.status === "RESPONDING")
+                  .map((d) => (
+                    <div
+                      key={d.dispatchId}
+                      className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <span className="font-extrabold">
+                        ✓ Guardian {d.guardianName} is Responding (On the way)
+                      </span>
+                      {d.guardianNote && (
+                        <span className="text-[11px] font-medium">
+                          “{d.guardianNote}”
+                        </span>
+                      )}
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
           {!showSosPanel ? (
             <button
               type="button"
@@ -680,7 +846,7 @@ export default function ActiveHangoutPanel({
               className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer"
             >
               <ShieldAlert className="w-4 h-4" />
-              <span>SOS Safety Assistance</span>
+              <span>SOS · Alert Nearby Blue Light Guardians</span>
             </button>
           ) : (
             <form
@@ -699,6 +865,21 @@ export default function ActiveHangoutPanel({
                 >
                   Cancel
                 </button>
+              </div>
+
+              <div className="rounded-xl bg-white border border-rose-200 p-3 text-[11px] text-rose-950 space-y-1">
+                <p className="font-extrabold text-rose-900">
+                  Instantly notifies nearby Blue Light Guardians &amp; Safety Admins
+                </p>
+                <p>
+                  Clicking send shares your <strong>live GPS location</strong>,{" "}
+                  <strong>venue ({session.venue})</strong>,{" "}
+                  <strong>phone ({userProfile?.phone || "on file"})</strong>
+                  {userProfile?.emergencyContact
+                    ? `, and emergency contact (${userProfile.emergencyContact})`
+                    : ""}
+                  {" "}with verified nearby Blue Light Guardians so local help can reach you fast.
+                </p>
               </div>
 
               <div className="flex flex-wrap gap-2 text-xs">
@@ -723,7 +904,7 @@ export default function ActiveHangoutPanel({
                 maxLength={350}
                 value={sosDetails}
                 onChange={(e) => setSosDetails(e.target.value)}
-                placeholder="Optional note for Safety Team (e.g. Gate 2, need help)"
+                placeholder="Optional note for Guardians & Safety Team (e.g. Gate 2, need help)"
                 className="w-full text-xs"
               />
 
@@ -732,7 +913,9 @@ export default function ActiveHangoutPanel({
                 disabled={sosBusy}
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs cursor-pointer"
               >
-                {sosBusy ? "Dispatching SOS..." : "Send Live SOS Alert Now"}
+                {sosBusy
+                  ? "Sharing Location & Alerting Guardians..."
+                  : "Send SOS to Nearby Blue Light Guardians"}
               </button>
             </form>
           )}

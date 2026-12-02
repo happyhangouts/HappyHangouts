@@ -15,8 +15,10 @@ interface ActiveHangoutModalProps {
   initialSession: HangoutSessionRecord | null;
   role: "seeker" | "partner";
   actorName: string;
+  alreadyReviewed?: boolean;
   onClose: () => void;
   onOpenReview?: (booking: BookingRecord) => void;
+  onOpenChat?: (booking: BookingRecord) => void;
 }
 
 export default function ActiveHangoutModal({
@@ -25,8 +27,10 @@ export default function ActiveHangoutModal({
   initialSession,
   role,
   actorName,
+  alreadyReviewed = false,
   onClose,
   onOpenReview,
+  onOpenChat,
 }: ActiveHangoutModalProps) {
   const [session, setSession] = useState<HangoutSessionRecord | null>(
     initialSession
@@ -102,9 +106,11 @@ export default function ActiveHangoutModal({
             initialSession={session}
             role={role}
             actorName={actorName}
+            alreadyReviewed={alreadyReviewed}
             embedded={false}
             onClose={onClose}
             onOpenReview={onOpenReview}
+            onOpenChat={onOpenChat}
           />
         </div>
       </div>

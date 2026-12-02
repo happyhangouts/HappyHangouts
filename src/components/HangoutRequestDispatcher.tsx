@@ -93,7 +93,7 @@ export default function HangoutRequestDispatcher({
               Request Sent
             </h3>
             <p className="text-sm text-[#475569] leading-relaxed">
-              Sent to <strong className="text-[#0B1230]">{activePartnerName}</strong>. Photo unlocks once they accept.
+              Sent to <strong className="text-[#0B1230]">{activePartnerName}</strong>. Photo, full profile &amp; live chat unlock once they accept.
             </p>
           </div>
         </div>
@@ -122,9 +122,16 @@ export default function HangoutRequestDispatcher({
           </div>
 
           <div className="py-3.5 flex items-baseline justify-between gap-4">
-            <dt className="text-xs font-medium text-[#64748B] shrink-0">Total</dt>
-            <dd className="font-display font-extrabold text-[#0B1230] tabular-nums text-right">
-              {durationLabel} · ₹{durationPrice}
+            <dt className="text-xs font-medium text-[#64748B] shrink-0">
+              Companion Time
+            </dt>
+            <dd className="text-right">
+              <span className="font-display font-extrabold text-[#0B1230] tabular-nums block">
+                {durationLabel} · ₹{durationPrice}
+              </span>
+              <span className="text-[11px] text-[#64748B] block">
+                Venue entry, court &amp; food bills separate
+              </span>
             </dd>
           </div>
 

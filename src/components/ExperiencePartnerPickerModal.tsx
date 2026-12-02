@@ -9,6 +9,7 @@ import {
   Lock,
   MapPin,
   ShieldCheck,
+  SlidersHorizontal,
   Star,
   X,
 } from "lucide-react";
@@ -87,6 +88,7 @@ export default function ExperiencePartnerPickerModal({
   const [sortBy, setSortBy] = useState<SortKey>("reviews");
   const [previewCurated, setPreviewCurated] = useState<CompanionProfile | null>(null);
   const [showPreviewReviews, setShowPreviewReviews] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
   const [expandedCardReviews, setExpandedCardReviews] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
@@ -561,7 +563,9 @@ export default function ExperiencePartnerPickerModal({
 
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
-                  <p className="text-[11px] font-semibold text-[#64748B]">Your chosen budget</p>
+                  <p className="text-[11px] font-semibold text-[#64748B]">
+                    Companion time rate (venue &amp; court bills separate)
+                  </p>
                   <p className="font-display text-2xl font-extrabold text-[#0B1230] tabular-nums mt-0.5">
                     ₹{curatedDurationPrice}{" "}
                     <span className="text-xs font-semibold text-[#64748B]">
@@ -593,134 +597,219 @@ export default function ExperiencePartnerPickerModal({
         ) : (
           /* Partner Discovery Filter + Ranked List */
           <div className="p-6 sm:p-7 overflow-y-auto space-y-6">
-            {/* Compact Seeker Filter Row — Location, Hub, Time Slot, Rating & Sort */}
+            {/* Sleek Mobile-First Filter Bar: Horizontal Scrollable Chips + Collapsible Advanced Drawer */}
             <div className="space-y-3 pb-4 border-b border-[#0B1230]/8">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <select
-                  aria-label="City filter"
-                  value={locationScope}
-                  onChange={(e) => {
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-[#475569] truncate">
+                  {locationScope === "matching_city"
+                    ? experience.city
+                    : locationScope === "all"
+                    ? "All NCR"
+                    : locationScope}{" "}
+                  · {chosenDuration} · Companion time only
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
                     audio.playClick();
-                    const nextScope = e.target.value as LocationScope;
-                    setLocationScope(nextScope);
-                    setHubFilter("all");
+                    setShowFilters((prev) => !prev);
                   }}
-                  className="text-xs bg-white"
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors ${
+                    showFilters ||
+                    hubFilter !== "all" ||
+                    timeSlotFilter !== "all" ||
+                    minRatingFilter > 0
+                      ? "bg-[#0A2EB8] text-white"
+                      : "bg-[#F3F7FF] text-[#0B1230] border border-[#0A2EB8]/15"
+                  }`}
                 >
-                  <option value="matching_city">{experience.city}</option>
-                  <option value="all">All NCR</option>
-                  <option value="Gurugram">Gurugram</option>
-                  <option value="Delhi">Delhi</option>
-                </select>
-
-                <select
-                  aria-label="Meetup spot filter"
-                  value={hubFilter}
-                  onChange={(e) => {
-                    audio.playClick();
-                    setHubFilter(e.target.value);
-                  }}
-                  className="text-xs bg-white"
-                >
-                  <option value="all">Any public spot</option>
-                  {hubOptions.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="Time slot filter"
-                  value={timeSlotFilter}
-                  onChange={(e) => {
-                    audio.playClick();
-                    setTimeSlotFilter(e.target.value as SeekerTimeSlotFilter);
-                  }}
-                  className="text-xs bg-white"
-                >
-                  {SEEKER_TIME_SLOTS.map((slot) => (
-                    <option key={slot.id} value={slot.id}>
-                      {slot.label}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="Sort partners"
-                  value={sortBy}
-                  onChange={(e) => {
-                    audio.playClick();
-                    setSortBy(e.target.value as SortKey);
-                  }}
-                  className="text-xs bg-white"
-                >
-                  <option value="reviews">Top rated &amp; reviewed</option>
-                  <option value="recommended">Best match</option>
-                  <option value="availability">Open slots</option>
-                  <option value="price_asc">Lowest price</option>
-                </select>
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>
+                    Filters
+                    {(hubFilter !== "all" ? 1 : 0) +
+                      (timeSlotFilter !== "all" ? 1 : 0) +
+                      (minRatingFilter > 0 ? 1 : 0) >
+                    0
+                      ? ` (${
+                          (hubFilter !== "all" ? 1 : 0) +
+                          (timeSlotFilter !== "all" ? 1 : 0) +
+                          (minRatingFilter > 0 ? 1 : 0)
+                        })`
+                      : ""}
+                  </span>
+                </button>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <select
-                    aria-label="Minimum rating"
-                    value={minRatingFilter}
-                    onChange={(e) => {
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+                {(
+                  [
+                    { id: "matching_city", label: experience.city },
+                    { id: "all", label: "All NCR" },
+                    { id: "Gurugram", label: "Gurugram" },
+                    { id: "Delhi", label: "Delhi" },
+                  ] as { id: LocationScope; label: string }[]
+                ).map((loc) => (
+                  <button
+                    key={loc.id}
+                    type="button"
+                    onClick={() => {
                       audio.playClick();
-                      setMinRatingFilter(Number(e.target.value));
+                      setLocationScope(loc.id);
+                      setHubFilter("all");
                     }}
-                    className="text-xs bg-white"
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                      locationScope === loc.id
+                        ? "bg-[#0B1230] text-white shadow-xs"
+                        : "bg-[#F3F7FF] text-[#0B1230] border border-[#0A2EB8]/12"
+                    }`}
                   >
-                    <option value={0}>Any rating</option>
-                    <option value={4.5}>4.5+ ★</option>
-                    <option value={4.8}>4.8+ ★</option>
-                  </select>
+                    {loc.label}
+                  </button>
+                ))}
 
-                  <select
-                    aria-label="Session duration"
-                    value={chosenDuration}
-                    onChange={(e) => {
+                <span className="h-5 w-px bg-[#0B1230]/12 shrink-0" />
+
+                {(
+                  [
+                    { id: "30m", label: "30m · ₹99" },
+                    { id: "1h", label: "1h · ₹199" },
+                    { id: "2h", label: "2h · ₹449" },
+                    { id: "3h", label: "3h · ₹649" },
+                  ] as { id: HangoutDurationKey; label: string }[]
+                ).map((dur) => (
+                  <button
+                    key={dur.id}
+                    type="button"
+                    onClick={() => {
                       audio.playClick();
-                      setChosenDuration(e.target.value as HangoutDurationKey);
+                      setChosenDuration(dur.id);
                     }}
-                    className="text-xs font-bold text-[#0A2EB8] bg-white tabular-nums"
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 tabular-nums cursor-pointer transition-all ${
+                      chosenDuration === dur.id
+                        ? "bg-[#0A2EB8] text-white shadow-xs"
+                        : "bg-white text-[#0B1230] border border-[#0B1230]/12"
+                    }`}
                   >
-                    <option value="30m">30 min · ₹99</option>
-                    <option value="1h">1 hr · ₹199</option>
-                    <option value="2h">2 hrs · ₹449</option>
-                    <option value="3h">3 hrs · ₹649</option>
-                  </select>
-                </div>
+                    {dur.label}
+                  </button>
+                ))}
 
-                <div className="flex items-center gap-3 text-xs font-semibold text-[#475569]">
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={womenOnlyFilter}
-                      onChange={(e) => {
-                        audio.playClick();
-                        setWomenOnlyFilter(e.target.checked);
-                      }}
-                      className="w-4 h-4 accent-[#0A2EB8]"
-                    />
-                    <span>Women-Only</span>
-                  </label>
-                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={onlyWithOpenSlots}
-                      onChange={(e) => {
-                        audio.playClick();
-                        setOnlyWithOpenSlots(e.target.checked);
-                      }}
-                      className="w-4 h-4 accent-[#19C37D]"
-                    />
-                    <span>Live slots only</span>
-                  </label>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setWomenOnlyFilter((prev) => !prev);
+                  }}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                    womenOnlyFilter
+                      ? "bg-[#011C92] text-[#FFC83D]"
+                      : "bg-white text-[#475569] border border-[#0B1230]/12"
+                  }`}
+                >
+                  Women-Only
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setOnlyWithOpenSlots((prev) => !prev);
+                  }}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-all ${
+                    onlyWithOpenSlots
+                      ? "bg-[#19C37D] text-white"
+                      : "bg-white text-[#475569] border border-[#0B1230]/12"
+                  }`}
+                >
+                  Live slots only
+                </button>
               </div>
+
+              {showFilters && (
+                <div className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#475569] block mb-1">
+                      Meetup Hub
+                    </span>
+                    <select
+                      aria-label="Meetup spot filter"
+                      value={hubFilter}
+                      onChange={(e) => {
+                        audio.playClick();
+                        setHubFilter(e.target.value);
+                      }}
+                      className="w-full min-h-[40px] text-xs bg-white rounded-xl"
+                    >
+                      <option value="all">Any public spot</option>
+                      {hubOptions.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#475569] block mb-1">
+                      Time Slot
+                    </span>
+                    <select
+                      aria-label="Time slot filter"
+                      value={timeSlotFilter}
+                      onChange={(e) => {
+                        audio.playClick();
+                        setTimeSlotFilter(e.target.value as SeekerTimeSlotFilter);
+                      }}
+                      className="w-full min-h-[40px] text-xs bg-white rounded-xl"
+                    >
+                      {SEEKER_TIME_SLOTS.map((slot) => (
+                        <option key={slot.id} value={slot.id}>
+                          {slot.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#475569] block mb-1">
+                      Min Rating
+                    </span>
+                    <select
+                      aria-label="Minimum rating"
+                      value={minRatingFilter}
+                      onChange={(e) => {
+                        audio.playClick();
+                        setMinRatingFilter(Number(e.target.value));
+                      }}
+                      className="w-full min-h-[40px] text-xs bg-white rounded-xl"
+                    >
+                      <option value={0}>Any rating</option>
+                      <option value={4.5}>4.5+ ★</option>
+                      <option value={4.8}>4.8+ ★</option>
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#475569] block mb-1">
+                      Sort By
+                    </span>
+                    <select
+                      aria-label="Sort partners"
+                      value={sortBy}
+                      onChange={(e) => {
+                        audio.playClick();
+                        setSortBy(e.target.value as SortKey);
+                      }}
+                      className="w-full min-h-[40px] text-xs bg-white rounded-xl"
+                    >
+                      <option value="reviews">Top rated &amp; reviewed</option>
+                      <option value="recommended">Best match</option>
+                      <option value="availability">Open slots</option>
+                      <option value="price_asc">Lowest price</option>
+                    </select>
+                  </label>
+                </div>
+              )}
             </div>
 
             {/* Live Verified Partners Section */}
@@ -823,12 +912,17 @@ export default function ExperiencePartnerPickerModal({
                           </div>
 
                           <div className="pt-3 border-t border-[#0B1230]/8 flex items-center justify-between gap-2">
-                            <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums">
-                              ₹{rateInr}{" "}
-                              <span className="text-[11px] font-medium text-[#64748B]">
-                                / {chosenDuration}
+                            <div>
+                              <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
+                                ₹{rateInr}{" "}
+                                <span className="text-[11px] font-medium text-[#64748B]">
+                                  / {chosenDuration}
+                                </span>
                               </span>
-                            </span>
+                              <span className="text-[10px] text-[#64748B] block">
+                                Companion time · venue separate
+                              </span>
+                            </div>
                             <button
                               type="button"
                               onClick={() => {
@@ -945,12 +1039,17 @@ export default function ExperiencePartnerPickerModal({
                         </div>
 
                         <div className="pt-3 border-t border-[#0B1230]/8 flex items-center justify-between gap-2">
-                          <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums">
-                            ₹{curatedDurationPrice}{" "}
-                            <span className="text-[11px] font-medium text-[#64748B]">
-                              / {chosenDuration}
+                          <div>
+                            <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
+                              ₹{curatedDurationPrice}{" "}
+                              <span className="text-[11px] font-medium text-[#64748B]">
+                                / {chosenDuration}
+                              </span>
                             </span>
-                          </span>
+                            <span className="text-[10px] text-[#64748B] block">
+                              Companion time · court/venue separate
+                            </span>
+                          </div>
                           <button
                             type="button"
                             onClick={() => {

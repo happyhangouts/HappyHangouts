@@ -41,6 +41,8 @@ interface SeekerProfileTabProps {
   notifications: NotificationRecord[];
   onOpenAuth: (mode: "signin" | "signup", defaultRole?: "seeker" | "partner") => void;
   onOpenPartnerPortal: () => void;
+  onSwitchRole?: () => void;
+  isolatedSeekerMode?: boolean;
   onOpenAdminPortal?: () => void;
 }
 
@@ -49,6 +51,8 @@ export default function SeekerProfileTab({
   notifications,
   onOpenAuth,
   onOpenPartnerPortal,
+  onSwitchRole,
+  isolatedSeekerMode = false,
   onOpenAdminPortal,
 }: SeekerProfileTabProps) {
   const {
@@ -197,27 +201,42 @@ export default function SeekerProfileTab({
           </div>
         </div>
 
-        {/* Partner Switch Card */}
-        <div className="rounded-3xl bg-gradient-to-br from-[#011C92] to-[#0A2EB8] text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-[#FFC83D]">
-              Earn Hosting Experiences
+        {/* Partner Switch Card (hidden in isolated Seeker mode to keep roles clean) */}
+        {isolatedSeekerMode && onSwitchRole ? (
+          <div className="rounded-3xl bg-white border border-[#0A2EB8]/15 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-[#475569]">
+              Want to host activities instead? Switch role anytime — one KYC covers both modes.
             </p>
-            <h2 className="font-display text-xl font-extrabold">
-              Become a Verified Hangout Partner
-            </h2>
-            <p className="text-xs text-white/80">
-              Take home ₹89 (30m), ₹179 (1h), ₹404 (2h), or ₹584 (3h) per session with Blue Light safety protection.
-            </p>
+            <button
+              type="button"
+              onClick={onSwitchRole}
+              className="min-h-[42px] px-4 py-2 rounded-full border border-[#0A2EB8]/25 text-[#0A2EB8] font-bold text-xs cursor-pointer shrink-0 hover:bg-[#F3F7FF]"
+            >
+              Switch Role →
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onOpenPartnerPortal}
-            className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer shrink-0"
-          >
-            Open Partner Portal →
-          </button>
-        </div>
+        ) : (
+          <div className="rounded-3xl bg-gradient-to-br from-[#011C92] to-[#0A2EB8] text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#FFC83D]">
+                Earn Hosting Experiences
+              </p>
+              <h2 className="font-display text-xl font-extrabold">
+                Become a Verified Hangout Partner
+              </h2>
+              <p className="text-xs text-white/80">
+                Take home ₹89 (30m), ₹179 (1h), ₹404 (2h), or ₹584 (3h) per session with Blue Light safety protection.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenPartnerPortal}
+              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer shrink-0"
+            >
+              Open Partner Portal →
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -257,14 +276,25 @@ export default function SeekerProfileTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenPartnerPortal}
-            className="min-h-[40px] px-4 py-2 rounded-full bg-[#F3F7FF] hover:bg-blue-100/70 text-[#0A2EB8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Briefcase className="w-3.5 h-3.5" />
-            <span>Partner Portal</span>
-          </button>
+          {isolatedSeekerMode && onSwitchRole ? (
+            <button
+              type="button"
+              onClick={onSwitchRole}
+              className="min-h-[40px] px-4 py-2 rounded-full bg-[#F3F7FF] hover:bg-blue-100/70 text-[#0A2EB8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Switch Role</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenPartnerPortal}
+              className="min-h-[40px] px-4 py-2 rounded-full bg-[#F3F7FF] hover:bg-blue-100/70 text-[#0A2EB8] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Partner Portal</span>
+            </button>
+          )}
 
           {isAdmin && onOpenAdminPortal && (
             <button
@@ -437,13 +467,22 @@ export default function SeekerProfileTab({
               </h2>
               <p className="text-xs text-[#475569]">
                 {userProfile?.kycVerified
-                  ? "Identity Verified ✓"
+                  ? "KYC Synced Internally ✓ (Covers Seeker & Partner)"
                   : userProfile?.govtIdLast4
-                  ? "Submitted · Pending Admin Review"
-                  : "Optional until your first meetup · Verify ID once"}
+                  ? "Submitted · Syncs across Seeker & Partner once approved"
+                  : "Verify ID once — works for both Seeker & Partner"}
               </p>
             </div>
           </div>
+
+          {userProfile?.kycVerified && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-950 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#19C37D] shrink-0" />
+              <span>
+                KYC Synced Internally ✓ — Your verification is valid across both Hangout Seeker and Hangout Partner roles.
+              </span>
+            </div>
+          )}
 
           {kycMsg && (
             <div className="p-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/20 text-xs font-semibold text-[#0B1230]">

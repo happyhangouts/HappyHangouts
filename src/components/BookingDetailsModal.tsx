@@ -3,6 +3,7 @@ import {
   Calendar,
   CheckCircle2,
   MapPin,
+  MessageCircle,
   Navigation,
   Radio,
   ShieldCheck,
@@ -18,16 +19,19 @@ import {
 } from "../lib/hangoutSessions";
 import BlueLightBeacon from "./BlueLightBeacon";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
+import { HangoutChatPartnerInfo } from "./HangoutChatDrawer";
 import { audio } from "../utils/audio";
 
 interface BookingDetailsModalProps {
   booking: BookingRecord | null;
   linkedSession?: HangoutSessionRecord;
   partnerPhotoUrl?: string;
+  partnerInfo?: HangoutChatPartnerInfo;
   alreadyReviewed?: boolean;
   busy?: boolean;
   canAutoAccept?: boolean;
   onAutoAcceptBooking?: (booking: BookingRecord) => void;
+  onOpenChat?: (booking: BookingRecord) => void;
   onClose: () => void;
   onOpenBlueLight: (booking: BookingRecord) => void;
   onCancelBooking: (booking: BookingRecord) => void;
@@ -38,10 +42,12 @@ export default function BookingDetailsModal({
   booking,
   linkedSession,
   partnerPhotoUrl,
+  partnerInfo,
   alreadyReviewed = false,
   busy = false,
   canAutoAccept = false,
   onAutoAcceptBooking,
+  onOpenChat,
   onClose,
   onOpenBlueLight,
   onCancelBooking,
@@ -184,9 +190,14 @@ export default function BookingDetailsModal({
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#0B1230]/8">
-              <span className="text-[#475569]">Total Fee</span>
-              <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums">
+            <div className="flex items-start justify-between gap-2 pt-2 border-t border-[#0B1230]/8">
+              <div>
+                <span className="text-[#475569] block">Companion Time Fee</span>
+                <span className="text-[10px] text-[#64748B]">
+                  Court charges, entry tickets &amp; food bills separate
+                </span>
+              </div>
+              <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums shrink-0">
                 ₹{booking.chargedPriceInr}
               </span>
             </div>
@@ -211,8 +222,50 @@ export default function BookingDetailsModal({
             )}
           </div>
 
+          {/* Unlocked Partner Profile Info & Chat */}
+          {isPartnerPhotoUnlocked(linkedSession?.status || booking.status) && partnerInfo && (
+            <div className="rounded-2xl bg-[#F3F7FF] border border-[#0A2EB8]/15 p-4 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-display text-sm font-extrabold text-[#0B1230]">
+                  {partnerInfo.name} · Profile Unlocked
+                </span>
+                {typeof partnerInfo.rating === "number" && (
+                  <span className="inline-flex items-center gap-1 font-bold text-[#0A2EB8]">
+                    <Star className="w-3.5 h-3.5 fill-[#FFC83D] text-[#FFC83D]" />
+                    {partnerInfo.rating.toFixed(1)}
+                  </span>
+                )}
+              </div>
+              {partnerInfo.bio && (
+                <p className="text-xs text-[#475569] leading-relaxed">{partnerInfo.bio}</p>
+              )}
+              {partnerInfo.skills && partnerInfo.skills.length > 0 && (
+                <p className="text-[11px] font-semibold text-[#0A2EB8]">
+                  {partnerInfo.skills.slice(0, 4).join(" · ")}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Primary Actions */}
           <div className="space-y-2.5 pt-1">
+            {isPartnerPhotoUnlocked(linkedSession?.status || booking.status) &&
+              !isCancelled &&
+              onOpenChat && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    onClose();
+                    onOpenChat(booking);
+                  }}
+                  className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#19C37D] hover:bg-[#15b070] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>Chat with {booking.partnerName}</span>
+                </button>
+              )}
+
             {(booking.status === "pending" || booking.status === "REQUESTED") &&
               canAutoAccept &&
               onAutoAcceptBooking && (
@@ -261,17 +314,17 @@ export default function BookingDetailsModal({
                   onClose();
                   onReviewBooking(booking);
                 }}
-                className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[46px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#0A2EB8] to-[#3DAAFC] hover:from-[#011C92] hover:to-[#0A2EB8] text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
               >
-                <Star className="w-4 h-4" />
-                <span>Rate &amp; Review {booking.partnerName}</span>
+                <span className="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
+                <span>Rate with 1–5 Blue Lights</span>
               </button>
             )}
 
             {isCompleted && alreadyReviewed && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-center inline-flex items-center justify-center gap-1.5 w-full">
-                <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
-                <span>You rated this hangout!</span>
+              <div className="p-3 rounded-xl bg-[#EBF4FF] border border-[#3DAAFC]/40 text-[#011C92] font-bold text-center inline-flex items-center justify-center gap-1.5 w-full">
+                <CheckCircle2 className="w-4 h-4 text-[#0A2EB8]" />
+                <span>Blue Light feedback sent!</span>
               </div>
             )}
 

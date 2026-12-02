@@ -5,6 +5,7 @@ import {
   Clock,
   CreditCard,
   MapPin,
+  MessageCircle,
   Receipt,
   ShieldCheck,
   Star,
@@ -13,6 +14,7 @@ import {
 import { useAuth } from "../contexts/AuthContext";
 import {
   BookingRecord,
+  isPartnerPhotoUnlocked,
   subscribeSeekerBookings,
   updateBookingStatus,
 } from "../lib/bookings";
@@ -43,6 +45,12 @@ import BlueLightTrustStrip from "./BlueLightTrustStrip";
 import MeetingVerificationCard from "./MeetingVerificationCard";
 import MergingHandsAnimationModal from "./MergingHandsAnimationModal";
 import ActiveHangoutModal from "./ActiveHangoutModal";
+import HangoutChatDrawer, {
+  HangoutChatContext,
+  HangoutChatPartnerInfo,
+} from "./HangoutChatDrawer";
+import PartnerPhotoBadge from "./PartnerPhotoBadge";
+import { getCanonicalChatThreadId } from "../lib/chat";
 import { audio } from "../utils/audio";
 
 interface SeekerBookingsModalProps {
@@ -77,6 +85,7 @@ export default function SeekerBookingsModal({
     booking: BookingRecord;
     session: HangoutSessionRecord;
   } | null>(null);
+  const [activeChat, setActiveChat] = useState<HangoutChatContext | null>(null);
   const seenActivationIdsRef = useRef<Set<string>>(new Set());
   const hydratedRef = useRef(false);
 
@@ -131,6 +140,27 @@ export default function SeekerBookingsModal({
     for (const p of partners) map[p.partnerId] = p.displayName;
     return map;
   }, [partners]);
+
+  const partnerById = useMemo(() => {
+    const map: Record<string, PartnerProfileRecord> = {};
+    for (const p of partners) map[p.partnerId] = p;
+    return map;
+  }, [partners]);
+
+  const buildPartnerInfo = (partnerId: string, fallbackName: string): HangoutChatPartnerInfo => {
+    const p = partnerById[partnerId];
+    return {
+      name: p?.displayName || fallbackName,
+      photoUrl: p?.avatarUrl,
+      city: p?.city,
+      hubs: p?.hubs,
+      bio: p?.bio,
+      skills: p?.skills,
+      rating: p?.ratingAvg,
+      reviewCount: p?.reviewCount,
+      completedCount: p?.completedCount,
+    };
+  };
 
   const reviewedBookingIds = useMemo(
     () => new Set(myReviews.map((r) => r.bookingId)),
@@ -249,19 +279,43 @@ export default function SeekerBookingsModal({
                   const finalDate = req.proposedAltDate || req.requestedDate;
                   const finalTime = req.proposedAltTime || req.requestedStartTime;
                   const finalPrice = req.proposedAltPriceInr ?? req.proposedPriceInr;
+                  const pInfo = buildPartnerInfo(
+                    req.partnerId,
+                    partnerNameById[req.partnerId] || "Verified Partner"
+                  );
+                  const unlocked = isPartnerPhotoUnlocked(req.status);
 
                   return (
                     <div
                       key={req.requestId}
-                      className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-4 space-y-2 text-xs"
+                      className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-4 space-y-2.5 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold uppercase text-[#0A2EB8]">
-                          {req.status.replace(/_/g, " ")}
-                        </span>
-                        <span className="font-bold tabular-nums">
-                          ₹{finalPrice} · {req.durationMinutes} min
-                        </span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <PartnerPhotoBadge
+                            unlocked={unlocked}
+                            photoUrl={pInfo.photoUrl}
+                            name={pInfo.name}
+                            sizeClass="w-10 h-10"
+                          />
+                          <div className="min-w-0">
+                            <span className="font-bold uppercase text-[#0A2EB8] block">
+                              {req.status.replace(/_/g, " ")}
+                            </span>
+                            <span className="text-[11px] text-[#475569] truncate block">
+                              {pInfo.name}
+                              {!unlocked ? " · Photo unlocks on accept" : ""}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="font-bold tabular-nums block">
+                            ₹{finalPrice} · {req.durationMinutes} min
+                          </span>
+                          <span className="text-[10px] text-[#64748B]">
+                            Companion time only
+                          </span>
+                        </div>
                       </div>
                       <p className="font-display text-base font-bold text-[#0B1230]">
                         {req.activityTitle}
@@ -270,14 +324,46 @@ export default function SeekerBookingsModal({
                         {finalDate} at {finalTime} IST ·{" "}
                         {req.proposedAltLocation || req.location}
                       </p>
+                      {unlocked && pInfo.bio && (
+                        <p className="text-[11px] text-[#475569] bg-white/80 rounded-xl p-2.5">
+                          {pInfo.bio}
+                        </p>
+                      )}
                       {req.partnerNote && (
                         <p className="italic text-[#0B1230]">
                           Partner note: &ldquo;{req.partnerNote}&rdquo;
                         </p>
                       )}
 
-                      {(canApprove || isPaymentPending || canCancel) && (
+                      {(canApprove || isPaymentPending || canCancel || unlocked) && (
                         <div className="flex flex-wrap gap-2 pt-2 border-t border-[#0A2EB8]/10">
+                          {unlocked && firebaseUser && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                audio.playClick();
+                                setActiveChat({
+                                  threadId: getCanonicalChatThreadId({
+                                    requestId: req.requestId,
+                                  }),
+                                  seekerUid: req.seekerUid,
+                                  partnerUid: req.partnerUid,
+                                  seekerName: userProfile?.name || "Hangout Seeker",
+                                  partnerName: pInfo.name,
+                                  activityTitle: req.activityTitle,
+                                  venue: req.proposedAltLocation || req.location,
+                                  scheduleLabel: `${finalDate} · ${finalTime} IST`,
+                                  viewerRole: "seeker",
+                                  actorName: userProfile?.name || "Seeker",
+                                  partnerInfo: pInfo,
+                                });
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-[#0A2EB8] text-white font-bold inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>Open Chat</span>
+                            </button>
+                          )}
                           {canApprove && (
                             <button
                               type="button"
@@ -359,16 +445,55 @@ export default function SeekerBookingsModal({
                         </span>
                       </div>
 
-                      <div>
-                        <h4 className="font-display text-lg font-bold text-[#0B1230]">
-                          {b.experienceTitle}
-                        </h4>
-                        <p className="text-xs text-[#0B1230]/75 mt-0.5">
-                          {b.womenOnly
-                            ? `Female Hangout Partner: ${b.partnerName}`
-                            : `Hangout Partner: ${b.partnerName}`}{" "}
-                          · ₹{b.chargedPriceInr} · {b.durationLabel}
-                        </p>
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <PartnerPhotoBadge
+                            unlocked={isPartnerPhotoUnlocked(b.status)}
+                            photoUrl={buildPartnerInfo(b.partnerId, b.partnerName).photoUrl}
+                            name={b.partnerName}
+                            sizeClass="w-10 h-10"
+                          />
+                          <div className="min-w-0">
+                            <h4 className="font-display text-lg font-bold text-[#0B1230] truncate">
+                              {b.experienceTitle}
+                            </h4>
+                            <p className="text-xs text-[#0B1230]/75 mt-0.5 truncate">
+                              {b.womenOnly
+                                ? `Female Partner: ${b.partnerName}`
+                                : `Partner: ${b.partnerName}`}{" "}
+                              · ₹{b.chargedPriceInr} ({b.durationLabel} companion fee)
+                            </p>
+                          </div>
+                        </div>
+                        {firebaseUser && isPartnerPhotoUnlocked(b.status) && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              audio.playClick();
+                              const pInfo = buildPartnerInfo(b.partnerId, b.partnerName);
+                              setActiveChat({
+                                threadId: getCanonicalChatThreadId({
+                                  requestId: b.requestId,
+                                  bookingId: b.bookingId,
+                                }),
+                                seekerUid: b.seekerUid,
+                                partnerUid: b.partnerUid,
+                                seekerName: userProfile?.name || b.seekerName,
+                                partnerName: b.partnerName,
+                                activityTitle: b.experienceTitle,
+                                venue: b.venue,
+                                scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+                                viewerRole: "seeker",
+                                actorName: userProfile?.name || b.seekerName,
+                                partnerInfo: pInfo,
+                              });
+                            }}
+                            className="px-3 py-1.5 rounded-lg bg-[#0A2EB8] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Chat</span>
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap gap-3 text-xs text-[#0B1230]/75">
@@ -520,8 +645,19 @@ export default function SeekerBookingsModal({
         initialSession={activeHangoutPair?.session || null}
         role="seeker"
         actorName={userProfile?.name || "Seeker"}
+        alreadyReviewed={
+          activeHangoutPair
+            ? reviewedBookingIds.has(activeHangoutPair.booking.bookingId)
+            : false
+        }
         onClose={() => setActiveHangoutPair(null)}
         onOpenReview={(bk) => setReviewBooking(bk)}
+      />
+
+      <HangoutChatDrawer
+        chat={activeChat}
+        currentUid={firebaseUser?.uid || ""}
+        onClose={() => setActiveChat(null)}
       />
     </>
   );

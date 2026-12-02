@@ -24,6 +24,7 @@ import { BookingRequestRecord } from "./marketplace";
 import { buildNotificationDoc } from "./notifications";
 import { UserProfile } from "../contexts/AuthContext";
 import { BookingRecord } from "./bookings";
+import { safeFetchJson } from "./http";
 import { logAdminAction } from "./adminLogs";
 
 export type PaymentStatus =
@@ -101,15 +102,15 @@ async function getBearerHeaders(): Promise<Record<string, string>> {
 }
 
 export async function fetchPaymentGatewayConfig(): Promise<PaymentGatewayConfig> {
-  const res = await fetch("/api/payments/config");
-  if (!res.ok) {
+  const res = await safeFetchJson<PaymentGatewayConfig>("/api/payments/config");
+  if (!res.ok || !res.data) {
     return {
       gatewayMode: "server_verified",
       currency: "INR",
       instantCheckoutEnabled: true,
     };
   }
-  return (await res.json()) as PaymentGatewayConfig;
+  return res.data;
 }
 
 export async function createServerPaymentOrder(input: {
@@ -122,16 +123,15 @@ export async function createServerPaymentOrder(input: {
   preferredGateway?: "razorpay" | "stripe";
 }): Promise<ServerOrderResponse> {
   const headers = await getBearerHeaders();
-  const res = await fetch("/api/payments/create-order", {
+  const res = await safeFetchJson<ServerOrderResponse>("/api/payments/create-order", {
     method: "POST",
     headers,
     body: JSON.stringify(input),
   });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || "Failed to initialize payment order.");
+  if (!res.ok || !res.data) {
+    throw new Error(res.errorMessage || "Failed to initialize payment order.");
   }
-  return data as ServerOrderResponse;
+  return res.data;
 }
 
 function durationMinutesToMeta(mins: 30 | 60 | 120 | 180): {
@@ -167,26 +167,27 @@ export async function verifyAndConfirmBookingPayment(input: {
   razorpaySignature?: string;
 }): Promise<{ bookingId: string; paymentId: string; happyKeyPin: string }> {
   const headers = await getBearerHeaders();
-  const verifyRes = await fetch("/api/payments/verify", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      gatewayOrderId: input.gatewayOrderId,
-      gatewayPaymentId: input.gatewayPaymentId,
-      razorpaySignature: input.razorpaySignature,
-      orderNonce: input.orderNonce,
-      requestId: input.request.requestId,
-      bookingId: input.bookingId,
-      amountInr: input.amountInr,
-      paymentMethod: input.paymentMethod || "upi",
-    }),
-  });
+  const verifyRes = await safeFetchJson<VerifiedPaymentResponse & { error?: string }>(
+    "/api/payments/verify",
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        gatewayOrderId: input.gatewayOrderId,
+        gatewayPaymentId: input.gatewayPaymentId,
+        razorpaySignature: input.razorpaySignature,
+        orderNonce: input.orderNonce,
+        requestId: input.request.requestId,
+        bookingId: input.bookingId,
+        amountInr: input.amountInr,
+        paymentMethod: input.paymentMethod || "upi",
+      }),
+    }
+  );
 
-  const verified = (await verifyRes.json()) as VerifiedPaymentResponse & {
-    error?: string;
-  };
-  if (!verifyRes.ok || !verified.verified) {
-    throw new Error(verified.error || "Server rejected payment verification.");
+  const verified = verifyRes.data;
+  if (!verifyRes.ok || !verified?.verified) {
+    throw new Error(verifyRes.errorMessage || "Server rejected payment verification.");
   }
 
   const bookingId = normalizeDocId(input.bookingId);

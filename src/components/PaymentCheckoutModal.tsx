@@ -276,11 +276,16 @@ export default function PaymentCheckoutModal({
                 <p className="text-[#475569]">
                   {finalDate} at {finalTime} IST · {finalLocation}
                 </p>
-                <div className="pt-2 border-t border-[#0A2EB8]/15 flex items-center justify-between">
-                  <span className="font-bold text-[#0B1230]">Total Payable</span>
-                  <span className="font-display text-xl font-extrabold text-[#0A2EB8] tabular-nums">
-                    ₹{finalPrice}
-                  </span>
+                <div className="pt-2 border-t border-[#0A2EB8]/15 space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-[#0B1230]">Companion Time Fee</span>
+                    <span className="font-display text-xl font-extrabold text-[#0A2EB8] tabular-nums">
+                      ₹{finalPrice}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#475569]">
+                    Covers your Partner&apos;s hangout time only. Court bookings, venue entry tickets &amp; café bills are not included and are paid separately at the venue.
+                  </p>
                 </div>
               </div>
 

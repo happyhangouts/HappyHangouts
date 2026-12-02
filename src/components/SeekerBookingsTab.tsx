@@ -2,15 +2,16 @@ import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
   Calendar,
+  CalendarCheck,
   Check,
   CreditCard,
   Info,
   Loader2,
   MapPin,
+  MessageCircle,
   Radio,
   Sparkles,
   Star,
-  Ticket,
   X,
 } from "lucide-react";
 import { BookingRecord, isPartnerPhotoUnlocked } from "../lib/bookings";
@@ -21,6 +22,7 @@ import {
 } from "../lib/hangoutSessions";
 import BlueLightBeacon from "./BlueLightBeacon";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
+import { HangoutChatPartnerInfo } from "./HangoutChatDrawer";
 import { audio } from "../utils/audio";
 
 export type BookingBucketKey = "upcoming" | "active" | "completed" | "cancelled";
@@ -32,6 +34,7 @@ interface SeekerBookingsTabProps {
   hangoutSessions: HangoutSessionRecord[];
   partnerNameById: Record<string, string>;
   partnerPhotoByKey: Record<string, string>;
+  partnerInfoByKey?: Record<string, HangoutChatPartnerInfo>;
   reviewedBookingIds: Set<string>;
   busyId: string | null;
   noticeMsg?: string | null;
@@ -41,6 +44,8 @@ interface SeekerBookingsTabProps {
   onOpenBookingDetails: (booking: BookingRecord) => void;
   onOpenBlueLight: (bookingId: string) => void;
   onReviewBooking: (booking: BookingRecord) => void;
+  onOpenRequestChat?: (req: BookingRequestRecord) => void;
+  onOpenBookingChat?: (booking: BookingRecord) => void;
   onExploreHome: () => void;
   onOpenSignIn: () => void;
   canSelfTestAdmin?: boolean;
@@ -104,6 +109,7 @@ export default function SeekerBookingsTab({
   hangoutSessions,
   partnerNameById,
   partnerPhotoByKey,
+  partnerInfoByKey = {},
   reviewedBookingIds,
   busyId,
   noticeMsg,
@@ -113,6 +119,8 @@ export default function SeekerBookingsTab({
   onOpenBookingDetails,
   onOpenBlueLight,
   onReviewBooking,
+  onOpenRequestChat,
+  onOpenBookingChat,
   onExploreHome,
   onOpenSignIn,
   canSelfTestAdmin = false,
@@ -167,7 +175,7 @@ export default function SeekerBookingsTab({
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
         <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-8 text-center space-y-4 shadow-xs">
           <div className="w-14 h-14 rounded-2xl bg-[#F3F7FF] text-[#0A2EB8] flex items-center justify-center mx-auto">
-            <Ticket className="w-7 h-7" />
+            <CalendarCheck className="w-7 h-7" />
           </div>
           <div className="space-y-1">
             <h1 className="font-display text-2xl font-extrabold text-[#0B1230]">
@@ -270,7 +278,7 @@ export default function SeekerBookingsTab({
       {/* Empty State */}
       {visibleBookings.length === 0 && visibleRequests.length === 0 ? (
         <div className="bg-white border border-[#0B1230]/8 rounded-3xl p-10 text-center space-y-4">
-          <Ticket className="w-7 h-7 text-[#0A2EB8]/45 mx-auto" />
+          <CalendarCheck className="w-7 h-7 text-[#0A2EB8]/45 mx-auto" />
           <div className="space-y-1">
             <h3 className="font-display text-lg font-bold text-[#0B1230]">
               No {bucket} bookings
@@ -345,10 +353,41 @@ export default function SeekerBookingsTab({
                       </div>
                     </div>
 
-                    <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums shrink-0">
-                      ₹{finalPrice}
-                    </span>
+                    <div className="text-right shrink-0">
+                      <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums block">
+                        ₹{finalPrice}
+                      </span>
+                      <span className="text-[10px] text-[#64748B] block">
+                        Companion time
+                      </span>
+                    </div>
                   </div>
+
+                  {photoUnlocked && (
+                    <div className="rounded-2xl bg-[#F3F7FF] border border-[#0A2EB8]/15 p-3 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-extrabold text-[#0B1230]">
+                          {partnerName} · Photo &amp; Profile Unlocked
+                        </span>
+                        {typeof (partnerInfoByKey[req.partnerId] || partnerInfoByKey[partnerName])?.rating === "number" && (
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8]">
+                            <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
+                            {(partnerInfoByKey[req.partnerId] || partnerInfoByKey[partnerName]).rating!.toFixed(1)}
+                          </span>
+                        )}
+                      </div>
+                      {(partnerInfoByKey[req.partnerId] || partnerInfoByKey[partnerName])?.bio && (
+                        <p className="text-[11px] text-[#475569] line-clamp-2">
+                          {(partnerInfoByKey[req.partnerId] || partnerInfoByKey[partnerName]).bio}
+                        </p>
+                      )}
+                      {(partnerInfoByKey[req.partnerId] || partnerInfoByKey[partnerName])?.skills?.length ? (
+                        <p className="text-[11px] font-semibold text-[#0A2EB8] truncate">
+                          {(partnerInfoByKey[req.partnerId] || partnerInfoByKey[partnerName]).skills!.slice(0, 3).join(" · ")}
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
 
                   <div className="space-y-1 text-xs text-[#475569]">
                     <p className="flex items-center gap-1.5">
@@ -376,8 +415,21 @@ export default function SeekerBookingsTab({
                   </div>
                 </div>
 
-                {(canApprove || isPayPending || canCancel || (canSelfTestAdmin && onAutoAcceptRequest)) && (
+                {(canApprove || isPayPending || canCancel || (photoUnlocked && onOpenRequestChat) || (canSelfTestAdmin && onAutoAcceptRequest)) && (
                   <div className="flex flex-wrap gap-2 pt-2 border-t border-[#0B1230]/8">
+                    {photoUnlocked && onOpenRequestChat && bucket !== "cancelled" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audio.playClick();
+                          onOpenRequestChat(req);
+                        }}
+                        className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Open Chat with {partnerName.split(" ")[0]}</span>
+                      </button>
+                    )}
                     {canSelfTestAdmin &&
                       onAutoAcceptRequest &&
                       [
@@ -508,10 +560,72 @@ export default function SeekerBookingsTab({
                       </div>
                     </div>
 
-                    <span className="font-display text-base font-extrabold tabular-nums shrink-0">
-                      ₹{b.chargedPriceInr}
-                    </span>
+                    <div className="text-right shrink-0">
+                      <span className="font-display text-base font-extrabold tabular-nums block">
+                        ₹{b.chargedPriceInr}
+                      </span>
+                      <span
+                        className={`text-[10px] block ${
+                          isActive ? "text-white/70" : "text-[#64748B]"
+                        }`}
+                      >
+                        Companion time
+                      </span>
+                    </div>
                   </div>
+
+                  {/* Revealed Partner Bio / Rating Summary when accepted */}
+                  {photoUnlocked &&
+                    !isCancelled &&
+                    (partnerInfoByKey[b.partnerId] || partnerInfoByKey[b.partnerName]) && (
+                      <div
+                        className={`rounded-2xl px-3.5 py-2.5 text-xs space-y-1 ${
+                          isActive
+                            ? "bg-white/12 text-white"
+                            : "bg-[#F3F7FF] text-[#0B1230]"
+                        }`}
+                      >
+                        {(partnerInfoByKey[b.partnerId] || partnerInfoByKey[b.partnerName])
+                          .bio && (
+                          <p
+                            className={`text-[11px] line-clamp-2 ${
+                              isActive ? "text-white/85" : "text-[#475569]"
+                            }`}
+                          >
+                            {
+                              (
+                                partnerInfoByKey[b.partnerId] ||
+                                partnerInfoByKey[b.partnerName]
+                              ).bio
+                            }
+                          </p>
+                        )}
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          {typeof (
+                            partnerInfoByKey[b.partnerId] ||
+                            partnerInfoByKey[b.partnerName]
+                          ).rating === "number" && (
+                            <span className="inline-flex items-center gap-0.5 font-bold">
+                              <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
+                              {(
+                                partnerInfoByKey[b.partnerId] ||
+                                partnerInfoByKey[b.partnerName]
+                              ).rating!.toFixed(1)}
+                            </span>
+                          )}
+                          {(
+                            partnerInfoByKey[b.partnerId] ||
+                            partnerInfoByKey[b.partnerName]
+                          ).skills
+                            ?.slice(0, 2)
+                            .map((sk) => (
+                              <span key={sk} className="opacity-85">
+                                · {sk}
+                              </span>
+                            ))}
+                        </div>
+                      </div>
+                    )}
 
                   {/* Date/Time & Meeting Location */}
                   <div
@@ -557,7 +671,7 @@ export default function SeekerBookingsTab({
                   </div>
                 </div>
 
-                {/* Actions Row: Booking Details + Blue Light / Review CTA */}
+                {/* Actions Row: Booking Details + Live Chat + Blue Light / Review CTA */}
                 <div
                   className={`flex flex-wrap items-center gap-2 pt-3 border-t ${
                     isActive ? "border-white/15" : "border-[#0B1230]/8"
@@ -576,8 +690,26 @@ export default function SeekerBookingsTab({
                     }`}
                   >
                     <Info className="w-3.5 h-3.5" />
-                    <span>Booking details</span>
+                    <span>Details</span>
                   </button>
+
+                  {photoUnlocked && !isCancelled && onOpenBookingChat && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audio.playClick();
+                        onOpenBookingChat(b);
+                      }}
+                      className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+                        isActive
+                          ? "bg-white text-[#011C92] hover:bg-blue-50"
+                          : "bg-[#19C37D] hover:bg-[#15b070] text-[#0B1230]"
+                      }`}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>Chat</span>
+                    </button>
+                  )}
 
                   {(b.status === "pending" || b.status === "REQUESTED") &&
                     onAutoAcceptBooking &&
@@ -625,10 +757,10 @@ export default function SeekerBookingsTab({
                         audio.playClick();
                         onReviewBooking(b);
                       }}
-                      className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#0A2EB8] to-[#3DAAFC] hover:from-[#011C92] hover:to-[#0A2EB8] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Star className="w-3.5 h-3.5" />
-                      <span>Rate Partner</span>
+                      <span className="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
+                      <span>1–5 Blue Lights</span>
                     </button>
                   )}
                 </div>

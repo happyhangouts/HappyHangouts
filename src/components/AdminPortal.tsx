@@ -410,13 +410,40 @@ export default function AdminPortal({
         });
       }
 
+      // Bidirectional internal KYC sync across User & Seeker records
+      if (partnerUid && !partnerUid.startsWith("platform_partner_")) {
+        const userRef = doc(db, "users", partnerUid);
+        const userSnap = await getDoc(userRef);
+        const syncedKycState =
+          kycStatus === "verified"
+            ? "verified"
+            : kycStatus === "suspended"
+            ? "rejected"
+            : "pending";
+        if (userSnap.exists()) {
+          await updateDoc(userRef, {
+            kycVerified: kycStatus === "verified",
+            kycStatus: syncedKycState,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        const seekerRef = doc(db, "seeker_profiles", partnerUid);
+        const seekerSnap = await getDoc(seekerRef);
+        if (seekerSnap.exists()) {
+          await updateDoc(seekerRef, {
+            kycStatus: syncedKycState,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
       if (partnerUid && kycStatus === "verified") {
         const { notificationId, payload } = buildNotificationDoc({
           recipientUid: partnerUid,
           recipientRole: "partner",
           type: "PARTNER_APPROVED",
           title: "Your Partner Profile is Approved & Live!",
-          body: `Admin verified your KYC for ${displayName}. Seekers can now book your available slots.`,
+          body: `Admin verified your KYC for ${displayName}. Seekers can now book your available slots — and your Seeker KYC is synced automatically too!`,
         });
         await setDoc(doc(db, "notifications", notificationId), payload);
       }
@@ -433,7 +460,7 @@ export default function AdminPortal({
         details: `${displayName}: status=${kycStatus}, active=${active}`,
       });
       audio.playSuccess();
-      setAdminNotice(`Updated partner ${displayName} (${kycStatus}).`);
+      setAdminNotice(`Updated partner ${displayName} (${kycStatus}) & synced internal KYC.`);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `partner_profiles/${partnerId}`);
     }
@@ -442,20 +469,51 @@ export default function AdminPortal({
   const handleToggleUserKyc = async (u: UserProfile) => {
     audio.playClick();
     const nextVal = !u.kycVerified;
+    const nextStatus = nextVal ? "verified" : "pending";
     try {
       await updateDoc(doc(db, "users", u.uid), {
         kycVerified: nextVal,
-        kycStatus: nextVal ? "verified" : "pending",
+        kycStatus: nextStatus,
         updatedAt: serverTimestamp(),
       });
+
+      const seekerRef = doc(db, "seeker_profiles", u.uid);
+      const seekerSnap = await getDoc(seekerRef);
+      if (seekerSnap.exists()) {
+        await updateDoc(seekerRef, {
+          kycStatus: nextStatus,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const partnerId = `partner_${u.uid}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const partnerRef = doc(db, "partner_profiles", partnerId);
+      const partnerSnap = await getDoc(partnerRef);
+      if (partnerSnap.exists()) {
+        await updateDoc(partnerRef, {
+          verificationStatus: nextVal ? "approved" : "pending",
+          isActive: nextVal,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      const legacyPartnerRef = doc(db, "partners", partnerId);
+      const legacyPartnerSnap = await getDoc(legacyPartnerRef);
+      if (legacyPartnerSnap.exists()) {
+        await updateDoc(legacyPartnerRef, {
+          kycStatus: nextStatus,
+          active: nextVal,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
       await logAdminAction({
         action: nextVal ? "VERIFY_USER_KYC" : "UNVERIFY_USER_KYC",
         targetCollection: "users",
         targetId: u.uid,
-        details: `Set kycVerified=${nextVal} for ${u.email}`,
+        details: `Set kycVerified=${nextVal} for ${u.email} (synced Seeker + Partner)`,
       });
       audio.playSuccess();
-      setAdminNotice(`Updated KYC status for ${u.name}.`);
+      setAdminNotice(`Updated & synced KYC status for ${u.name} across Seeker & Partner roles.`);
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `users/${u.uid}`);
     }
@@ -952,8 +1010,43 @@ export default function AdminPortal({
                             </div>
 
                             <p className="text-[#0B1230] font-semibold">
-                              Venue: {al.venue} · {al.details}
+                              Venue: {al.venue}
+                              {al.city ? ` (${al.city})` : ""} · {al.details}
                             </p>
+
+                            {(al.reporterPhone ||
+                              al.reporterEmail ||
+                              al.emergencyContact ||
+                              typeof al.guardianCount === "number") && (
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] bg-white/80 border border-rose-200 rounded-xl p-2.5">
+                                {al.reporterPhone && (
+                                  <a
+                                    href={`tel:${al.reporterPhone}`}
+                                    className="font-bold text-rose-800 underline"
+                                  >
+                                    Phone: {al.reporterPhone}
+                                  </a>
+                                )}
+                                {al.emergencyContact && (
+                                  <a
+                                    href={`tel:${al.emergencyContact}`}
+                                    className="font-bold text-rose-700 underline"
+                                  >
+                                    Emergency: {al.emergencyContact}
+                                  </a>
+                                )}
+                                {al.reporterEmail && (
+                                  <span className="text-[#475569]">
+                                    Email: {al.reporterEmail}
+                                  </span>
+                                )}
+                                {typeof al.guardianCount === "number" && (
+                                  <span className="px-2 py-0.5 rounded-full bg-[#011C92] text-white font-bold">
+                                    Shared with {al.guardianCount} nearby Blue Light Guardians
+                                  </span>
+                                )}
+                              </div>
+                            )}
 
                             {al.lat !== undefined && al.lng !== undefined && (
                               <a

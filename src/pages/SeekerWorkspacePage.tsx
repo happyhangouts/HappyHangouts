@@ -67,6 +67,11 @@ import BlueLightTrustStrip from "../components/BlueLightTrustStrip";
 import HangoutPassCard from "../components/HangoutPassCard";
 import MergingHandsAnimationModal from "../components/MergingHandsAnimationModal";
 import ActiveHangoutModal from "../components/ActiveHangoutModal";
+import HangoutChatDrawer, {
+  HangoutChatContext,
+  HangoutChatPartnerInfo,
+} from "../components/HangoutChatDrawer";
+import { getCanonicalChatThreadId } from "../lib/chat";
 import { audio } from "../utils/audio";
 
 const HUBS_BY_CITY: Record<"Gurugram" | "Delhi", string[]> = {
@@ -100,6 +105,7 @@ export default function SeekerWorkspacePage() {
   const [bookingRequests, setBookingRequests] = useState<BookingRequestRecord[]>(
     []
   );
+  const [activeChat, setActiveChat] = useState<HangoutChatContext | null>(null);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [myReviews, setMyReviews] = useState<ReviewRecord[]>([]);
   const [categories, setCategories] = useState<ActivityCategoryRecord[]>([]);
@@ -468,17 +474,17 @@ export default function SeekerWorkspacePage() {
 
           <div className="flex items-center gap-2.5 shrink-0">
             <Link
-              to="/"
+              to="/?mode=seeker"
               className="px-3.5 py-2 rounded-full border border-[#0B1230]/15 text-xs font-semibold text-[#0B1230] hover:border-[#0A2EB8] hover:text-[#0A2EB8] bg-white inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Marketplace</span>
+              <span>Browse</span>
             </Link>
             <Link
-              to="/partner"
+              to="/?mode=gateway"
               className="hidden sm:inline-flex px-3.5 py-2 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-semibold whitespace-nowrap transition-colors"
             >
-              Partner Portal
+              Switch Role
             </Link>
             {isAdmin && (
               <Link
@@ -635,10 +641,10 @@ export default function SeekerWorkspacePage() {
                     </h2>
                     <p className="text-[11px] text-[#475569]">
                       {userProfile.kycVerified
-                        ? "Identity Verified ✓"
+                        ? "KYC Synced Internally ✓ (Covers Seeker & Partner)"
                         : userProfile.govtIdLast4
-                        ? "Submitted · Pending Review"
-                        : "Profile complete · Start KYC check"}
+                        ? "Submitted · Pending Review (Syncs both roles)"
+                        : "One KYC check unlocks both Seeker & Partner modes"}
                     </p>
                   </div>
                 </div>
@@ -769,24 +775,58 @@ export default function SeekerWorkspacePage() {
                 </a>
               </div>
               <div className="space-y-4">
-                {bookingRequests.map((req) => (
-                  <HangoutPassCard
-                    key={req.requestId}
-                    role="seeker"
-                    currentUid={firebaseUser?.uid || ""}
-                    actorName={userProfile?.name || "Seeker"}
-                    request={req}
-                    partnerDisplayName={partnerNameById[req.partnerId] || req.partnerId}
-                    partnerPhotoUrl={
-                      partnerPhotoByKey[req.partnerId] ||
-                      partnerPhotoByKey[partnerNameById[req.partnerId] || ""]
-                    }
-                    busy={busyReqId === req.requestId}
-                    onApproveRequest={(r) => handleProposalDecision(r, "approve")}
-                    onCancelRequest={(r) => handleProposalDecision(r, "cancel")}
-                    onPayRequest={(r) => setCheckoutRequest(r)}
-                  />
-                ))}
+                {bookingRequests.map((req) => {
+                  const matchedPartner = approvedPartners.find(
+                    (p) => p.partnerId === req.partnerId
+                  );
+                  const partnerInfo: HangoutChatPartnerInfo | undefined = matchedPartner
+                    ? {
+                        name: matchedPartner.displayName,
+                        photoUrl: matchedPartner.avatarUrl,
+                        city: matchedPartner.city,
+                        hubs: matchedPartner.hubs,
+                        bio: matchedPartner.bio,
+                        skills: matchedPartner.skills,
+                        rating: matchedPartner.ratingAvg,
+                        reviewCount: matchedPartner.reviewCount,
+                        completedCount: matchedPartner.completedCount,
+                      }
+                    : undefined;
+                  return (
+                    <HangoutPassCard
+                      key={req.requestId}
+                      role="seeker"
+                      currentUid={firebaseUser?.uid || ""}
+                      actorName={userProfile?.name || "Seeker"}
+                      request={req}
+                      partnerDisplayName={partnerNameById[req.partnerId] || req.partnerId}
+                      partnerPhotoUrl={
+                        partnerPhotoByKey[req.partnerId] ||
+                        partnerPhotoByKey[partnerNameById[req.partnerId] || ""]
+                      }
+                      partnerInfo={partnerInfo}
+                      busy={busyReqId === req.requestId}
+                      onApproveRequest={(r) => handleProposalDecision(r, "approve")}
+                      onCancelRequest={(r) => handleProposalDecision(r, "cancel")}
+                      onPayRequest={(r) => setCheckoutRequest(r)}
+                      onOpenChat={() =>
+                        setActiveChat({
+                          threadId: getCanonicalChatThreadId({ requestId: req.requestId }),
+                          seekerUid: req.seekerUid,
+                          partnerUid: req.partnerUid,
+                          seekerName: userProfile?.name || "Seeker",
+                          partnerName: partnerNameById[req.partnerId] || req.partnerId,
+                          activityTitle: req.activityTitle,
+                          venue: req.location,
+                          scheduleLabel: `${req.requestedDate} · ${req.requestedStartTime}`,
+                          viewerRole: "seeker",
+                          actorName: userProfile?.name || "Seeker",
+                          partnerInfo,
+                        })
+                      }
+                    />
+                  );
+                })}
               </div>
             </div>
           )}
@@ -874,6 +914,22 @@ export default function SeekerWorkspacePage() {
                   const linkedSession = hangoutSessions.find(
                     (s) => s.bookingId === b.bookingId
                   );
+                  const matchedPartner = approvedPartners.find(
+                    (p) => p.partnerId === b.partnerId || p.displayName === b.partnerName
+                  );
+                  const partnerInfo: HangoutChatPartnerInfo | undefined = matchedPartner
+                    ? {
+                        name: matchedPartner.displayName,
+                        photoUrl: matchedPartner.avatarUrl,
+                        city: matchedPartner.city,
+                        hubs: matchedPartner.hubs,
+                        bio: matchedPartner.bio,
+                        skills: matchedPartner.skills,
+                        rating: matchedPartner.ratingAvg,
+                        reviewCount: matchedPartner.reviewCount,
+                        completedCount: matchedPartner.completedCount,
+                      }
+                    : undefined;
                   return (
                     <HangoutPassCard
                       key={b.bookingId}
@@ -886,10 +942,36 @@ export default function SeekerWorkspacePage() {
                         partnerPhotoByKey[b.partnerId] ||
                         partnerPhotoByKey[b.partnerName]
                       }
+                      partnerInfo={partnerInfo}
                       alreadyReviewed={reviewedBookingIds.has(b.bookingId)}
                       busy={busyBookingId === b.bookingId}
                       onCancelBooking={(bk) => handleCancelBooking(bk)}
                       onReviewBooking={(bk) => setReviewBooking(bk)}
+                      onOpenChat={() =>
+                        setActiveChat({
+                          threadId: getCanonicalChatThreadId({
+                            requestId: b.requestId,
+                            bookingId: b.bookingId,
+                          }),
+                          seekerUid: b.seekerUid,
+                          partnerUid: b.partnerUid,
+                          seekerName: userProfile?.name || b.seekerName || "Seeker",
+                          partnerName: b.partnerName,
+                          activityTitle: b.experienceTitle,
+                          venue: b.venue,
+                          scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+                          viewerRole: "seeker",
+                          actorName: userProfile?.name || b.seekerName || "Seeker",
+                          partnerInfo: partnerInfo || {
+                            name: b.partnerName,
+                            photoUrl:
+                              partnerPhotoByKey[b.partnerId] ||
+                              partnerPhotoByKey[b.partnerName],
+                            city: undefined,
+                            hubs: [b.venue],
+                          },
+                        })
+                      }
                       onOpenActiveHangout={(bk, sess, replayIntro) => {
                         if (replayIntro) {
                           seenActivationIdsRef.current.add(bk.bookingId);
@@ -997,11 +1079,11 @@ export default function SeekerWorkspacePage() {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1 pt-1">
                 <select
                   value={cityFilter}
                   onChange={(e) => setCityFilter(e.target.value as any)}
-                  className="text-xs font-semibold"
+                  className="min-h-[42px] px-3 rounded-xl text-xs font-semibold shrink-0 bg-white"
                 >
                   <option value="all">All NCR Cities</option>
                   <option value="Gurugram">Gurugram</option>
@@ -1010,7 +1092,7 @@ export default function SeekerWorkspacePage() {
                 <select
                   value={categoryFilter}
                   onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="text-xs font-semibold"
+                  className="min-h-[42px] px-3 rounded-xl text-xs font-semibold shrink-0 bg-white"
                 >
                   <option value="all">All Activities</option>
                   {categories.map((cat) => (
@@ -1022,9 +1104,9 @@ export default function SeekerWorkspacePage() {
                 <select
                   value={maxPriceFilter}
                   onChange={(e) => setMaxPriceFilter(e.target.value as any)}
-                  className="text-xs font-semibold"
+                  className="min-h-[42px] px-3 rounded-xl text-xs font-semibold shrink-0 bg-white"
                 >
-                  <option value="all">Any Base Price</option>
+                  <option value="all">Any Base Rate</option>
                   <option value="99">Up to ₹99 / 30m</option>
                   <option value="199">Up to ₹199 / 30m</option>
                   <option value="449">Up to ₹449 / 30m</option>
@@ -1033,7 +1115,7 @@ export default function SeekerWorkspacePage() {
                 <button
                   type="button"
                   onClick={() => setOpenSlotsOnly((v) => !v)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                  className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer whitespace-nowrap shrink-0 ${
                     openSlotsOnly
                       ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
                       : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/20"
@@ -1082,9 +1164,14 @@ export default function SeekerWorkspacePage() {
                           </p>
                         )}
                         <div className="flex items-center justify-between text-[11px] pt-1">
-                          <span className="font-bold text-[#0B1230]">
-                            From ₹{partner.pricing30mInr}
-                          </span>
+                          <div>
+                            <span className="font-bold text-[#0B1230] block">
+                              Companion fee from ₹{partner.pricing30mInr}
+                            </span>
+                            <span className="text-[10px] text-[#475569] block">
+                              Court/entry bills separate
+                            </span>
+                          </div>
                           <span
                             className={`font-bold ${
                               openCount > 0 ? "text-[#19C37D]" : "text-[#475569]"
@@ -1165,8 +1252,19 @@ export default function SeekerWorkspacePage() {
         initialSession={activeHangoutPair?.session || null}
         role="seeker"
         actorName={userProfile?.name || "Seeker"}
+        alreadyReviewed={
+          activeHangoutPair
+            ? reviewedBookingIds.has(activeHangoutPair.booking.bookingId)
+            : false
+        }
         onClose={() => setActiveHangoutPair(null)}
         onOpenReview={(bk) => setReviewBooking(bk)}
+      />
+
+      <HangoutChatDrawer
+        chat={activeChat}
+        currentUid={firebaseUser?.uid || ""}
+        onClose={() => setActiveChat(null)}
       />
     </div>
   );

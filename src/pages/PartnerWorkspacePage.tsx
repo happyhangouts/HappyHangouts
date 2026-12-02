@@ -9,6 +9,7 @@ export default function PartnerWorkspacePage() {
     <PartnerPortal
       isOpen={true}
       embedded={true}
+      backLabel="Switch Role"
       onClose={() => navigate("/")}
       onOpenAuth={() => navigate("/auth?tab=signup&role=partner")}
     />

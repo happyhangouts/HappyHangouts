@@ -1,18 +1,21 @@
 import React, { useMemo, useState } from "react";
 import {
-  Calendar,
   ArrowRight,
   Bell,
+  Calendar,
   Compass,
   Flag,
   MapPin,
+  MessageCircle,
   Radio,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Star,
+  X,
 } from "lucide-react";
 import { UserProfile } from "../contexts/AuthContext";
-import { BookingRecord } from "../lib/bookings";
+import { BookingRecord, isPartnerPhotoUnlocked } from "../lib/bookings";
 import { BookingRequestRecord } from "../lib/marketplace";
 import { HangoutSessionRecord } from "../lib/hangoutSessions";
 import { NotificationRecord } from "../lib/notifications";
@@ -30,6 +33,7 @@ import type { CompanionProfile } from "../App";
 import { HangoutDurationKey } from "../App";
 import BlueLightBeacon from "./BlueLightBeacon";
 import NotificationsCenter from "./NotificationsCenter";
+import PartnerPhotoBadge from "./PartnerPhotoBadge";
 import VenueLocationMap from "./VenueLocationMap";
 import { audio } from "../utils/audio";
 
@@ -57,8 +61,12 @@ interface SeekerHomeTabProps {
   pendingRequest: BookingRequestRecord | null;
   notifications: NotificationRecord[];
   reportedIds: string[];
+  partnerNameById?: Record<string, string>;
+  partnerPhotoByKey?: Record<string, string>;
   onSelectPartner: (item: UnifiedPartnerCardItem) => void;
   onReportCuratedPartner: (comp: CompanionProfile) => void;
+  onOpenRequestChat?: (req: BookingRequestRecord) => void;
+  onOpenBookingChat?: (booking: BookingRecord) => void;
   onGoToBookings: () => void;
   onGoToBlueLight: (bookingId?: string) => void;
   onGoToProfile: () => void;
@@ -96,19 +104,29 @@ export default function SeekerHomeTab({
   pendingRequest,
   notifications,
   reportedIds,
+  partnerNameById = {},
+  partnerPhotoByKey = {},
   onSelectPartner,
   onReportCuratedPartner,
+  onOpenRequestChat,
+  onOpenBookingChat,
   onGoToBookings,
   onGoToBlueLight,
   onGoToProfile,
   onOpenSignIn,
 }: SeekerHomeTabProps) {
   const [showNotifs, setShowNotifs] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
 
   const firstName = userProfile?.name?.split(" ")[0] || "Explorer";
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const hubOptions = useMemo(() => getHubsForCity(selectedCity), [selectedCity]);
+  const activeFilterCount =
+    (selectedCity !== "all" ? 1 : 0) +
+    (selectedHub !== "all" ? 1 : 0) +
+    (selectedTimeSlot !== "all" ? 1 : 0) +
+    (womenOnlyFilter ? 1 : 0);
 
   const filteredPartners = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -193,112 +211,94 @@ export default function SeekerHomeTab({
             </button>
           </div>
 
-          {/* Step 1: Search / Experience Input */}
-          <div className="group flex items-center gap-2.5 sm:gap-3 w-full min-h-[54px] p-1.5 pl-2 rounded-full bg-white/95 backdrop-blur-md border border-white shadow-[0_16px_38px_-14px_rgba(1,14,72,0.55)] focus-within:ring-4 focus-within:ring-[#3DAAFC]/45 transition-all">
-            <span className="w-10 h-10 rounded-full bg-[#F3F7FF] text-[#0A2EB8] group-focus-within:bg-[#0A2EB8] group-focus-within:text-white flex items-center justify-center shrink-0 transition-colors">
-              <Search className="w-4 h-4" />
-            </span>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchQueryChange(e.target.value)}
-              placeholder="Step 1: Search experience — running, chess, hikes, coffee..."
-              aria-label="Search interests, goals, or hobbies"
-              className="clean-input flex-1 min-w-0 py-2 text-sm font-medium text-[#0B1230] placeholder:text-[#64748B]"
-            />
-            {searchQuery.trim() ? (
+          {/* Sleek Mobile-First Floating Search Bar */}
+          <div className="space-y-3">
+            <div className="group flex items-center gap-2 w-full min-h-[54px] p-1.5 pl-2 rounded-full bg-white/95 backdrop-blur-md border border-white shadow-[0_16px_38px_-14px_rgba(1,14,72,0.55)] focus-within:ring-4 focus-within:ring-[#3DAAFC]/45 transition-all">
+              <span className="w-10 h-10 rounded-full bg-[#F3F7FF] text-[#0A2EB8] group-focus-within:bg-[#0A2EB8] group-focus-within:text-white flex items-center justify-center shrink-0 transition-colors">
+                <Search className="w-4 h-4" />
+              </span>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => onSearchQueryChange(e.target.value)}
+                placeholder="Search badminton, chess, run, CyberHub..."
+                aria-label="Search interests, goals, or hobbies"
+                className="clean-input flex-1 min-w-0 py-2 text-sm font-medium text-[#0B1230] placeholder:text-[#64748B]"
+              />
+              {searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    onSearchQueryChange("");
+                  }}
+                  aria-label="Clear search"
+                  className="w-9 h-9 rounded-full bg-[#F3F7FF] hover:bg-blue-100 text-[#0A2EB8] flex items-center justify-center cursor-pointer shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   audio.playClick();
-                  onSearchQueryChange("");
+                  setFiltersOpen((v) => !v);
                 }}
-                className="min-h-[38px] px-4 rounded-full bg-[#F3F7FF] hover:bg-blue-100 text-xs font-bold text-[#0A2EB8] cursor-pointer transition-colors shrink-0"
+                aria-expanded={filtersOpen}
+                className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
+                  filtersOpen || activeFilterCount > 0
+                    ? "bg-[#0A2EB8] text-white"
+                    : "bg-[#F3F7FF] hover:bg-blue-100 text-[#0A2EB8]"
+                }`}
               >
-                Clear
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
               </button>
-            ) : (
-              <span className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-full bg-[#F3F7FF] text-[#0A2EB8] text-[11px] font-bold tracking-wide shrink-0 select-none">
-                1. Experience
-              </span>
-            )}
-          </div>
-
-          {/* Step 2 & 3: Seeker Command Bar — Location (City + Hub) & Time Slot + Budget */}
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 bg-white/10 backdrop-blur-xs border border-white/15 rounded-2xl p-3">
-            {/* Step 2: Location */}
-            <div className="sm:col-span-5 flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-[#FFC83D] shrink-0" />
-              <div className="grid grid-cols-2 gap-1.5 flex-1 min-w-0">
-                <select
-                  aria-label="Step 2: Choose city"
-                  value={selectedCity}
-                  onChange={(e) => {
-                    audio.playClick();
-                    onCityChange(e.target.value as "all" | "Gurugram" | "Delhi");
-                  }}
-                  className="clean-input w-full min-h-[38px] px-2.5 rounded-xl bg-white/95 text-[#0B1230] text-xs font-semibold cursor-pointer"
-                >
-                  <option value="all">All NCR</option>
-                  <option value="Gurugram">Gurugram</option>
-                  <option value="Delhi">Delhi</option>
-                </select>
-                <select
-                  aria-label="Step 2: Choose meetup spot"
-                  value={selectedHub}
-                  onChange={(e) => {
-                    audio.playClick();
-                    onHubChange(e.target.value);
-                  }}
-                  className="clean-input w-full min-h-[38px] px-2.5 rounded-xl bg-white/95 text-[#0B1230] text-xs font-semibold cursor-pointer truncate"
-                >
-                  <option value="all">2. Any spot</option>
-                  {hubOptions.map((h) => (
-                    <option key={h} value={h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
 
-            {/* Step 3: Time Slot */}
-            <div className="sm:col-span-4 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-[#3DAAFC] shrink-0" />
-              <select
-                aria-label="Step 3: Choose time slot"
-                value={selectedTimeSlot}
-                onChange={(e) => {
-                  audio.playClick();
-                  onTimeSlotChange(e.target.value as SeekerTimeSlotFilter);
-                }}
-                className="clean-input w-full min-h-[38px] px-2.5 rounded-xl bg-white/95 text-[#0B1230] text-xs font-semibold cursor-pointer"
-              >
-                {SEEKER_TIME_SLOTS.map((slot) => (
-                  <option key={slot.id} value={slot.id}>
-                    {slot.id === "all" ? "3. Any time slot" : slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Smooth Horizontally Scrollable Phone Quick Strip */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {(["all", "Gurugram", "Delhi"] as const).map((cityVal) => {
+                const active = selectedCity === cityVal;
+                return (
+                  <button
+                    key={cityVal}
+                    type="button"
+                    onClick={() => {
+                      audio.playClick();
+                      onCityChange(cityVal);
+                    }}
+                    className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? "bg-[#FFC83D] text-[#0B1230]"
+                        : "bg-white/12 hover:bg-white/22 text-white border border-white/15"
+                    }`}
+                  >
+                    {cityVal === "all" ? "All NCR" : cityVal}
+                  </button>
+                );
+              })}
 
-            {/* Duration & Women-Only */}
-            <div className="sm:col-span-3 flex items-center justify-between sm:justify-end gap-1.5">
-              <select
-                aria-label="Session duration and budget"
-                value={selectedDuration}
-                onChange={(e) => {
-                  audio.playClick();
-                  onDurationChange(e.target.value as HangoutDurationKey);
-                }}
-                className="clean-input min-h-[38px] px-2.5 rounded-xl bg-white text-[#011C92] text-xs font-bold tabular-nums cursor-pointer flex-1 sm:flex-none"
-              >
-                {DURATION_CHIPS.map((d) => (
-                  <option key={d.key} value={d.key}>
+              {DURATION_CHIPS.map((d) => {
+                const active = selectedDuration === d.key;
+                return (
+                  <button
+                    key={d.key}
+                    type="button"
+                    onClick={() => {
+                      audio.playClick();
+                      onDurationChange(d.key);
+                    }}
+                    className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold tabular-nums whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                      active
+                        ? "bg-white text-[#011C92]"
+                        : "bg-white/12 hover:bg-white/22 text-white border border-white/15"
+                    }`}
+                  >
                     {d.label} · ₹{d.price}
-                  </option>
-                ))}
-              </select>
+                  </button>
+                );
+              })}
 
               <button
                 type="button"
@@ -307,15 +307,100 @@ export default function SeekerHomeTab({
                   onWomenOnlyToggle();
                 }}
                 aria-pressed={womenOnlyFilter}
-                className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                   womenOnlyFilter
                     ? "bg-[#19C37D] text-[#0B1230]"
-                    : "bg-white/15 hover:bg-white/25 text-white"
+                    : "bg-white/12 hover:bg-white/22 text-white border border-white/15"
                 }`}
               >
-                {womenOnlyFilter ? "✓ Women" : "Women-Only"}
+                {womenOnlyFilter ? "✓ Women-Only" : "Women-Only"}
               </button>
             </div>
+
+            {/* Collapsible Mobile-Friendly Filter Drawer */}
+            {filtersOpen && (
+              <div className="bg-white/97 text-[#0B1230] rounded-2xl p-4 sm:p-5 shadow-2xl border border-white space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#0A2EB8]">
+                    Refine Location &amp; Time Slot
+                  </span>
+                  {activeFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audio.playClick();
+                        onCityChange("all");
+                        onHubChange("all");
+                        onTimeSlotChange("all");
+                      }}
+                      className="text-xs font-bold text-[#0A2EB8] hover:underline cursor-pointer"
+                    >
+                      Reset all
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#475569] flex items-center gap-1 mb-1">
+                      <MapPin className="w-3 h-3 text-[#0A2EB8]" />
+                      <span>Meetup Hub / Public Spot</span>
+                    </span>
+                    <select
+                      aria-label="Choose meetup spot"
+                      value={selectedHub}
+                      onChange={(e) => {
+                        audio.playClick();
+                        onHubChange(e.target.value);
+                      }}
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-xs font-semibold text-[#0B1230]"
+                    >
+                      <option value="all">Any public spot</option>
+                      {hubOptions.map((h) => (
+                        <option key={h} value={h}>
+                          {h}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[11px] font-bold text-[#475569] flex items-center gap-1 mb-1">
+                      <Calendar className="w-3 h-3 text-[#0A2EB8]" />
+                      <span>Preferred Time Slot</span>
+                    </span>
+                    <select
+                      aria-label="Choose time slot"
+                      value={selectedTimeSlot}
+                      onChange={(e) => {
+                        audio.playClick();
+                        onTimeSlotChange(e.target.value as SeekerTimeSlotFilter);
+                      }}
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-xs font-semibold text-[#0B1230]"
+                    >
+                      {SEEKER_TIME_SLOTS.map((slot) => (
+                        <option key={slot.id} value={slot.id}>
+                          {slot.id === "all" ? "Any time slot" : slot.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <p className="text-[11px] text-[#475569]">
+                    Rates cover <strong>companion time only</strong> (court/venue charges separate).
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setFiltersOpen(false)}
+                    className="min-h-[40px] px-5 rounded-full bg-[#0A2EB8] text-white text-xs font-extrabold cursor-pointer shrink-0"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -369,7 +454,21 @@ export default function SeekerHomeTab({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {isPartnerPhotoUnlocked(upcomingSession?.status || upcomingBooking.status) &&
+                    onOpenBookingChat && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audio.playClick();
+                          onOpenBookingChat(upcomingBooking);
+                        }}
+                        className="min-h-[42px] px-4 py-2 rounded-full bg-[#19C37D] hover:bg-[#15b070] text-[#0B1230] font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Chat &amp; Plan</span>
+                      </button>
+                    )}
                   <button
                     type="button"
                     onClick={onGoToBookings}
@@ -395,29 +494,75 @@ export default function SeekerHomeTab({
                   </button>
                 </div>
               </div>
-            ) : pendingRequest ? (
-              <div className="rounded-3xl bg-white border border-[#0B1230]/10 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="min-w-0 space-y-0.5">
-                  <span className="text-xs font-semibold text-[#0A2EB8]">
-                    {pendingRequest.status.replace(/_/g, " ")}
-                  </span>
-                  <h2 className="font-display text-base font-extrabold text-[#0B1230] truncate">
-                    {pendingRequest.activityTitle}
-                  </h2>
-                  <p className="text-xs text-[#475569] truncate">
-                    {pendingRequest.requestedDate} · {pendingRequest.requestedStartTime} ·{" "}
-                    {pendingRequest.location}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={onGoToBookings}
-                  className="min-h-[42px] px-5 py-2 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-bold cursor-pointer shrink-0"
+            ) : pendingRequest ? (() => {
+              const reqUnlocked = isPartnerPhotoUnlocked(pendingRequest.status);
+              const pName =
+                partnerNameById[pendingRequest.partnerId] || "Hangout Partner";
+              const pPhoto =
+                partnerPhotoByKey[pendingRequest.partnerId] ||
+                partnerPhotoByKey[pName];
+              return (
+                <div
+                  className={`rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border ${
+                    reqUnlocked
+                      ? "bg-gradient-to-r from-[#F3F7FF] to-emerald-50/70 border-[#19C37D]/45 shadow-sm"
+                      : "bg-white border-[#0B1230]/10"
+                  }`}
                 >
-                  View Bookings →
-                </button>
-              </div>
-            ) : null}
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    {reqUnlocked && (
+                      <PartnerPhotoBadge
+                        unlocked={true}
+                        photoUrl={pPhoto}
+                        name={pName}
+                        sizeClass="w-12 h-12"
+                      />
+                    )}
+                    <div className="min-w-0 space-y-0.5">
+                      <span
+                        className={`text-xs font-extrabold uppercase ${
+                          reqUnlocked ? "text-[#108A54]" : "text-[#0A2EB8]"
+                        }`}
+                      >
+                        {reqUnlocked
+                          ? `Partner Accepted (${pName}) · Chat Open!`
+                          : pendingRequest.status.replace(/_/g, " ")}
+                      </span>
+                      <h2 className="font-display text-base font-extrabold text-[#0B1230] truncate">
+                        {pendingRequest.activityTitle}
+                      </h2>
+                      <p className="text-xs text-[#475569] truncate">
+                        {pendingRequest.proposedAltDate || pendingRequest.requestedDate} ·{" "}
+                        {pendingRequest.proposedAltTime || pendingRequest.requestedStartTime} ·{" "}
+                        {pendingRequest.proposedAltLocation || pendingRequest.location}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {reqUnlocked && onOpenRequestChat && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audio.playClick();
+                          onOpenRequestChat(pendingRequest);
+                        }}
+                        className="min-h-[42px] px-4 py-2 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        <span>Chat &amp; Plan</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={onGoToBookings}
+                      className="min-h-[42px] px-5 py-2 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      {reqUnlocked ? "Approve & Pay →" : "View Bookings →"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })() : null}
           </section>
         )}
 
@@ -454,7 +599,7 @@ export default function SeekerHomeTab({
                 Matching Experiences
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                Pick an activity to view partner profiles, ratings &amp; reviews before hiring.
+                Pick an activity to view partner profiles &amp; reviews. Prices cover companion time only (court/venue bills separate).
               </p>
             </div>
             <span className="text-xs font-semibold text-[#475569] tabular-nums shrink-0">
@@ -664,10 +809,10 @@ export default function SeekerHomeTab({
               ))}
             </div>
 
-            <div className="pt-3 border-t border-[#0B1230]/6 text-[11px] text-[#64748B] flex items-center justify-between">
+            <div className="pt-3 border-t border-[#0B1230]/6 text-[11px] text-[#64748B] flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3 h-3 text-[#0A2EB8]" />
-                Public venues only
+                Companion time only (tickets &amp; bills separate)
               </span>
               <span>₹99 · ₹199 · ₹449 · ₹649</span>
             </div>

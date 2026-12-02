@@ -452,6 +452,7 @@
         "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "rating": { "type": "number" },
+        "vibeTags": { "type": "array", "description": "Up to 5 selected Blue Light vibe tags" },
         "comment": { "type": "string", "minLength": 3, "maxLength": 500 },
         "status": { "type": "string", "enum": ["published", "flagged", "hidden"] },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -467,6 +468,40 @@
         "rating",
         "comment",
         "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HangoutFeedback": {
+      "title": "HangoutFeedback",
+      "description": "Post-hangout 1-to-5 Blue Lights feedback & comments submitted by participants (including Partner -> Seeker feedback).",
+      "type": "object",
+      "properties": {
+        "feedbackId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["seeker", "partner"] },
+        "recipientUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "partnerId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blueLights": { "type": "number" },
+        "vibeTags": { "type": "array", "description": "Up to 5 Blue Light vibe tags" },
+        "comment": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "feedbackId",
+        "bookingId",
+        "authorUid",
+        "authorName",
+        "authorRole",
+        "recipientUid",
+        "recipientName",
+        "partnerId",
+        "blueLights",
+        "comment",
         "createdAt",
         "updatedAt"
       ]
@@ -839,6 +874,11 @@
         "details": { "type": "string", "minLength": 2, "maxLength": 400 },
         "lat": { "type": "number" },
         "lng": { "type": "number" },
+        "reporterPhone": { "type": "string", "maxLength": 24 },
+        "reporterEmail": { "type": "string", "maxLength": 120 },
+        "emergencyContact": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
+        "guardianCount": { "type": "number" },
         "adminNotes": { "type": "string", "maxLength": 300 },
         "resolvedByEmail": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -858,6 +898,103 @@
         "details",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "GuardianDispatch": {
+      "title": "GuardianDispatch",
+      "description": "Real-time SOS location and verified contact dispatch shared with nearby approved Blue Light Guardians (verified community responders).",
+      "type": "object",
+      "properties": {
+        "dispatchId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alertId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bookingId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "reporterRole": { "type": "string", "enum": ["seeker", "partner"] },
+        "reporterPhone": { "type": "string", "maxLength": 24 },
+        "reporterEmail": { "type": "string", "maxLength": 120 },
+        "emergencyContact": { "type": "string", "maxLength": 40 },
+        "guardianUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "guardianName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
+        "venue": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "distanceZone": { "type": "string", "enum": ["SAME_HUB", "SAME_CITY", "NCR_BACKUP"] },
+        "details": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "RESPONDING", "RESOLVED"] },
+        "guardianNote": { "type": "string", "maxLength": 240 },
+        "respondedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dispatchId",
+        "alertId",
+        "bookingId",
+        "reporterUid",
+        "reporterName",
+        "reporterRole",
+        "guardianUid",
+        "guardianName",
+        "city",
+        "venue",
+        "distanceZone",
+        "details",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HangoutChat": {
+      "title": "HangoutChat",
+      "description": "1-on-1 participant chat thread unlocked once a Hangout Partner accepts a booking or request.",
+      "type": "object",
+      "properties": {
+        "threadId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "seekerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "partnerName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "activityTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "lastMessage": { "type": "string", "maxLength": 160 },
+        "lastSenderName": { "type": "string", "maxLength": 100 },
+        "lastMessageAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "threadId",
+        "seekerUid",
+        "partnerUid",
+        "seekerName",
+        "partnerName",
+        "activityTitle",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HangoutChatMessage": {
+      "title": "HangoutChatMessage",
+      "description": "Append-only message item exchanged between the matched Seeker and Partner inside an accepted hangout chat.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "threadId": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "senderRole": { "type": "string", "enum": ["seeker", "partner"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "messageId",
+        "threadId",
+        "senderUid",
+        "senderName",
+        "senderRole",
+        "text",
+        "createdAt"
       ]
     }
   },
@@ -937,6 +1074,22 @@
     "/safety_alerts/{alertId}": {
       "schema": { "$ref": "#/entities/SafetyAlert" },
       "description": "SOS alerts and disputed hangout resolution queue for Admin."
+    },
+    "/guardian_dispatches/{dispatchId}": {
+      "schema": { "$ref": "#/entities/GuardianDispatch" },
+      "description": "SOS location & contact dispatches scoped to nearby Blue Light Guardians, reporter, and Admin."
+    },
+    "/hangout_chats/{threadId}": {
+      "schema": { "$ref": "#/entities/HangoutChat" },
+      "description": "Participant-only 1-on-1 chat threads unlocked when Partner accepts a hangout."
+    },
+    "/hangout_chats/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/HangoutChatMessage" },
+      "description": "Append-only chat messages inside an accepted hangout chat thread."
+    },
+    "/hangout_feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/HangoutFeedback" },
+      "description": "Post-completion 1-to-5 Blue Lights feedback & comments submitted for completed hangouts."
     }
   }
 }

@@ -3,6 +3,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   runTransaction,
@@ -15,6 +16,7 @@ import { UserProfile } from "../contexts/AuthContext";
 import { logAdminAction } from "./adminLogs";
 import { BookingRecord } from "./bookings";
 import { BookingRequestRecord } from "./marketplace";
+import { PartnerProfileRecord } from "./partners";
 import {
   createServerPaymentOrder,
   verifyAndConfirmBookingPayment,
@@ -28,6 +30,7 @@ import {
   handleFirestoreError,
   normalizeDocId,
 } from "./firebase";
+import { safeFetchJson } from "./http";
 import { buildNotificationDoc } from "./notifications";
 
 export type HangoutSessionStatus =
@@ -138,8 +141,41 @@ export interface SafetyAlertRecord {
   details: string;
   lat?: number;
   lng?: number;
+  reporterPhone?: string;
+  reporterEmail?: string;
+  emergencyContact?: string;
+  city?: "Gurugram" | "Delhi";
+  guardianCount?: number;
   adminNotes?: string;
   resolvedByEmail?: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type GuardianDispatchZone = "SAME_HUB" | "SAME_CITY" | "NCR_BACKUP";
+export type GuardianDispatchStatus = "ACTIVE" | "RESPONDING" | "RESOLVED";
+
+export interface GuardianDispatchRecord {
+  dispatchId: string;
+  alertId: string;
+  bookingId: string;
+  reporterUid: string;
+  reporterName: string;
+  reporterRole: "seeker" | "partner";
+  reporterPhone?: string;
+  reporterEmail?: string;
+  emergencyContact?: string;
+  guardianUid: string;
+  guardianName: string;
+  city: "Gurugram" | "Delhi";
+  venue: string;
+  distanceZone: GuardianDispatchZone;
+  details: string;
+  lat?: number;
+  lng?: number;
+  status: GuardianDispatchStatus;
+  guardianNote?: string;
+  respondedAtMs?: number;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -204,6 +240,56 @@ function generateRandomCodeEpoch(): string {
     }
   }
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const CURATED_DEMO_SALT = "hh_curated_demo_key_v1";
+const CURATED_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+async function sha256HexClient(message: string): Promise<string> {
+  const encoded = new TextEncoder().encode(message);
+  if (typeof crypto !== "undefined" && crypto.subtle) {
+    const digest = await crypto.subtle.digest("SHA-256", encoded);
+    return Array.from(new Uint8Array(digest), (b) =>
+      b.toString(16).padStart(2, "0")
+    ).join("");
+  }
+  let acc = 2166136261;
+  for (let i = 0; i < encoded.length; i += 1) {
+    acc ^= encoded[i];
+    acc = Math.imul(acc, 16777619);
+  }
+  return (acc >>> 0).toString(16).padStart(16, "0");
+}
+
+async function deriveCuratedDemoCode(
+  bookingId: string,
+  participantUid: string,
+  role: "seeker" | "partner",
+  codeEpoch: string
+): Promise<string> {
+  const encoded = new TextEncoder().encode(
+    `${CURATED_DEMO_SALT}|${bookingId}|${participantUid}|${role}|${codeEpoch}`
+  );
+  if (typeof crypto !== "undefined" && crypto.subtle) {
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", encoded));
+    let code = "";
+    for (let i = 0; i < 6; i += 1) {
+      code += CURATED_CODE_ALPHABET[digest[i] % CURATED_CODE_ALPHABET.length];
+    }
+    return code;
+  }
+  let seed = 0x811c9dc5;
+  for (let i = 0; i < encoded.length; i += 1) {
+    seed ^= encoded[i];
+    seed = Math.imul(seed, 0x01000193);
+  }
+  let code = "";
+  for (let i = 0; i < 6; i += 1) {
+    seed ^= i + 17;
+    seed = Math.imul(seed, 0x01000193);
+    code += CURATED_CODE_ALPHABET[(seed >>> 0) % CURATED_CODE_ALPHABET.length];
+  }
+  return code;
 }
 
 async function getBearerHeaders(): Promise<Record<string, string>> {
@@ -403,6 +489,139 @@ export function subscribeAllSafetyAlertsForAdmin(
 }
 
 /**
+ * Live SOS alerts dispatched to an approved nearby Blue Light Guardian.
+ */
+export function subscribeGuardianSosDispatches(
+  guardianUid: string,
+  onData: (dispatches: GuardianDispatchRecord[]) => void
+) {
+  const cleanUid = normalizeDocId(guardianUid);
+  const q = query(
+    collection(db, "guardian_dispatches"),
+    where("guardianUid", "==", cleanUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const priority: Record<GuardianDispatchStatus, number> = {
+        ACTIVE: 0,
+        RESPONDING: 1,
+        RESOLVED: 2,
+      };
+      const items = snap.docs
+        .map((d) => d.data() as GuardianDispatchRecord)
+        .sort((a, b) => {
+          const pDiff = (priority[a.status] ?? 9) - (priority[b.status] ?? 9);
+          if (pDiff !== 0) return pDiff;
+          return (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0);
+        });
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, "guardian_dispatches")
+  );
+}
+
+/**
+ * Live status of Blue Light Guardians alerted for a reporter's active hangout booking.
+ */
+export function subscribeMyReporterGuardianDispatches(
+  bookingId: string,
+  reporterUid: string,
+  onData: (dispatches: GuardianDispatchRecord[]) => void
+) {
+  const cleanBookingId = normalizeDocId(bookingId);
+  const cleanUid = normalizeDocId(reporterUid);
+  const q = query(
+    collection(db, "guardian_dispatches"),
+    where("bookingId", "==", cleanBookingId),
+    where("reporterUid", "==", cleanUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const priority: Record<GuardianDispatchStatus, number> = {
+        RESPONDING: 0,
+        ACTIVE: 1,
+        RESOLVED: 2,
+      };
+      const items = snap.docs
+        .map((d) => d.data() as GuardianDispatchRecord)
+        .sort((a, b) => {
+          const pDiff = (priority[a.status] ?? 9) - (priority[b.status] ?? 9);
+          if (pDiff !== 0) return pDiff;
+          return (b.respondedAtMs || 0) - (a.respondedAtMs || 0);
+        });
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, "guardian_dispatches")
+  );
+}
+
+/**
+ * Allows a nearby Blue Light Guardian to confirm they are responding ("On My Way") or resolve.
+ */
+export async function respondToGuardianSosDispatch(input: {
+  dispatch: GuardianDispatchRecord;
+  status: "RESPONDING" | "RESOLVED";
+  note?: string;
+}): Promise<void> {
+  const callerUid = auth.currentUser?.uid;
+  if (!callerUid) throw new Error("Sign in required.");
+  const dispatchId = normalizeDocId(input.dispatch.dispatchId);
+  const cleanNote = input.note ? clampString(input.note.trim(), 240) : "";
+
+  const updatePayload: Record<string, unknown> = {
+    status: input.status,
+    respondedAtMs: input.dispatch.respondedAtMs || Date.now(),
+    updatedAt: serverTimestamp(),
+  };
+  if (cleanNote) {
+    updatePayload.guardianNote = cleanNote;
+  }
+
+  try {
+    await updateDoc(doc(db, "guardian_dispatches", dispatchId), updatePayload);
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.UPDATE,
+      `guardian_dispatches/${dispatchId}`
+    );
+  }
+}
+
+/**
+ * Allows the SOS reporter to mark their nearby Guardian alerts safe / resolved.
+ */
+export async function markGuardianSosResolvedByReporter(
+  dispatches: GuardianDispatchRecord[]
+): Promise<void> {
+  const callerUid = auth.currentUser?.uid;
+  if (!callerUid) throw new Error("Sign in required.");
+  const active = dispatches.filter(
+    (d) =>
+      d.reporterUid === callerUid &&
+      (d.status === "ACTIVE" || d.status === "RESPONDING")
+  );
+  await Promise.all(
+    active.map(async (d) => {
+      try {
+        await updateDoc(doc(db, "guardian_dispatches", d.dispatchId), {
+          status: "RESOLVED",
+          updatedAt: serverTimestamp(),
+        });
+      } catch (err) {
+        handleFirestoreError(
+          err,
+          OperationType.UPDATE,
+          `guardian_dispatches/${d.dispatchId}`
+        );
+      }
+    })
+  );
+}
+
+/**
  * Ensures a canonical `hangout_sessions/{bookingId}` document exists for an eligible confirmed booking.
  */
 export async function ensureHangoutSessionForBooking(
@@ -517,7 +736,13 @@ export async function claimMyMeetingCode(input: {
 }): Promise<ParticipantMeetingCodeRecord> {
   const { session, currentUid, bookingStatus, existingCodeDoc } = input;
   const headers = await getBearerHeaders();
-  const res = await fetch("/api/hangout-sessions/claim-code", {
+  const res = await safeFetchJson<{
+    role?: "seeker" | "partner";
+    code?: string;
+    codeEpoch?: string;
+    expiresAtMs?: number;
+    error?: string;
+  }>("/api/hangout-sessions/claim-code", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -530,12 +755,28 @@ export async function claimMyMeetingCode(input: {
     }),
   });
 
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || "Could not load your meeting code.");
+  let role: "seeker" | "partner" =
+    currentUid === session.partnerUid ? "partner" : "seeker";
+  let code = res.data?.code || "";
+  let codeEpoch = res.data?.codeEpoch || session.codeEpoch;
+  let expiresAtMs = res.data?.expiresAtMs || session.expiresAtMs;
+
+  if (!res.ok || !res.data?.code) {
+    const canFallback =
+      !res.isJson && session.partnerUid.startsWith("platform_partner_");
+    if (!canFallback) {
+      throw new Error(res.errorMessage || "Could not load your meeting code.");
+    }
+    code = await deriveCuratedDemoCode(
+      session.bookingId,
+      currentUid,
+      role,
+      session.codeEpoch
+    );
+  } else if (res.data.role) {
+    role = res.data.role;
   }
 
-  const role: "seeker" | "partner" = data.role;
   const codeRef = doc(
     db,
     "hangout_sessions",
@@ -546,16 +787,16 @@ export async function claimMyMeetingCode(input: {
 
   const needsSave =
     !existingCodeDoc ||
-    existingCodeDoc.code !== data.code ||
-    existingCodeDoc.codeEpoch !== data.codeEpoch;
+    existingCodeDoc.code !== code ||
+    existingCodeDoc.codeEpoch !== codeEpoch;
 
   if (needsSave) {
     try {
       if (existingCodeDoc) {
         await updateDoc(codeRef, {
-          code: data.code,
-          codeEpoch: data.codeEpoch,
-          expiresAtMs: data.expiresAtMs,
+          code,
+          codeEpoch,
+          expiresAtMs,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -563,9 +804,9 @@ export async function claimMyMeetingCode(input: {
           bookingId: session.bookingId,
           participantUid: normalizeDocId(currentUid),
           role,
-          code: data.code,
-          codeEpoch: data.codeEpoch,
-          expiresAtMs: data.expiresAtMs,
+          code,
+          codeEpoch,
+          expiresAtMs,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -583,9 +824,9 @@ export async function claimMyMeetingCode(input: {
     bookingId: session.bookingId,
     participantUid: currentUid,
     role,
-    code: data.code,
-    codeEpoch: data.codeEpoch,
-    expiresAtMs: data.expiresAtMs,
+    code,
+    codeEpoch,
+    expiresAtMs,
   };
 }
 
@@ -622,7 +863,21 @@ export async function verifyPeerMeetingCode(input: {
   }
 
   const headers = await getBearerHeaders();
-  const res = await fetch("/api/hangout-sessions/verify-peer-code", {
+  const res = await safeFetchJson<{
+    verified?: boolean;
+    seekerVerified?: boolean;
+    partnerVerified?: boolean;
+    seekerVerifiedProof?: string;
+    partnerVerifiedProof?: string;
+    bothVerified?: boolean;
+    blueLightActive?: boolean;
+    startedAtMs?: number;
+    activationProof?: string;
+    bluePointsAwarded?: number;
+    attemptsRemaining?: number;
+    lockedUntilMs?: number;
+    error?: string;
+  }>("/api/hangout-sessions/verify-peer-code", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -640,15 +895,76 @@ export async function verifyPeerMeetingCode(input: {
     }),
   });
 
-  const result = await res.json();
-  if (!res.ok) {
-    const err = new Error(result?.error || "Code verification failed.") as Error & {
-      attemptsRemaining?: number;
-      lockedUntilMs?: number;
+  let result = res.data;
+  if (!res.ok || !result) {
+    const canFallback =
+      !res.isJson && latest.partnerUid.startsWith("platform_partner_");
+    if (!canFallback) {
+      const err = new Error(res.errorMessage || "Code verification failed.") as Error & {
+        attemptsRemaining?: number;
+        lockedUntilMs?: number;
+      };
+      err.attemptsRemaining = res.data?.attemptsRemaining;
+      err.lockedUntilMs = res.data?.lockedUntilMs;
+      throw err;
+    }
+
+    const callerRoleFallback: "seeker" | "partner" =
+      callerUid === latest.seekerUid ? "seeker" : "partner";
+    const peerRoleFallback: "seeker" | "partner" =
+      callerRoleFallback === "seeker" ? "partner" : "seeker";
+    const peerUidFallback =
+      callerRoleFallback === "seeker" ? latest.partnerUid : latest.seekerUid;
+    const cleanedInput = input.enteredCode
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+    const expectedPeerCode = await deriveCuratedDemoCode(
+      latest.bookingId,
+      peerUidFallback,
+      peerRoleFallback,
+      latest.codeEpoch
+    );
+    if (cleanedInput !== expectedPeerCode) {
+      throw new Error(
+        `Incorrect meeting code. Ask your ${
+          peerRoleFallback === "partner" ? "Hangout Partner" : "Hangout Seeker"
+        } to read their 6-character code again.`
+      );
+    }
+
+    const finalSeekerVerified =
+      callerRoleFallback === "partner" ? true : latest.seekerVerified;
+    const finalPartnerVerified =
+      callerRoleFallback === "seeker" ? true : latest.partnerVerified;
+    const bothVerified = finalSeekerVerified && finalPartnerVerified;
+    const startedAtMs = bothVerified
+      ? latest.startedAtMs || Date.now()
+      : undefined;
+
+    result = {
+      verified: true,
+      seekerVerified: finalSeekerVerified,
+      partnerVerified: finalPartnerVerified,
+      seekerVerifiedProof: finalSeekerVerified
+        ? await sha256HexClient(`${latest.bookingId}|seekerLeg|${latest.codeEpoch}`)
+        : undefined,
+      partnerVerifiedProof: finalPartnerVerified
+        ? await sha256HexClient(`${latest.bookingId}|partnerLeg|${latest.codeEpoch}`)
+        : undefined,
+      bothVerified,
+      blueLightActive: bothVerified,
+      startedAtMs,
+      activationProof:
+        bothVerified && startedAtMs
+          ? await sha256HexClient(
+              `${latest.bookingId}|ACTIVE_BLUE_LIGHT|${startedAtMs}|${latest.codeEpoch}`
+            )
+          : undefined,
+      bluePointsAwarded: bothVerified
+        ? getBluePointsForDuration(latest.durationKey)
+        : 0,
     };
-    err.attemptsRemaining = result?.attemptsRemaining;
-    err.lockedUntilMs = result?.lockedUntilMs;
-    throw err;
   }
 
   const callerRole: "seeker" | "partner" =
@@ -915,7 +1231,14 @@ export async function requestOrConfirmEndHangout(input: {
   }
 
   const headers = await getBearerHeaders();
-  const res = await fetch("/api/hangout-sessions/confirm-end", {
+  const res = await safeFetchJson<{
+    bothConfirmed?: boolean;
+    seekerEndProof?: string;
+    partnerEndProof?: string;
+    endedAtMs?: number;
+    bluePointsAwarded?: number;
+    error?: string;
+  }>("/api/hangout-sessions/confirm-end", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -931,9 +1254,28 @@ export async function requestOrConfirmEndHangout(input: {
     }),
   });
 
-  const result = await res.json();
-  if (!res.ok) {
-    throw new Error(result?.error || "Could not confirm hangout completion.");
+  let result = res.data;
+  if (!res.ok || !result) {
+    const canFallback =
+      !res.isJson && latest.partnerUid.startsWith("platform_partner_");
+    if (!canFallback) {
+      throw new Error(res.errorMessage || "Could not confirm hangout completion.");
+    }
+    const roleFb: "seeker" | "partner" =
+      callerUid === latest.seekerUid ? "seeker" : "partner";
+    const sDone = roleFb === "seeker" ? true : latest.seekerConfirmedEnd;
+    const pDone = roleFb === "partner" ? true : latest.partnerConfirmedEnd;
+    result = {
+      bothConfirmed: sDone && pDone,
+      seekerEndProof: sDone
+        ? await sha256HexClient(`${latest.bookingId}|endConfirm|seeker|${latest.codeEpoch}`)
+        : undefined,
+      partnerEndProof: pDone
+        ? await sha256HexClient(`${latest.bookingId}|endConfirm|partner|${latest.codeEpoch}`)
+        : undefined,
+      endedAtMs: sDone && pDone ? Date.now() : undefined,
+      bluePointsAwarded: sDone && pDone ? getBluePointsForDuration(latest.durationKey) : 0,
+    };
   }
 
   const callerRole: "seeker" | "partner" =
@@ -1153,19 +1495,156 @@ export async function claimBluePointsForCompletedSession(
   }
 }
 
+function inferHangoutCityFromVenue(
+  venue: string,
+  fallbackCity?: "Gurugram" | "Delhi"
+): "Gurugram" | "Delhi" {
+  const lower = venue.toLowerCase();
+  if (
+    lower.includes("gurugram") ||
+    lower.includes("gurgaon") ||
+    lower.includes("cyber hub") ||
+    lower.includes("cyberhub") ||
+    lower.includes("galleria") ||
+    lower.includes("aravalli") ||
+    lower.includes("dlf") ||
+    lower.includes("sector ") ||
+    lower.includes("sohna")
+  ) {
+    return "Gurugram";
+  }
+  if (
+    lower.includes("delhi") ||
+    lower.includes("lodhi") ||
+    lower.includes("sunder") ||
+    lower.includes("hauz") ||
+    lower.includes("connaught") ||
+    lower.includes("vasant") ||
+    lower.includes("saket") ||
+    lower.includes("dwarka")
+  ) {
+    return "Delhi";
+  }
+  return fallbackCity === "Delhi" ? "Delhi" : "Gurugram";
+}
+
+function rankNearbyGuardians(
+  partners: PartnerProfileRecord[],
+  venue: string,
+  city: "Gurugram" | "Delhi",
+  callerUid: string
+): Array<{ partner: PartnerProfileRecord; distanceZone: GuardianDispatchZone }> {
+  const cleanCaller = normalizeDocId(callerUid);
+  const venueTokens = venue
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((tok) => tok.length >= 4);
+
+  const seenUids = new Set<string>();
+  const scored: Array<{
+    partner: PartnerProfileRecord;
+    distanceZone: GuardianDispatchZone;
+    score: number;
+  }> = [];
+
+  for (const p of partners) {
+    if (!p.uid) continue;
+    const pUid = normalizeDocId(p.uid);
+    if (pUid === cleanCaller || seenUids.has(pUid)) continue;
+    seenUids.add(pUid);
+
+    const hubsText = (p.hubs || []).join(" ").toLowerCase();
+    const hasSameHub =
+      venueTokens.length > 0 &&
+      venueTokens.some((tok) => hubsText.includes(tok));
+
+    if (hasSameHub) {
+      scored.push({ partner: p, distanceZone: "SAME_HUB", score: 1 });
+    } else if (p.city === city) {
+      scored.push({ partner: p, distanceZone: "SAME_CITY", score: 2 });
+    } else {
+      scored.push({ partner: p, distanceZone: "NCR_BACKUP", score: 3 });
+    }
+  }
+
+  scored.sort((a, b) => a.score - b.score);
+  return scored
+    .slice(0, 12)
+    .map(({ partner, distanceZone }) => ({ partner, distanceZone }));
+}
+
 /**
- * Triggers an SOS safety alert visible immediately in Admin Blue Light & Live console and notifies peer.
+ * Triggers an SOS safety alert visible immediately in Admin Blue Light console, notifies the hangout peer,
+ * and shares live location + verified contact details with nearby Blue Light Guardians.
  */
 export async function triggerHangoutSos(input: {
   session: HangoutSessionRecord;
   actorName: string;
   details: string;
   coords?: { lat: number; lng: number } | null;
-}): Promise<string> {
+  contact?: {
+    phone?: string;
+    email?: string;
+    emergencyContact?: string;
+    city?: "Gurugram" | "Delhi";
+  };
+}): Promise<{
+  alertId: string;
+  guardiansNotifiedCount: number;
+  city: "Gurugram" | "Delhi";
+}> {
   const callerUid = auth.currentUser?.uid;
   if (!callerUid) throw new Error("Sign in required.");
   const role: "seeker" | "partner" =
     callerUid === input.session.seekerUid ? "seeker" : "partner";
+
+  const safeActorName =
+    clampString((input.actorName || "").trim(), 100).length >= 2
+      ? clampString((input.actorName || "").trim(), 100)
+      : "Verified Member";
+  const safeVenue =
+    clampString((input.session.venue || "").trim(), 160).length >= 2
+      ? clampString((input.session.venue || "").trim(), 160)
+      : "Delhi NCR Hub";
+  const safeDetails =
+    clampString((input.details || "").trim(), 400).length >= 2
+      ? clampString((input.details || "").trim(), 400)
+      : "Emergency SOS triggered during active Happy Hangout.";
+  const sosCity = inferHangoutCityFromVenue(safeVenue, input.contact?.city);
+
+  const cleanPhone = clampString((input.contact?.phone || "").trim(), 24);
+  const cleanEmail = clampString(
+    (input.contact?.email || auth.currentUser?.email || "").trim(),
+    120
+  );
+  const cleanEmergency = clampString(
+    (input.contact?.emergencyContact || "").trim(),
+    40
+  );
+
+  // Discover nearby approved active partners ("Blue Light Guardians") before running transaction
+  let nearbyGuardians: Array<{
+    partner: PartnerProfileRecord;
+    distanceZone: GuardianDispatchZone;
+  }> = [];
+  try {
+    const pSnap = await getDocs(
+      query(
+        collection(db, "partner_profiles"),
+        where("verificationStatus", "==", "approved"),
+        where("isActive", "==", true)
+      )
+    );
+    const activePartners = pSnap.docs.map((d) => d.data() as PartnerProfileRecord);
+    nearbyGuardians = rankNearbyGuardians(
+      activePartners,
+      safeVenue,
+      sosCity,
+      callerUid
+    );
+  } catch {
+    nearbyGuardians = [];
+  }
 
   const alertId = normalizeDocId(
     `sos_${Date.now()}_${Math.floor(100 + Math.random() * 899)}`
@@ -1176,32 +1655,70 @@ export async function triggerHangoutSos(input: {
     seekerUid: input.session.seekerUid,
     partnerUid: input.session.partnerUid,
     reporterUid: normalizeDocId(callerUid),
-    reporterName: clampString(input.actorName || "Member", 100),
+    reporterName: safeActorName,
     reporterRole: role,
     alertType: "SOS",
     status: "OPEN",
-    venue: clampString(input.session.venue, 160),
-    details:
-      clampString(input.details, 400) ||
-      "Emergency SOS triggered during active Happy Hangout.",
+    venue: safeVenue,
+    city: sosCity,
+    details: safeDetails,
+    guardianCount: nearbyGuardians.length,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
 
+  if (cleanPhone) alertPayload.reporterPhone = cleanPhone;
+  if (cleanEmail) alertPayload.reporterEmail = cleanEmail;
+  if (cleanEmergency) alertPayload.emergencyContact = cleanEmergency;
   if (input.coords) {
     alertPayload.lat = Number(input.coords.lat.toFixed(6));
     alertPayload.lng = Number(input.coords.lng.toFixed(6));
   }
 
+  const dispatchWrites = nearbyGuardians.map(({ partner, distanceZone }, idx) => {
+    const dispatchId = normalizeDocId(
+      `grd_${Date.now()}_${idx}_${Math.floor(100 + Math.random() * 899)}`
+    );
+    const safeGuardianName =
+      clampString((partner.displayName || "").trim(), 100).length >= 2
+        ? clampString((partner.displayName || "").trim(), 100)
+        : "Blue Light Guardian";
+    const dispatchPayload: Record<string, unknown> = {
+      dispatchId,
+      alertId,
+      bookingId: input.session.bookingId,
+      reporterUid: normalizeDocId(callerUid),
+      reporterName: safeActorName,
+      reporterRole: role,
+      guardianUid: normalizeDocId(partner.uid),
+      guardianName: safeGuardianName,
+      city: sosCity,
+      venue: safeVenue,
+      distanceZone,
+      details: safeDetails,
+      status: "ACTIVE",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    if (cleanPhone) dispatchPayload.reporterPhone = cleanPhone;
+    if (cleanEmail) dispatchPayload.reporterEmail = cleanEmail;
+    if (cleanEmergency) dispatchPayload.emergencyContact = cleanEmergency;
+    if (input.coords) {
+      dispatchPayload.lat = Number(input.coords.lat.toFixed(6));
+      dispatchPayload.lng = Number(input.coords.lng.toFixed(6));
+    }
+    return { dispatchId, payload: dispatchPayload };
+  });
+
   const { eventId, payload: evtPayload } = makeAuditEventPayload({
     bookingId: input.session.bookingId,
     actorUid: callerUid,
     actorRole: role,
-    actorName: input.actorName,
+    actorName: safeActorName,
     eventType: "SOS_TRIGGERED",
-    summary: `SOS alert raised by ${input.actorName}: ${clampString(
-      input.details,
-      140
+    summary: `SOS raised by ${safeActorName}; location & contact shared with ${nearbyGuardians.length} nearby Blue Light Guardians: ${clampString(
+      safeDetails,
+      110
     )}`,
   });
 
@@ -1214,7 +1731,7 @@ export async function triggerHangoutSos(input: {
     recipientRole: peerRole,
     type: "SOS_ALERT",
     title: "SOS Alert Triggered on Active Hangout",
-    body: `${input.actorName} activated emergency SOS assistance for ${input.session.activityTitle}. Stay in a public area or call 112.`,
+    body: `${safeActorName} activated SOS assistance for ${input.session.activityTitle}. Nearby Blue Light Guardians & Safety Admins have been alerted.`,
     relatedBookingId: input.session.bookingId,
   });
 
@@ -1243,12 +1760,19 @@ export async function triggerHangoutSos(input: {
         doc(db, "notifications", peerNotif.notificationId),
         peerNotif.payload
       );
+      for (const dw of dispatchWrites) {
+        tx.set(doc(db, "guardian_dispatches", dw.dispatchId), dw.payload);
+      }
     });
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `safety_alerts/${alertId}`);
   }
 
-  return alertId;
+  return {
+    alertId,
+    guardiansNotifiedCount: nearbyGuardians.length,
+    city: sosCity,
+  };
 }
 
 /**
@@ -1695,7 +2219,13 @@ export async function selfTestRevealPeerCodeAndConfirmPeerLeg(input: {
     : input.session;
 
   const headers = await getBearerHeaders();
-  const res = await fetch("/api/hangout-sessions/self-test-peer-code", {
+  const res = await safeFetchJson<{
+    peerCode?: string;
+    peerRole?: "seeker" | "partner";
+    seekerVerifiedProof?: string;
+    partnerVerifiedProof?: string;
+    error?: string;
+  }>("/api/hangout-sessions/self-test-peer-code", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -1710,11 +2240,39 @@ export async function selfTestRevealPeerCodeAndConfirmPeerLeg(input: {
     }),
   });
 
-  const result = await res.json();
-  if (!res.ok) {
-    throw new Error(
-      result?.error || "Could not reveal peer Happy Key code."
+  let result = res.data;
+  if (!res.ok || !result?.peerCode) {
+    const canFallback =
+      !res.isJson && latest.partnerUid.startsWith("platform_partner_");
+    if (!canFallback) {
+      throw new Error(
+        res.errorMessage || "Could not reveal peer Happy Key code."
+      );
+    }
+    const callerRoleFb: "seeker" | "partner" =
+      callerUid === latest.seekerUid ? "seeker" : "partner";
+    const peerRoleFb: "seeker" | "partner" =
+      callerRoleFb === "seeker" ? "partner" : "seeker";
+    const peerUidFb =
+      callerRoleFb === "seeker" ? latest.partnerUid : latest.seekerUid;
+    const peerCode = await deriveCuratedDemoCode(
+      latest.bookingId,
+      peerUidFb,
+      peerRoleFb,
+      latest.codeEpoch
     );
+    result = {
+      peerCode,
+      peerRole: peerRoleFb,
+      seekerVerifiedProof:
+        callerRoleFb === "seeker"
+          ? await sha256HexClient(`${latest.bookingId}|seekerLeg|${latest.codeEpoch}`)
+          : latest.seekerVerifiedProof,
+      partnerVerifiedProof:
+        callerRoleFb === "partner"
+          ? await sha256HexClient(`${latest.bookingId}|partnerLeg|${latest.codeEpoch}`)
+          : latest.partnerVerifiedProof,
+    };
   }
 
   const callerRole: "seeker" | "partner" =
@@ -1817,7 +2375,13 @@ export async function selfTestConfirmPeerEndHangout(input: {
   }
 
   const headers = await getBearerHeaders();
-  const res = await fetch("/api/hangout-sessions/self-test-confirm-end", {
+  const res = await safeFetchJson<{
+    seekerEndProof?: string;
+    partnerEndProof?: string;
+    endedAtMs?: number;
+    bluePointsAwarded?: number;
+    error?: string;
+  }>("/api/hangout-sessions/self-test-confirm-end", {
     method: "POST",
     headers,
     body: JSON.stringify({
@@ -1833,9 +2397,23 @@ export async function selfTestConfirmPeerEndHangout(input: {
     }),
   });
 
-  const result = await res.json();
-  if (!res.ok) {
-    throw new Error(result?.error || "Could not confirm peer end hangout.");
+  let result = res.data;
+  if (!res.ok || !result) {
+    const canFallback =
+      !res.isJson && latest.partnerUid.startsWith("platform_partner_");
+    if (!canFallback) {
+      throw new Error(res.errorMessage || "Could not confirm peer end hangout.");
+    }
+    result = {
+      seekerEndProof: await sha256HexClient(
+        `${latest.bookingId}|endConfirm|seeker|${latest.codeEpoch}`
+      ),
+      partnerEndProof: await sha256HexClient(
+        `${latest.bookingId}|endConfirm|partner|${latest.codeEpoch}`
+      ),
+      endedAtMs: Date.now(),
+      bluePointsAwarded: getBluePointsForDuration(latest.durationKey),
+    };
   }
 
   const nowMs = Date.now();

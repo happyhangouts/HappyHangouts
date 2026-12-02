@@ -678,11 +678,16 @@ export default function PartnerOnboardingTab({
       {/* SECTION 3: SESSION PRICING */}
       <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#0B1230]/8 pb-3">
-          <div className="flex items-center gap-2">
-            <IndianRupee className="w-4 h-4 text-[#0A2EB8]" />
-            <h3 className="font-display text-lg font-bold text-[#0B1230]">
-              3. Session Rates (INR)
-            </h3>
+          <div>
+            <div className="flex items-center gap-2">
+              <IndianRupee className="w-4 h-4 text-[#0A2EB8]" />
+              <h3 className="font-display text-lg font-bold text-[#0B1230]">
+                3. Companion Time Rates (INR)
+              </h3>
+            </div>
+            <p className="text-[11px] text-[#475569] mt-0.5">
+              Sets your companion hangout time fee only — court bookings, venue entry tickets &amp; café bills are paid separately at the spot.
+            </p>
           </div>
           <button
             type="button"
@@ -692,7 +697,7 @@ export default function PartnerOnboardingTab({
               setPricing2hInr(449);
               setPricing3hInr(649);
             }}
-            className="text-xs font-semibold text-[#0A2EB8] hover:underline self-start sm:self-auto cursor-pointer"
+            className="text-xs font-semibold text-[#0A2EB8] hover:underline self-start sm:self-auto cursor-pointer shrink-0"
           >
             Reset to Happy Hangouts Standard (₹99 / ₹199 / ₹449 / ₹649)
           </button>
@@ -775,6 +780,34 @@ export default function PartnerOnboardingTab({
             Private · Visible Only to You &amp; Admin
           </span>
         </div>
+
+        {(userProfile?.kycVerified || Boolean(userProfile?.govtIdLast4)) && (
+          <div
+            className={`rounded-xl p-3.5 border flex items-start gap-2.5 text-xs ${
+              userProfile?.kycVerified
+                ? "bg-emerald-50 border-emerald-200 text-emerald-950"
+                : "bg-[#F3F7FF] border-[#0A2EB8]/20 text-[#0B1230]"
+            }`}
+          >
+            <CheckCircle2
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                userProfile?.kycVerified ? "text-[#19C37D]" : "text-[#0A2EB8]"
+              }`}
+            />
+            <div>
+              <p className="font-bold">
+                {userProfile?.kycVerified
+                  ? "KYC Synced Internally ✓"
+                  : "ID Details Synced from Your Account"}
+              </p>
+              <p className="text-[11px] opacity-85 mt-0.5">
+                {userProfile?.kycVerified
+                  ? "Your verified Govt-ID status is already synced across both Hangout Seeker and Hangout Partner roles — no duplicate verification needed."
+                  : "Your saved ID details pre-fill automatically across Seeker & Partner roles."}
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <div>

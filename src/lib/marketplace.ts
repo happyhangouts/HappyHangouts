@@ -11,6 +11,7 @@ import {
 import {
   FIELD_LIMITS,
   OperationType,
+  auth,
   clampString,
   db,
   handleFirestoreError,
@@ -63,8 +64,25 @@ export interface ReviewRecord {
   partnerUid: string;
   partnerId: string;
   rating: number;
+  vibeTags?: string[];
   comment: string;
   status: "published" | "flagged" | "hidden";
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface HangoutFeedbackRecord {
+  feedbackId: string;
+  bookingId: string;
+  authorUid: string;
+  authorName: string;
+  authorRole: "seeker" | "partner";
+  recipientUid: string;
+  recipientName: string;
+  partnerId: string;
+  blueLights: number;
+  vibeTags?: string[];
+  comment: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -357,6 +375,8 @@ export async function respondToBookingRequestByPartner(input: {
   request: BookingRequestRecord;
   action: "accept" | "propose" | "decline";
   partnerNote?: string;
+  partnerName?: string;
+  seekerName?: string;
   proposedAltDate?: string;
   proposedAltTime?: string;
   proposedAltLocation?: string;
@@ -364,6 +384,8 @@ export async function respondToBookingRequestByPartner(input: {
 }): Promise<void> {
   const { request, action } = input;
   const reqRef = doc(db, "booking_requests", request.requestId);
+  const cleanThreadId = normalizeDocId(request.requestId);
+  const chatRef = doc(db, "hangout_chats", cleanThreadId);
 
   const nextStatus: BookingRequestStatus =
     action === "accept"
@@ -374,20 +396,20 @@ export async function respondToBookingRequestByPartner(input: {
 
   const notifTitle =
     action === "accept"
-      ? "Partner accepted your hangout request"
+      ? "Partner accepted! Live chat is now open"
       : action === "propose"
       ? "Partner suggested updated hangout terms"
       : "Partner declined your request";
 
   const notifBody =
     action === "accept"
-      ? `${request.activityTitle} on ${request.requestedDate} at ${request.requestedStartTime} (₹${request.proposedPriceInr}) is ready for your approval.`
+      ? `${request.activityTitle} on ${request.requestedDate} at ${request.requestedStartTime} (₹${request.proposedPriceInr}) is accepted! Partner photo unlocked & 1-on-1 chat is now open to plan your meetup.`
       : action === "propose"
       ? `Updated proposal for ${request.activityTitle}: ${
           input.proposedAltDate || request.requestedDate
         } at ${input.proposedAltTime || request.requestedStartTime} · ₹${
           input.proposedAltPriceInr ?? request.proposedPriceInr
-        }. Review & approve in your Seeker Workspace.`
+        }. Open chat or approve in your Seeker Workspace.`
       : `Your request for ${request.activityTitle} was declined and any held slot was released.`;
 
   const { notificationId, payload: notifPayload } = buildNotificationDoc({
@@ -411,16 +433,28 @@ export async function respondToBookingRequestByPartner(input: {
         throw new Error(`Request is already ${current.status}.`);
       }
 
-      if (action === "decline" && current.slotId) {
-        const slotRef = doc(db, "partner_availability", current.slotId);
-        const slotSnap = await tx.get(slotRef);
-        if (slotSnap.exists() && slotSnap.data()?.status === "HELD") {
-          tx.update(slotRef, {
-            status: "AVAILABLE",
-            heldByRequestId: "",
-            updatedAt: serverTimestamp(),
-          });
-        }
+      const slotRef =
+        action === "decline" && current.slotId
+          ? doc(db, "partner_availability", current.slotId)
+          : null;
+      const slotSnap = slotRef ? await tx.get(slotRef) : null;
+
+      const callerUid = auth.currentUser?.uid;
+      const cleanSeekerUid = normalizeDocId(current.seekerUid);
+      const cleanPartnerUid = normalizeDocId(current.partnerUid);
+      const shouldEnsureChat =
+        (action === "accept" || action === "propose") &&
+        Boolean(callerUid) &&
+        (callerUid === cleanPartnerUid || callerUid === cleanSeekerUid) &&
+        cleanSeekerUid !== cleanPartnerUid;
+      const chatSnap = shouldEnsureChat ? await tx.get(chatRef) : null;
+
+      if (slotRef && slotSnap?.exists() && slotSnap.data()?.status === "HELD") {
+        tx.update(slotRef, {
+          status: "AVAILABLE",
+          heldByRequestId: "",
+          updatedAt: serverTimestamp(),
+        });
       }
 
       const updateData: Record<string, unknown> = {
@@ -449,6 +483,33 @@ export async function respondToBookingRequestByPartner(input: {
             Math.round(Number(input.proposedAltPriceInr))
           );
         }
+      }
+
+      if (shouldEnsureChat && chatSnap && !chatSnap.exists()) {
+        const safeSeekerName = clampString(
+          input.seekerName || "Hangout Seeker",
+          FIELD_LIMITS.NAME_MAX
+        );
+        const safePartnerName = clampString(
+          input.partnerName || "Verified Partner",
+          FIELD_LIMITS.NAME_MAX
+        );
+        const safeActivity = clampString(
+          (current.activityTitle || "Happy Hangout").length >= 2
+            ? current.activityTitle
+            : "Happy Hangout",
+          FIELD_LIMITS.EXPERIENCE_MAX
+        );
+        tx.set(chatRef, {
+          threadId: cleanThreadId,
+          seekerUid: cleanSeekerUid,
+          partnerUid: cleanPartnerUid,
+          seekerName: safeSeekerName.length >= 2 ? safeSeekerName : "Hangout Seeker",
+          partnerName: safePartnerName.length >= 2 ? safePartnerName : "Verified Partner",
+          activityTitle: safeActivity,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
       }
 
       tx.update(reqRef, updateData);
@@ -589,6 +650,21 @@ export async function completeBookingByPartner(input: {
 /**
  * Step 12: Verified Seeker submits a 1-to-1 post-completion review and atomically updates Partner ratingAvg & reviewCount.
  */
+function sanitizeVibeTags(tags?: string[]): string[] {
+  if (!Array.isArray(tags)) return [];
+  const seen = new Set<string>();
+  const clean: string[] = [];
+  for (const raw of tags) {
+    const trimmed = clampString(String(raw || ""), 48);
+    if (trimmed.length >= 2 && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      clean.push(trimmed);
+      if (clean.length >= 5) break;
+    }
+  }
+  return clean;
+}
+
 export async function submitBookingReview(input: {
   bookingId: string;
   seekerUid: string;
@@ -596,14 +672,22 @@ export async function submitBookingReview(input: {
   partnerUid: string;
   partnerId: string;
   rating: number;
+  vibeTags?: string[];
   comment: string;
 }): Promise<string> {
   const reviewId = normalizeDocId(`rev_${input.bookingId}`);
   const cleanComment = clampString(input.comment, FIELD_LIMITS.REVIEW_COMMENT_MAX);
   if (cleanComment.length < 3) {
-    throw new Error("Please write at least 3 characters in your review.");
+    throw new Error("Please write at least 3 characters in your Blue Light feedback.");
   }
   const safeRating = Math.max(1, Math.min(5, Math.round(input.rating)));
+  const safeVibeTags = sanitizeVibeTags(input.vibeTags);
+  const safeSeekerName = clampString(
+    input.seekerName && input.seekerName.trim().length >= 2
+      ? input.seekerName
+      : "Verified Seeker",
+    FIELD_LIMITS.NAME_MAX
+  );
 
   const reviewRef = doc(db, "reviews", reviewId);
   const partnerRef = doc(db, "partner_profiles", input.partnerId);
@@ -612,7 +696,7 @@ export async function submitBookingReview(input: {
     reviewId,
     bookingId: normalizeDocId(input.bookingId),
     seekerUid: normalizeDocId(input.seekerUid),
-    seekerName: clampString(input.seekerName || "Verified Seeker", FIELD_LIMITS.NAME_MAX),
+    seekerName: safeSeekerName,
     partnerUid: normalizeDocId(input.partnerUid),
     partnerId: normalizeDocId(input.partnerId),
     rating: safeRating,
@@ -621,16 +705,20 @@ export async function submitBookingReview(input: {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (safeVibeTags.length > 0) {
+    reviewPayload.vibeTags = safeVibeTags;
+  }
 
   try {
     await runTransaction(db, async (tx) => {
       const existingRev = await tx.get(reviewRef);
       if (existingRev.exists()) {
-        throw new Error("You have already reviewed this hangout.");
+        throw new Error("You have already sent Blue Light feedback for this hangout.");
       }
 
-      const partnerSnap = await tx.get(partnerRef);
-      if (partnerSnap.exists()) {
+      const isPlatformDemoPartner = input.partnerUid.startsWith("platform_partner_");
+      const partnerSnap = isPlatformDemoPartner ? null : await tx.get(partnerRef);
+      if (partnerSnap && partnerSnap.exists()) {
         const pData = partnerSnap.data() as PartnerProfileRecord;
         const prevCount = Number(pData.reviewCount || 0);
         const prevAvg = Number(pData.ratingAvg || 5);
@@ -653,6 +741,123 @@ export async function submitBookingReview(input: {
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, `reviews/${reviewId}`);
   }
+}
+
+/**
+ * Step 12b: Hangout Partner submits 1–5 Blue Lights post-hangout feedback on a completed hangout.
+ */
+export async function submitPartnerHangoutFeedback(input: {
+  bookingId: string;
+  partnerUid: string;
+  partnerName: string;
+  partnerId: string;
+  seekerUid: string;
+  seekerName: string;
+  blueLights: number;
+  vibeTags?: string[];
+  comment: string;
+}): Promise<string> {
+  const feedbackId = normalizeDocId(`fb_partner_${input.bookingId}`);
+  const cleanComment = clampString(input.comment, FIELD_LIMITS.REVIEW_COMMENT_MAX);
+  if (cleanComment.length < 3) {
+    throw new Error("Please write at least 3 characters in your Blue Light feedback.");
+  }
+  const safeLights = Math.max(1, Math.min(5, Math.round(input.blueLights)));
+  const safeVibeTags = sanitizeVibeTags(input.vibeTags);
+  const safeAuthorName = clampString(
+    input.partnerName && input.partnerName.trim().length >= 2
+      ? input.partnerName
+      : "Hangout Partner",
+    FIELD_LIMITS.NAME_MAX
+  );
+  const safeRecipientName = clampString(
+    input.seekerName && input.seekerName.trim().length >= 2
+      ? input.seekerName
+      : "Hangout Seeker",
+    FIELD_LIMITS.NAME_MAX
+  );
+
+  const feedbackRef = doc(db, "hangout_feedback", feedbackId);
+  const fbPayload: Record<string, unknown> = {
+    feedbackId,
+    bookingId: normalizeDocId(input.bookingId),
+    authorUid: normalizeDocId(input.partnerUid),
+    authorName: safeAuthorName,
+    authorRole: "partner",
+    recipientUid: normalizeDocId(input.seekerUid),
+    recipientName: safeRecipientName,
+    partnerId: normalizeDocId(input.partnerId),
+    blueLights: safeLights,
+    comment: cleanComment,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (safeVibeTags.length > 0) {
+    fbPayload.vibeTags = safeVibeTags;
+  }
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const existing = await tx.get(feedbackRef);
+      if (existing.exists()) {
+        throw new Error("You have already sent Blue Light feedback for this hangout.");
+      }
+      tx.set(feedbackRef, fbPayload);
+    });
+    return feedbackId;
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      OperationType.CREATE,
+      `hangout_feedback/${feedbackId}`
+    );
+  }
+}
+
+export function subscribePartnerSubmittedFeedback(
+  partnerUid: string,
+  onData: (rows: HangoutFeedbackRecord[]) => void
+) {
+  const q = query(
+    collection(db, "hangout_feedback"),
+    where("authorUid", "==", partnerUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as HangoutFeedbackRecord)
+        .sort(
+          (a, b) =>
+            (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+        );
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, "hangout_feedback")
+  );
+}
+
+export function subscribeSeekerReceivedFeedback(
+  seekerUid: string,
+  onData: (rows: HangoutFeedbackRecord[]) => void
+) {
+  const q = query(
+    collection(db, "hangout_feedback"),
+    where("recipientUid", "==", seekerUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs
+        .map((d) => d.data() as HangoutFeedbackRecord)
+        .sort(
+          (a, b) =>
+            (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+        );
+      onData(items);
+    },
+    (err) => handleFirestoreError(err, OperationType.LIST, "hangout_feedback")
+  );
 }
 
 export function subscribeSeekerReviews(

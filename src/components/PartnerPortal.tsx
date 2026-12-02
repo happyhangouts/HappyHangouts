@@ -9,6 +9,7 @@ import {
   MapPin,
   MessageCircle,
   Radio,
+  ShieldAlert,
   ShieldCheck,
   UserCheck,
   X,
@@ -39,17 +40,31 @@ import BlueLightTrustStrip from "./BlueLightTrustStrip";
 import HangoutPassCard from "./HangoutPassCard";
 import MergingHandsAnimationModal from "./MergingHandsAnimationModal";
 import ActiveHangoutModal from "./ActiveHangoutModal";
+import HangoutChatDrawer, { HangoutChatContext } from "./HangoutChatDrawer";
+import { HangoutMessageThreadItem } from "./HangoutMessagesDrawer";
+import BlueLightGuardiansPanel from "./BlueLightGuardiansPanel";
+import ReviewModal from "./ReviewModal";
+import { BlueLightOrbs } from "./BlueLightRatingScale";
+import {
+  HangoutChatThreadRecord,
+  getCanonicalChatThreadId,
+  subscribeMyHangoutChats,
+} from "../lib/chat";
 import {
   BookingRequestRecord,
+  HangoutFeedbackRecord,
   ReviewRecord,
   subscribePartnerBookingRequests,
   subscribePartnerPublishedReviews,
+  subscribePartnerSubmittedFeedback,
 } from "../lib/marketplace";
 import { PaymentRecord, subscribePartnerPayments } from "../lib/payments";
 import { NotificationRecord, subscribeMyNotifications } from "../lib/notifications";
 import {
+  GuardianDispatchRecord,
   HangoutSessionRecord,
   claimBluePointsForCompletedSession,
+  subscribeGuardianSosDispatches,
   subscribeMyHangoutSessions,
 } from "../lib/hangoutSessions";
 import { audio } from "../utils/audio";
@@ -59,10 +74,13 @@ interface PartnerPortalProps {
   onClose: () => void;
   onOpenAuth: () => void;
   embedded?: boolean;
+  backLabel?: string;
 }
 
 type PartnerPortalTab =
   | "requests"
+  | "messages"
+  | "guardians"
   | "schedule"
   | "availability"
   | "earnings"
@@ -73,6 +91,7 @@ export default function PartnerPortal({
   onClose,
   onOpenAuth,
   embedded = false,
+  backLabel,
 }: PartnerPortalProps) {
   const { firebaseUser, userProfile, isAdmin } = useAuth();
 
@@ -90,6 +109,10 @@ export default function PartnerPortal({
   const [bookingRequests, setBookingRequests] = useState<BookingRequestRecord[]>([]);
   const [partnerPayments, setPartnerPayments] = useState<PaymentRecord[]>([]);
   const [partnerReviews, setPartnerReviews] = useState<ReviewRecord[]>([]);
+  const [submittedFeedbacks, setSubmittedFeedbacks] = useState<
+    HangoutFeedbackRecord[]
+  >([]);
+  const [reviewBooking, setReviewBooking] = useState<BookingRecord | null>(null);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [profileLoaded, setProfileLoaded] = useState(false);
 
@@ -105,6 +128,11 @@ export default function PartnerPortal({
     booking: BookingRecord;
     session: HangoutSessionRecord;
   } | null>(null);
+  const [activeChat, setActiveChat] = useState<HangoutChatContext | null>(null);
+  const [partnerChats, setPartnerChats] = useState<HangoutChatThreadRecord[]>([]);
+  const [guardianDispatches, setGuardianDispatches] = useState<
+    GuardianDispatchRecord[]
+  >([]);
   const seenActivationIdsRef = useRef<Set<string>>(new Set());
   const hydratedRef = useRef(false);
 
@@ -157,6 +185,28 @@ export default function PartnerPortal({
       }
     );
 
+    const unsubFeedback = subscribePartnerSubmittedFeedback(
+      firebaseUser.uid,
+      (rows) => {
+        setSubmittedFeedbacks(rows);
+      }
+    );
+
+    const unsubChats = subscribeMyHangoutChats(
+      firebaseUser.uid,
+      "partner",
+      (rows) => {
+        setPartnerChats(rows);
+      }
+    );
+
+    const unsubGuardians = subscribeGuardianSosDispatches(
+      firebaseUser.uid,
+      (rows) => {
+        setGuardianDispatches(rows);
+      }
+    );
+
     return () => {
       unsubProfile();
       unsubSlots();
@@ -166,6 +216,9 @@ export default function PartnerPortal({
       unsubPayments();
       unsubNotifs();
       unsubSessions();
+      unsubFeedback();
+      unsubChats();
+      unsubGuardians();
     };
   }, [embedded, isOpen, firebaseUser]);
 
@@ -269,6 +322,178 @@ export default function PartnerPortal({
     };
   }, [bookings, bookingRequests, availabilitySlots]);
 
+  const partnerActorName =
+    partnerProfile?.displayName || userProfile?.name || "Verified Partner";
+
+  const chatByThreadId = useMemo(() => {
+    const map: Record<string, HangoutChatThreadRecord> = {};
+    for (const c of partnerChats) map[c.threadId] = c;
+    return map;
+  }, [partnerChats]);
+
+  const openPartnerChatForRequest = (req: BookingRequestRecord, statusLabel?: string) => {
+    const threadId = getCanonicalChatThreadId({ requestId: req.requestId });
+    const existingThread = chatByThreadId[threadId];
+    setActiveChat({
+      threadId,
+      seekerUid: req.seekerUid,
+      partnerUid: req.partnerUid,
+      seekerName: existingThread?.seekerName || "Hangout Seeker",
+      partnerName: partnerActorName,
+      activityTitle: req.activityTitle,
+      venue: req.proposedAltLocation || req.location,
+      scheduleLabel: `${req.proposedAltDate || req.requestedDate} · ${
+        req.proposedAltTime || req.requestedStartTime
+      } IST`,
+      statusLabel: statusLabel || "Accepted · Chat & Plan with Seeker",
+      viewerRole: "partner",
+      actorName: partnerActorName,
+    });
+  };
+
+  const openPartnerChatForBooking = (b: BookingRecord) => {
+    const threadId = getCanonicalChatThreadId({
+      requestId: b.requestId,
+      bookingId: b.bookingId,
+    });
+    setActiveChat({
+      threadId,
+      seekerUid: b.seekerUid,
+      partnerUid: b.partnerUid,
+      seekerName: b.seekerName,
+      partnerName: partnerActorName || b.partnerName,
+      activityTitle: b.experienceTitle,
+      venue: b.venue,
+      scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+      statusLabel: `Confirmed · ${b.status.replace(/_/g, " ")}`,
+      viewerRole: "partner",
+      actorName: partnerActorName || b.partnerName,
+    });
+  };
+
+  const partnerMessageThreads = useMemo<HangoutMessageThreadItem[]>(() => {
+    const map = new Map<string, HangoutMessageThreadItem>();
+
+    for (const r of bookingRequests) {
+      if (
+        !["PARTNER_ACCEPTED", "AWAITING_SEEKER_APPROVAL", "PAYMENT_PENDING"].includes(
+          r.status
+        )
+      ) {
+        continue;
+      }
+      const tid = getCanonicalChatThreadId({ requestId: r.requestId });
+      const thread = chatByThreadId[tid];
+      const ts =
+        thread?.lastMessageAtMs ||
+        thread?.updatedAt?.toMillis?.() ||
+        r.updatedAt?.toMillis?.() ||
+        r.createdAt?.toMillis?.() ||
+        0;
+      map.set(tid, {
+        key: tid,
+        peerName: thread?.seekerName || "Hangout Seeker",
+        activityTitle: r.activityTitle,
+        scheduleLabel: `${r.proposedAltDate || r.requestedDate} · ${
+          r.proposedAltTime || r.requestedStartTime
+        } IST`,
+        venue: r.proposedAltLocation || r.location,
+        statusLabel:
+          r.status === "PARTNER_ACCEPTED"
+            ? "Accepted · Plan Meetup"
+            : r.status.replace(/_/g, " "),
+        lastMessage: thread?.lastMessage,
+        lastSenderName: thread?.lastSenderName,
+        lastTimestampMs: ts,
+        chatContext: {
+          threadId: tid,
+          seekerUid: r.seekerUid,
+          partnerUid: r.partnerUid,
+          seekerName: thread?.seekerName || "Hangout Seeker",
+          partnerName: partnerActorName,
+          activityTitle: r.activityTitle,
+          venue: r.proposedAltLocation || r.location,
+          scheduleLabel: `${r.proposedAltDate || r.requestedDate} · ${
+            r.proposedAltTime || r.requestedStartTime
+          } IST`,
+          statusLabel: "Accepted · Chat & Plan with Seeker",
+          viewerRole: "partner",
+          actorName: partnerActorName,
+        },
+      });
+    }
+
+    for (const b of metrics.activeRoster) {
+      const tid = getCanonicalChatThreadId({
+        requestId: b.requestId,
+        bookingId: b.bookingId,
+      });
+      const thread = chatByThreadId[tid];
+      const ts =
+        thread?.lastMessageAtMs ||
+        thread?.updatedAt?.toMillis?.() ||
+        b.updatedAt?.toMillis?.() ||
+        b.createdAt?.toMillis?.() ||
+        0;
+      map.set(tid, {
+        key: tid,
+        peerName: b.seekerName,
+        activityTitle: b.experienceTitle,
+        scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+        venue: b.venue,
+        statusLabel: b.status === "checked_in" ? "Blue Light Active" : "Confirmed Hangout",
+        lastMessage: thread?.lastMessage,
+        lastSenderName: thread?.lastSenderName,
+        lastTimestampMs: ts,
+        chatContext: {
+          threadId: tid,
+          seekerUid: b.seekerUid,
+          partnerUid: b.partnerUid,
+          seekerName: b.seekerName,
+          partnerName: partnerActorName || b.partnerName,
+          activityTitle: b.experienceTitle,
+          venue: b.venue,
+          scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+          statusLabel: b.status === "checked_in" ? "Blue Light Active" : "Confirmed Hangout",
+          viewerRole: "partner",
+          actorName: partnerActorName || b.partnerName,
+        },
+      });
+    }
+
+    for (const c of partnerChats) {
+      if (map.has(c.threadId)) continue;
+      const ts =
+        c.lastMessageAtMs ||
+        c.updatedAt?.toMillis?.() ||
+        c.createdAt?.toMillis?.() ||
+        0;
+      map.set(c.threadId, {
+        key: c.threadId,
+        peerName: c.seekerName,
+        activityTitle: c.activityTitle,
+        statusLabel: "Hangout Chat",
+        lastMessage: c.lastMessage,
+        lastSenderName: c.lastSenderName,
+        lastTimestampMs: ts,
+        chatContext: {
+          threadId: c.threadId,
+          seekerUid: c.seekerUid,
+          partnerUid: c.partnerUid,
+          seekerName: c.seekerName,
+          partnerName: c.partnerName || partnerActorName,
+          activityTitle: c.activityTitle,
+          viewerRole: "partner",
+          actorName: partnerActorName,
+        },
+      });
+    }
+
+    return Array.from(map.values()).sort(
+      (a, b) => b.lastTimestampMs - a.lastTimestampMs
+    );
+  }, [bookingRequests, metrics.activeRoster, partnerChats, chatByThreadId, partnerActorName]);
+
   if (!embedded && !isOpen) return null;
 
   const verificationLabel = partnerProfile
@@ -314,10 +539,10 @@ export default function PartnerPortal({
               audio.playClick();
               onClose();
             }}
-            className="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            className="min-h-[40px] px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
             <X className="w-4 h-4" />
-            <span>{embedded ? "Back to Marketplace" : "Close Portal"}</span>
+            <span>{backLabel || (embedded ? "Switch Role" : "Close Portal")}</span>
           </button>
         </header>
 
@@ -334,7 +559,7 @@ export default function PartnerPortal({
                 <button
                   type="button"
                   onClick={() => {
-                    onClose();
+                    if (!embedded) onClose();
                     onOpenAuth();
                   }}
                   className="flex-1 py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer"
@@ -346,7 +571,7 @@ export default function PartnerPortal({
                   onClick={onClose}
                   className="flex-1 py-3 px-5 rounded-full border border-[#0B1230]/20 text-[#0B1230] font-bold text-sm cursor-pointer"
                 >
-                  Back to Site
+                  {backLabel || "Back"}
                 </button>
               </div>
             </div>
@@ -518,6 +743,13 @@ export default function PartnerPortal({
                 );
               })}
 
+            {/* Live Blue Light Guardian SOS Radar Alert Banner (when someone nearby clicks SOS) */}
+            {guardianDispatches.some(
+              (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
+            ) && (
+              <BlueLightGuardiansPanel dispatches={guardianDispatches} compact />
+            )}
+
             {/* 4-KPI Architectural Summary Strip */}
             <div className="bg-[#0B1230]/10 border border-[#0B1230]/12 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px shadow-[0_12px_32px_-24px_rgba(11,18,48,0.18)]">
               <div className="p-5 bg-white">
@@ -576,22 +808,39 @@ export default function PartnerPortal({
 
             {/* Tabs */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#0A2EB8]/15">
-              {[
-                {
-                  id: "requests",
-                  label: `Incoming Requests (${metrics.incomingTotal})`,
-                },
-                {
-                  id: "schedule",
-                  label: `Bookings & Check-In (${metrics.activeRoster.length})`,
-                },
-                {
-                  id: "availability",
-                  label: `Availability Calendar (${metrics.openSlotsCount})`,
-                },
-                { id: "earnings", label: "Earnings & Payouts" },
-                { id: "profile", label: "Application, Profile & KYC" },
-              ].map((t) => (
+              {(() => {
+                const urgentGuardiansCount = guardianDispatches.filter(
+                  (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
+                ).length;
+                return [
+                  {
+                    id: "requests",
+                    label: `Incoming Requests (${metrics.incomingTotal})`,
+                  },
+                  {
+                    id: "messages",
+                    label: `Messages (${partnerMessageThreads.length})`,
+                  },
+                  {
+                    id: "guardians",
+                    label:
+                      urgentGuardiansCount > 0
+                        ? `Guardians SOS (${urgentGuardiansCount})`
+                        : `Blue Light Guardians (${guardianDispatches.length})`,
+                    urgent: urgentGuardiansCount > 0,
+                  },
+                  {
+                    id: "schedule",
+                    label: `Bookings & Check-In (${metrics.activeRoster.length})`,
+                  },
+                  {
+                    id: "availability",
+                    label: `Availability Calendar (${metrics.openSlotsCount})`,
+                  },
+                  { id: "earnings", label: "Earnings & Payouts" },
+                  { id: "profile", label: "Application, Profile & KYC" },
+                ];
+              })().map((t) => (
                 <button
                   key={t.id}
                   type="button"
@@ -599,13 +848,18 @@ export default function PartnerPortal({
                     audio.playClick();
                     setTab(t.id as PartnerPortalTab);
                   }}
-                  className={`px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
                     tab === t.id
-                      ? "border-[#0A2EB8] text-[#0A2EB8] bg-white"
+                      ? t.urgent
+                        ? "border-rose-600 text-rose-700 bg-rose-50"
+                        : "border-[#0A2EB8] text-[#0A2EB8] bg-white"
+                      : t.urgent
+                      ? "border-transparent text-rose-600 hover:text-rose-700 bg-rose-50/60"
                       : "border-transparent text-[#475569] hover:text-[#0B1230]"
                   }`}
                 >
-                  {t.label}
+                  {t.urgent && <ShieldAlert className="w-3.5 h-3.5 animate-pulse" />}
+                  <span>{t.label}</span>
                 </button>
               ))}
             </div>
@@ -621,7 +875,11 @@ export default function PartnerPortal({
                 />
 
                 {bookingRequests.length > 0 && (
-                  <PartnerBookingRequestsPanel requests={bookingRequests} />
+                  <PartnerBookingRequestsPanel
+                    requests={bookingRequests}
+                    partnerName={partnerActorName}
+                    onOpenChat={(req) => openPartnerChatForRequest(req)}
+                  />
                 )}
 
                 {bookingRequests.filter((r) =>
@@ -650,12 +908,12 @@ export default function PartnerPortal({
                         className="bg-white border border-[#0A2EB8]/20 rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs"
                       >
                         <div className="space-y-3">
-                          <div className="flex items-center justify-between text-xs">
+                          <div className="flex items-center justify-between text-xs gap-2">
                             <span className="font-bold text-[#0A2EB8]">
                               {req.slotLabel} · 2-Hr Advance Confirmed
                             </span>
-                            <span className="font-extrabold text-[#19C37D] tabular-nums">
-                              Payout: ₹{req.partnerPayoutInr} ({req.durationLabel})
+                            <span className="font-extrabold text-[#19C37D] tabular-nums text-right">
+                              Time Payout: ₹{req.partnerPayoutInr} ({req.durationLabel})
                             </span>
                           </div>
 
@@ -693,11 +951,12 @@ export default function PartnerPortal({
                             onClick={async () => {
                               audio.playConnect();
                               await updateBookingStatus(req.bookingId, "accepted");
+                              openPartnerChatForBooking({ ...req, status: "accepted" });
                             }}
                             className="py-2.5 px-4 rounded-xl bg-[#19C37D] hover:bg-[#16ad6e] text-[#0B1230] font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Check className="w-4 h-4" />
-                            <span>Accept Spot</span>
+                            <span>Accept &amp; Chat</span>
                           </button>
                           <button
                             type="button"
@@ -718,7 +977,80 @@ export default function PartnerPortal({
               </div>
             )}
 
-            {/* TAB 2: SCHEDULE & TWO-WAY BLUE LIGHT MEETING VERIFICATION */}
+            {/* TAB 2: MESSAGES & HANGOUT PLANNING CHATS */}
+            {tab === "messages" && (
+              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <h4 className="font-display text-lg font-bold text-[#0B1230]">
+                      Accepted Hangout Chats ({partnerMessageThreads.length})
+                    </h4>
+                    <p className="text-xs text-[#475569] mt-0.5">
+                      Whenever you accept a request, chat opens here immediately for both you and the Seeker to plan the meetup.
+                    </p>
+                  </div>
+                </div>
+
+                {partnerMessageThreads.length === 0 ? (
+                  <div className="p-8 rounded-2xl bg-[#F3F7FF] text-center space-y-2">
+                    <MessageCircle className="w-7 h-7 text-[#0A2EB8] mx-auto" />
+                    <p className="text-sm font-bold text-[#0B1230]">
+                      No Active Planning Chats Yet
+                    </p>
+                    <p className="text-xs text-[#475569] max-w-md mx-auto">
+                      Accept any incoming hangout request to unlock direct 1-on-1 chat with your Seeker right here.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {partnerMessageThreads.map((item) => (
+                      <div
+                        key={item.key}
+                        className="rounded-2xl border border-[#0A2EB8]/15 bg-[#F9FBFF] p-4 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-display text-sm font-extrabold text-[#0B1230] truncate">
+                              {item.peerName}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-extrabold uppercase shrink-0">
+                              {item.statusLabel}
+                            </span>
+                          </div>
+                          <p className="text-xs font-bold text-[#0A2EB8] truncate">
+                            {item.activityTitle}
+                          </p>
+                          {(item.scheduleLabel || item.venue) && (
+                            <p className="text-[11px] text-[#475569] truncate">
+                              {[item.scheduleLabel, item.venue].filter(Boolean).join(" · ")}
+                            </p>
+                          )}
+                          <p className="text-xs text-[#0B1230]/80 bg-white border border-[#0A2EB8]/10 rounded-xl px-3 py-2 line-clamp-2">
+                            {item.lastMessage
+                              ? `${item.lastSenderName ? `${item.lastSenderName}: ` : ""}${item.lastMessage}`
+                              : "Accepted! Say hello to coordinate the exact meeting gate & plans."}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            audio.playClick();
+                            setActiveChat(item.chatContext);
+                          }}
+                          className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#0A2EB8] hover:bg-[#011C92] text-white font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Open Chat &amp; Plan</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 3: SCHEDULE & TWO-WAY BLUE LIGHT MEETING VERIFICATION */}
             {tab === "schedule" && (
               <div className="space-y-5">
                 <BlueLightTrustStrip audience="partner" compact />
@@ -754,6 +1086,29 @@ export default function PartnerPortal({
                             }
                             booking={b}
                             linkedSession={linkedSession}
+                            onOpenChat={() =>
+                              setActiveChat({
+                                threadId: getCanonicalChatThreadId({
+                                  requestId: b.requestId,
+                                  bookingId: b.bookingId,
+                                }),
+                                seekerUid: b.seekerUid,
+                                partnerUid: b.partnerUid,
+                                seekerName: b.seekerName,
+                                partnerName:
+                                  partnerProfile?.displayName ||
+                                  userProfile?.name ||
+                                  b.partnerName,
+                                activityTitle: b.experienceTitle,
+                                venue: b.venue,
+                                scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
+                                viewerRole: "partner",
+                                actorName:
+                                  partnerProfile?.displayName ||
+                                  userProfile?.name ||
+                                  b.partnerName,
+                              })
+                            }
                             onOpenActiveHangout={(bk, sess, replayIntro) => {
                               if (replayIntro) {
                                 seenActivationIdsRef.current.add(bk.bookingId);
@@ -768,6 +1123,45 @@ export default function PartnerPortal({
                     </div>
                   )}
                 </div>
+
+                {metrics.completed.length > 0 && (
+                  <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h4 className="font-display text-lg font-bold text-[#0B1230]">
+                        Completed Hangouts · 1–5 Blue Lights ({metrics.completed.length})
+                      </h4>
+                      <span className="text-xs font-semibold text-[#475569]">
+                        Share quick Blue Light feedback on completed sessions
+                      </span>
+                    </div>
+                    <div className="space-y-4">
+                      {metrics.completed.map((b) => {
+                        const linkedSession = hangoutSessions.find(
+                          (s) => s.bookingId === b.bookingId
+                        );
+                        const givenFeedback = submittedFeedbacks.find(
+                          (f) => f.bookingId === b.bookingId
+                        );
+                        return (
+                          <HangoutPassCard
+                            key={b.bookingId}
+                            role="partner"
+                            currentUid={firebaseUser.uid}
+                            actorName={
+                              partnerProfile?.displayName ||
+                              userProfile?.name ||
+                              b.partnerName
+                            }
+                            booking={b}
+                            linkedSession={linkedSession}
+                            alreadyReviewed={Boolean(givenFeedback)}
+                            onReviewBooking={(bk) => setReviewBooking(bk)}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -850,19 +1244,45 @@ export default function PartnerPortal({
                             <th className="py-3 px-4">Seeker</th>
                             <th className="py-3 px-4">Duration</th>
                             <th className="py-3 px-4">Your Payout</th>
+                            <th className="py-3 px-4">Blue Light Feedback</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {metrics.completed.map((b) => (
-                            <tr key={b.bookingId}>
-                              <td className="py-3 px-4 font-bold">{b.experienceTitle}</td>
-                              <td className="py-3 px-4">{b.seekerName}</td>
-                              <td className="py-3 px-4">{b.durationLabel}</td>
-                              <td className="py-3 px-4 font-bold text-[#19C37D]">
-                                ₹{b.partnerPayoutInr}
-                              </td>
-                            </tr>
-                          ))}
+                          {metrics.completed.map((b) => {
+                            const fb = submittedFeedbacks.find(
+                              (f) => f.bookingId === b.bookingId
+                            );
+                            return (
+                              <tr key={b.bookingId}>
+                                <td className="py-3 px-4 font-bold">{b.experienceTitle}</td>
+                                <td className="py-3 px-4">{b.seekerName}</td>
+                                <td className="py-3 px-4">{b.durationLabel}</td>
+                                <td className="py-3 px-4 font-bold text-[#19C37D]">
+                                  ₹{b.partnerPayoutInr}
+                                </td>
+                                <td className="py-3 px-4">
+                                  {fb ? (
+                                    <BlueLightOrbs
+                                      rating={fb.blueLights}
+                                      size="xs"
+                                      showLabel
+                                    />
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        audio.playClick();
+                                        setReviewBooking(b);
+                                      }}
+                                      className="px-3 py-1.5 rounded-lg bg-[#0A2EB8] hover:bg-[#011C92] text-white font-bold text-[11px] cursor-pointer"
+                                    >
+                                      Give 1–5 Blue Lights
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -875,26 +1295,36 @@ export default function PartnerPortal({
                       Verified Seeker Reviews ({partnerReviews.length})
                     </h4>
                     <span className="text-xs font-bold text-[#0A2EB8]">
-                      Avg ★ {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"}
+                      Avg {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"} Blue Lights
                     </span>
                   </div>
                   {partnerReviews.length === 0 ? (
                     <p className="text-xs text-[#475569]">
-                      Verified Seeker reviews appear here after Seekers rate completed hangouts.
+                      Verified Seeker Blue Light reviews appear here after Seekers rate completed hangouts.
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {partnerReviews.map((rev) => (
                         <div
                           key={rev.reviewId}
-                          className="bg-[#F3F7FF] border border-[#0A2EB8]/10 rounded-xl p-3.5 space-y-1 text-xs"
+                          className="bg-[#F3F7FF] border border-[#0A2EB8]/10 rounded-xl p-3.5 space-y-2 text-xs"
                         >
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
                             <strong className="text-[#0B1230]">{rev.seekerName}</strong>
-                            <span className="font-bold text-[#0A2EB8]">
-                              ★ {rev.rating}/5
-                            </span>
+                            <BlueLightOrbs rating={rev.rating} size="xs" showLabel />
                           </div>
+                          {Array.isArray(rev.vibeTags) && rev.vibeTags.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {rev.vibeTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className="px-2 py-0.5 rounded-lg bg-white border border-[#3DAAFC]/35 text-[10px] font-bold text-[#011C92]"
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           <p className="text-[#475569] leading-relaxed">{rev.comment}</p>
                         </div>
                       ))}
@@ -902,6 +1332,11 @@ export default function PartnerPortal({
                   )}
                 </div>
               </div>
+            )}
+
+            {/* TAB: BLUE LIGHT GUARDIANS RADAR */}
+            {tab === "guardians" && (
+              <BlueLightGuardiansPanel dispatches={guardianDispatches} />
             )}
 
             {/* TAB 5: APPLICATION, PROFILE, ACTIVITIES, PRICING & PRIVATE KYC */}
@@ -939,7 +1374,30 @@ export default function PartnerPortal({
         actorName={
           partnerProfile?.displayName || userProfile?.name || "Partner"
         }
+        alreadyReviewed={Boolean(
+          activeHangoutPair &&
+            submittedFeedbacks.some(
+              (f) => f.bookingId === activeHangoutPair.booking.bookingId
+            )
+        )}
         onClose={() => setActiveHangoutPair(null)}
+        onOpenReview={(bk) => setReviewBooking(bk)}
+        onOpenChat={(bk) => openPartnerChatForBooking(bk)}
+      />
+
+      <HangoutChatDrawer
+        chat={activeChat}
+        currentUid={firebaseUser?.uid || ""}
+        onClose={() => setActiveChat(null)}
+      />
+
+      <ReviewModal
+        booking={reviewBooking}
+        role="partner"
+        actorName={
+          partnerProfile?.displayName || userProfile?.name || "Hangout Partner"
+        }
+        onClose={() => setReviewBooking(null)}
       />
     </div>
   );

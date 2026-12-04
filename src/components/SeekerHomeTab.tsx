@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Bell,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Flag,
   MapPin,
@@ -121,6 +123,17 @@ export default function SeekerHomeTab({
   const [showNotifs, setShowNotifs] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
+  const experiencesRailRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollExperiences = (dir: "left" | "right") => {
+    const el = experiencesRailRef.current;
+    if (!el) return;
+    audio.playClick();
+    el.scrollBy({
+      left: dir === "right" ? 300 : -300,
+      behavior: "smooth",
+    });
+  };
 
   const firstName = userProfile?.name?.split(" ")[0] || "Explorer";
   const unreadCount = notifications.filter((n) => !n.isRead).length;
@@ -145,7 +158,7 @@ export default function SeekerHomeTab({
     });
   }, [partners, discoveryCategory, selectedHub, selectedTimeSlot, searchQuery]);
 
-  const recommendedPartners = filteredPartners.slice(0, 6);
+  const recommendedPartners = filteredPartners.slice(0, 12);
   const nearbyExperiences = filteredPartners.slice(0, 3);
 
   const selectedDurationMinutes = durationKeyToMinutes(selectedDuration);
@@ -603,18 +616,40 @@ export default function SeekerHomeTab({
             })}
           </div>
 
-          <div className="flex items-baseline justify-between gap-2">
-            <div>
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1230]">
                 Matching Experiences
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                Starting from ₹199 for 30 min minimum · Tap <strong>+30m</strong> to extend time &amp; update prices (venue bills separate).
+                From ₹199 for 30 min · Swipe horizontally or tap <strong>+30m</strong> to update time &amp; prices.
               </p>
             </div>
-            <span className="text-xs font-semibold text-[#475569] tabular-nums shrink-0">
-              {filteredPartners.length} available
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs font-semibold text-[#475569] tabular-nums">
+                {filteredPartners.length} available
+              </span>
+              {recommendedPartners.length > 1 && (
+                <div className="hidden sm:inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => scrollExperiences("left")}
+                    aria-label="Scroll matching experiences left"
+                    className="w-8 h-8 rounded-full bg-white border border-[#0A2EB8]/15 hover:border-[#0A2EB8] text-[#0A2EB8] flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollExperiences("right")}
+                    aria-label="Scroll matching experiences right"
+                    className="w-8 h-8 rounded-full bg-white border border-[#0A2EB8]/15 hover:border-[#0A2EB8] text-[#0A2EB8] flex items-center justify-center cursor-pointer"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           {recommendedPartners.length === 0 ? (
@@ -638,13 +673,16 @@ export default function SeekerHomeTab({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-7">
+            <div
+              ref={experiencesRailRef}
+              className="flex flex-nowrap gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none touch-pan-x"
+            >
               {recommendedPartners.map((p) => {
                 const imgBroken = failedImgs[p.key];
                 return (
                   <div
                     key={p.key}
-                    className="group bg-white border border-[#0B1230]/8 rounded-3xl overflow-hidden hover:border-[#0A2EB8]/35 hover:shadow-md transition-all flex flex-col"
+                    className="group w-[268px] sm:w-[304px] shrink-0 snap-start bg-white border border-[#0B1230]/8 rounded-3xl overflow-hidden hover:border-[#0A2EB8]/35 hover:shadow-md transition-all flex flex-col"
                   >
                     {/* Pure Experience Photo (Zero overlays / pills) */}
                     <button
@@ -681,10 +719,10 @@ export default function SeekerHomeTab({
                           <span className="font-semibold text-[#0A2EB8] truncate">
                             {p.subtitle} · {p.city}
                           </span>
-                          <span className="font-display text-sm font-extrabold text-[#0B1230] tabular-nums shrink-0">
-                            {p.hasVaryingRates ? "From " : ""}₹{p.priceInr}{" "}
+                          <span className="font-display text-xs sm:text-sm font-extrabold text-[#0B1230] tabular-nums shrink-0 whitespace-nowrap">
+                            Starts from ₹{p.priceInr}{" "}
                             <span className="text-[11px] font-semibold text-[#64748B]">
-                              / {activeDurationCompactLabel}
+                              / {selectedDurationMinutes === 30 ? "30 min" : activeDurationCompactLabel}
                             </span>
                           </span>
                         </div>
@@ -705,19 +743,6 @@ export default function SeekerHomeTab({
                         <p className="text-xs text-[#475569] line-clamp-1 leading-relaxed">
                           {p.hub} · {p.slotLabel}
                         </p>
-
-                        {p.kind === "live" && p.interestRateTags && p.interestRateTags.length > 1 ? (
-                          <p className="text-[11px] font-semibold text-[#011C92] tabular-nums truncate">
-                            {p.interestRateTags
-                              .slice(0, 3)
-                              .map((t) => `${t.label} ₹${t.hourlyInr}/hr`)
-                              .join(" · ")}
-                          </p>
-                        ) : (
-                          <p className="text-[11px] font-semibold text-[#011C92] tabular-nums truncate">
-                            30m min ₹{p.rates.pricing30mInr} · 1h ₹{p.rates.pricing1hInr} · 2h ₹{p.rates.pricing2hInr}
-                          </p>
-                        )}
                       </div>
 
                       <div className="flex items-center justify-between gap-3 pt-3.5 border-t border-[#0B1230]/6">
@@ -823,7 +848,7 @@ export default function SeekerHomeTab({
                     </p>
                   </div>
                   <span className="text-xs font-bold text-[#0A2EB8] tabular-nums shrink-0">
-                    {exp.hasVaryingRates ? "From " : ""}₹{exp.priceInr}/{activeDurationCompactLabel} →
+                    Starts from ₹{exp.priceInr}/{selectedDurationMinutes === 30 ? "30 min" : activeDurationCompactLabel} →
                   </span>
                 </button>
               ))}

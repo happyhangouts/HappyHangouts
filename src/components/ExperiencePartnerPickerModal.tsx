@@ -913,25 +913,17 @@ export default function ExperiencePartnerPickerModal({
                           </div>
 
                           <div className="pt-3 border-t border-[#0B1230]/8 flex items-center justify-between gap-2">
-                            {(() => {
-                              const catTier = getPartnerRatesForCategory(partner, experience.act);
-                              return (
-                                <div>
-                                  <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
-                                    ₹{rateInr}{" "}
-                                    <span className="text-[11px] font-medium text-[#64748B]">
-                                      / {chosenDurationCompact}
-                                    </span>
-                                  </span>
-                                  <span className="text-[10px] text-[#0A2EB8] font-semibold block tabular-nums">
-                                    30m min ₹{catTier.pricing30mInr} · 1h ₹{catTier.pricing1hInr} · 2h ₹{catTier.pricing2hInr}
-                                  </span>
-                                  <span className="text-[10px] text-[#64748B] block">
-                                    Partner-set {experience.categoryLabel.split("&")[0].trim()} rate · venue separate
-                                  </span>
-                                </div>
-                              );
-                            })()}
+                            <div>
+                              <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
+                                Starts from ₹{rateInr}{" "}
+                                <span className="text-[11px] font-medium text-[#64748B]">
+                                  / {chosenDuration === "30m" ? "30 min" : chosenDurationCompact}
+                                </span>
+                              </span>
+                              <span className="text-[10px] text-[#64748B] block">
+                                Partner-set {experience.categoryLabel.split("&")[0].trim()} rate · venue separate
+                              </span>
+                            </div>
                             <button
                               type="button"
                               onClick={() => {
@@ -1050,13 +1042,10 @@ export default function ExperiencePartnerPickerModal({
                         <div className="pt-3 border-t border-[#0B1230]/8 flex items-center justify-between gap-2">
                           <div>
                             <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
-                              ₹{getTierFromRates(companion.rates, chosenDuration)}{" "}
+                              Starts from ₹{getTierFromRates(companion.rates, chosenDuration)}{" "}
                               <span className="text-[11px] font-medium text-[#64748B]">
-                                / {chosenDurationCompact}
+                                / {chosenDuration === "30m" ? "30 min" : chosenDurationCompact}
                               </span>
-                            </span>
-                            <span className="text-[10px] text-[#0A2EB8] font-semibold block tabular-nums">
-                              30m min ₹{companion.rates.pricing30mInr} · 1h ₹{companion.rates.pricing1hInr} · 2h ₹{companion.rates.pricing2hInr}
                             </span>
                             <span className="text-[10px] text-[#64748B] block">
                               {companion.categoryLabel} · court/venue separate

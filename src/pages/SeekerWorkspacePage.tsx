@@ -1176,19 +1176,16 @@ export default function SeekerWorkspacePage() {
                             <div className="flex items-center justify-between text-[11px] pt-1 gap-2">
                               <div className="min-w-0">
                                 <span className="font-extrabold text-[#0B1230] block tabular-nums">
-                                  {range.hasVaryingInterestRates
-                                    ? `Starting from ₹${range.min30m}/30m`
-                                    : `₹${range.min30m}/30m min`}{" "}
-                                  · +30m upgrades
+                                  Starts from ₹{range.min30m} / 30 min
                                 </span>
-                                <span className="text-[10px] font-semibold text-[#0A2EB8] block tabular-nums truncate">
-                                  {range.entries.length > 1
-                                    ? range.entries
-                                        .slice(0, 3)
-                                        .map((e) => `${e.label} ₹${e.rates.pricing30mInr}/30m`)
-                                        .join(" · ")
-                                    : `30m min ₹${range.min30m} · 1h ₹${range.min1h} · 2h ₹${range.min2h}`}
-                                </span>
+                                {range.entries.length > 1 && (
+                                  <span className="text-[10px] font-semibold text-[#0A2EB8] block tabular-nums truncate">
+                                    {range.entries
+                                      .slice(0, 3)
+                                      .map((e) => `${e.label} ₹${e.rates.pricing30mInr}/30 min`)
+                                      .join(" · ")}
+                                  </span>
+                                )}
                                 <span className="text-[10px] text-[#475569] block">
                                   Court/entry bills separate
                                 </span>

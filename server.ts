@@ -90,10 +90,23 @@ async function startServer() {
   // JSON parser for incoming API payloads
   app.use(express.json());
 
-  // Allow Firebase Google Auth popups to retain window.opener communication across origins
+  // Security & Auth popup compatibility headers
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     next();
+  });
+
+  // Production healthcheck endpoint for Cloud Run / load balancers
+  app.get("/api/health", (_req: Request, res: Response) => {
+    return res.json({
+      status: "ok",
+      service: "happy-hangouts",
+      env: process.env.NODE_ENV || "development",
+      uptimeSec: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
   });
 
   // Server-verified current session check
@@ -1568,9 +1581,9 @@ B. Companion Profiles & Hangout Spots Data:
 
 If the user's preference or location is unclear, ask them questions like "Which NCR city (Delhi, Noida, or Gurgaon) are you in?" or "What kind of vibe are you looking for today? (e.g. startup talk, quiet cafe reading, badminton, music jam, or nature walks?)" to suggest the absolute perfect profile match! Always remain in character as Muba.`;
 
-      // Request content generation from Gemini 3.5 Flash
+      // Request content generation from Gemini 2.5 Flash
       const response = await ai.models.generateContent({
-        model: "gemini-3.5-flash",
+        model: "gemini-2.5-flash",
         contents: [
           ...formattedHistory,
           { role: "user", parts: [{ text: message }] }

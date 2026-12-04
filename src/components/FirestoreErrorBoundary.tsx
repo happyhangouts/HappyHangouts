@@ -42,25 +42,34 @@ export default class FirestoreErrorBoundary extends React.Component<Props, State
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F3F7FF] text-[#0B1230] flex items-center justify-center p-6">
+        <div className="min-h-screen bg-[#F9FBFF] text-[#0B1230] flex items-center justify-center p-6">
           <div className="max-w-md w-full bg-white border border-[#0A2EB8]/20 rounded-3xl p-7 shadow-lg text-center space-y-4">
             <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-300 text-amber-700 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
-            <h2 className="font-serif text-2xl font-bold text-[#0B1230]">
+            <h2 className="font-display text-2xl font-extrabold text-[#011C92]">
               Something went out of sync
             </h2>
-            <p className="text-sm text-[#0B1230]/75 leading-relaxed break-words">
+            <p className="text-sm text-[#475569] leading-relaxed break-words">
               {this.state.errorMessage}
             </p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="w-full py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <RefreshCw className="w-4 h-4" />
-              <span>Reload Happy Hangouts</span>
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => window.location.assign("/")}
+                className="flex-1 min-h-[46px] px-5 rounded-full bg-[#F3F7FF] hover:bg-blue-100 text-[#0A2EB8] font-bold text-sm cursor-pointer"
+              >
+                Go Home
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="flex-1 min-h-[46px] px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Reload App</span>
+              </button>
+            </div>
           </div>
         </div>
       );

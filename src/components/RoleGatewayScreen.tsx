@@ -1,17 +1,20 @@
 import React, { useState } from "react";
 import {
   ArrowRight,
-  BadgeCheck,
   Briefcase,
+  CalendarDays,
   CheckCircle2,
   Compass,
-  IndianRupee,
   LayoutDashboard,
+  Minus,
+  Plus,
+  Radio,
   ShieldCheck,
   Sparkles,
+  TrendingUp,
   User as UserIcon,
+  X,
 } from "lucide-react";
-import { motion } from "motion/react";
 import { UserProfile } from "../contexts/AuthContext";
 import { audio } from "../utils/audio";
 
@@ -25,17 +28,44 @@ interface RoleGatewayScreenProps {
   onOpenAdmin?: () => void;
 }
 
-const SEEKER_SPARK_ACTIVITIES = [
-  { id: "running", label: "Sunrise Trail", spot: "Lodhi Garden Track", rate: "From ₹199 / 30m (+30m upgrades)" },
-  { id: "games_cafe", label: "Coffee & Chess", spot: "Khan Market Cafés", rate: "From ₹229 / 30m (+30m upgrades)" },
-  { id: "rackets", label: "Badminton Rally", spot: "Sector 29 Courts", rate: "From ₹299 / 30m (+30m upgrades)" },
-] as const;
+type FeatureKey = "bluelight" | "stepper" | "optimizer" | "calendar";
 
-const PARTNER_EARN_TIERS = [
-  { id: "30m", label: "30m min (₹199+)", earn: "₹179 – ₹314", hangoutsPerWeek: "30 min minimum · 12 hangouts/wk ≈ ₹11,500+/mo" },
-  { id: "1h", label: "+30m (1 hr)", earn: "₹314 – ₹539", hangoutsPerWeek: "1 hr upgrade · 10 hangouts/wk ≈ ₹17,500+/mo" },
-  { id: "2h", label: "+1h 30m (2 hrs)", earn: "₹584 – ₹989", hangoutsPerWeek: "2 hr upgrade · 8 hangouts/wk ≈ ₹24,000+/mo" },
-] as const;
+const FEATURE_TABS: Array<{
+  id: FeatureKey;
+  label: string;
+  badge: string;
+  title: string;
+  desc: string;
+}> = [
+  {
+    id: "stepper",
+    label: "30m+ Flex",
+    badge: "Starting ₹199",
+    title: "30-Min Start + Tap-to-Upgrade Time",
+    desc: "Book from 30 minutes minimum and tap +30m to scale duration and transparent pricing live.",
+  },
+  {
+    id: "bluelight",
+    label: "Blue Light",
+    badge: "Two-Way Key",
+    title: "Mutual 6-Char Check-In & Guardian SOS",
+    desc: "Both phones verify unique Happy Keys before the live Blue Light timer starts at public NCR venues.",
+  },
+  {
+    id: "optimizer",
+    label: "Rate AI",
+    badge: "Partner Edge",
+    title: "Smart Rate Optimizer for Companions",
+    desc: "Benchmarks NCR hub demand, local supply, and partner rating to suggest higher-converting rates.",
+  },
+  {
+    id: "calendar",
+    label: "Weekly Grid",
+    badge: "Live Slots",
+    title: "Tap-to-Toggle Weekly Availability",
+    desc: "Partners paint open morning, afternoon, and evening windows once—seekers only see real open slots.",
+  },
+];
 
 export default function RoleGatewayScreen({
   isSignedIn,
@@ -46,27 +76,33 @@ export default function RoleGatewayScreen({
   onOpenSignIn,
   onOpenAdmin,
 }: RoleGatewayScreenProps) {
-  const [activeSeekerSpark, setActiveSeekerSpark] = useState<string>("rackets");
-  const [activeEarnTier, setActiveEarnTier] = useState<string>("2h");
+  const [activeFeature, setActiveFeature] = useState<FeatureKey | null>(null);
+  const [demoMins, setDemoMins] = useState<number>(30);
 
-  const currentSpark =
-    SEEKER_SPARK_ACTIVITIES.find((a) => a.id === activeSeekerSpark) ||
-    SEEKER_SPARK_ACTIVITIES[0];
-  const currentEarn =
-    PARTNER_EARN_TIERS.find((t) => t.id === activeEarnTier) || PARTNER_EARN_TIERS[1];
+  const demoPrice = 199 + Math.round((demoMins - 30) / 30) * 150;
+  const demoHoursLabel =
+    demoMins < 60
+      ? `${demoMins} min`
+      : demoMins % 60 === 0
+      ? `${demoMins / 60} ${demoMins === 60 ? "hr" : "hrs"}`
+      : `${Math.floor(demoMins / 60)}h ${demoMins % 60}m`;
+
+  const selectedFeatureData = activeFeature
+    ? FEATURE_TABS.find((f) => f.id === activeFeature) || null
+    : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F9FBFF] text-[#0B1230] font-body selection:bg-[#3DAAFC]/25 selection:text-[#011C92]">
-      {/* Quiet Single-Brand Top Header */}
+      {/* Compact Single-Row Top Header */}
       <header className="sticky top-0 z-30 bg-[#011C92] text-white border-b border-white/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 shrink-0">
             <img
               src="/assets/aistudio/Happy_Hangouts_Logo_1d102f6e.jpg"
               alt="Happy Hangouts"
               className="w-8 h-8 rounded-lg object-cover border border-white/25"
             />
-            <span className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-white">
+            <span className="font-display text-lg font-extrabold tracking-tight text-white whitespace-nowrap">
               Happy Hangouts
             </span>
           </div>
@@ -81,8 +117,8 @@ export default function RoleGatewayScreen({
                 }}
                 className={
                   isAdmin
-                    ? "min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-                    : "min-h-[38px] px-3.5 py-1.5 rounded-full bg-white/12 hover:bg-white/22 text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    ? "min-h-[38px] px-3.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    : "min-h-[38px] px-3.5 rounded-full bg-white/12 hover:bg-white/22 text-white border border-white/20 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                 }
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
@@ -95,7 +131,7 @@ export default function RoleGatewayScreen({
                 audio.playClick();
                 onOpenSignIn();
               }}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-white text-[#0B1230] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="min-h-[38px] px-3.5 rounded-full bg-white text-[#0B1230] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
             >
               <UserIcon className="w-3.5 h-3.5 text-[#0A2EB8]" />
               <span>
@@ -108,205 +144,221 @@ export default function RoleGatewayScreen({
         </div>
       </header>
 
-      {/* Main Focused Two-Option Gateway */}
-      <main className="flex-1 flex flex-col justify-center max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-12 space-y-8">
-        {/* Compact Atmospheric Intro */}
-        <div className="text-center max-w-2xl mx-auto space-y-3">
-          <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.18em] text-[#0A2EB8]">
-            Gurugram &amp; Delhi NCR · Verified Real-World Hangouts
+      {/* Spacious Horizontal-First Role Gateway */}
+      <main className="flex-1 flex flex-col justify-center max-w-3xl mx-auto w-full px-4 sm:px-6 py-8 sm:py-14 space-y-7 sm:space-y-10">
+        {/* Minimalist Intro with Breathing Room */}
+        <div className="text-center space-y-2.5">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-[#0A2EB8]">
+            Delhi NCR · Verified Companions
           </p>
-          <h1 className="font-display text-3xl sm:text-5xl font-black text-[#011C92] leading-[1.08] tracking-tight">
+          <h1 className="font-display text-[26px] sm:text-[42px] font-black text-[#011C92] leading-[1.08] tracking-tight">
             How do you want to step in today?
           </h1>
-          <p className="text-sm sm:text-base text-[#475569] leading-relaxed">
-            Pick your lane below. You can do both anytime — and one Govt-ID KYC unlocks both Hangout Seeker &amp; Hangout Partner access automatically.
-          </p>
 
           {userProfile?.kycVerified && (
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">
-              <CheckCircle2 className="w-4 h-4 text-[#19C37D] shrink-0" />
-              <span>
-                Your KYC is verified &amp; synced internally — Seeker &amp; Partner modes both unlocked!
-              </span>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#19C37D] shrink-0" />
+              <span>KYC synced — both modes unlocked</span>
             </div>
           )}
         </div>
 
-        {/* Two Interactive Role Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-7">
-          {/* Card 1: Hire Someone & Be a Hangout Seeker */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28 }}
-            className="group bg-white border-2 border-[#0A2EB8]/18 hover:border-[#0A2EB8] rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-sm hover:shadow-xl transition-all"
+        {/* Both Options Side-by-Side Horizontally on Mobile & Desktop */}
+        <div className="grid grid-cols-2 gap-3 sm:gap-6 items-stretch">
+          {/* Option 1: Hire Someone & Be a Hangout Seeker */}
+          <button
+            type="button"
+            onClick={() => {
+              audio.playClick();
+              onSelectSeeker();
+            }}
+            className="group w-full text-left bg-white border-2 border-[#0A2EB8]/18 hover:border-[#0A2EB8] active:scale-[0.99] rounded-2xl sm:rounded-3xl p-4 sm:p-7 flex flex-col justify-between gap-4 sm:gap-6 shadow-[0_10px_28px_-14px_rgba(10,46,184,0.28)] hover:shadow-[0_18px_36px_-14px_rgba(10,46,184,0.35)] transition-all cursor-pointer"
           >
-            <div className="space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-[#0A2EB8] text-white flex items-center justify-center shrink-0">
-                  <Compass className="w-6 h-6" />
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-[#0A2EB8] text-white flex items-center justify-center shrink-0">
+                  <Compass className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0A2EB8]">
-                  You&apos;re in command
+                <span className="text-[11px] sm:text-xs font-extrabold text-[#0A2EB8] tabular-nums">
+                  From ₹199
                 </span>
               </div>
 
-              <div className="space-y-2">
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1230] leading-tight">
-                  Would like to hire someone &amp; be a Hangout Seeker
+              <div className="space-y-1">
+                <h2 className="font-display text-[16px] sm:text-2xl font-extrabold text-[#0B1230] leading-snug">
+                  Hire Someone
                 </h2>
-                <p className="text-sm text-[#475569] leading-relaxed">
-                  Never skip badminton, a sunrise run, or coffee table chess just because plans fell through. Pick the activity, spot, &amp; duration — browse ratings, hire a vetted companion, and unlock live chat on accept.
-                </p>
-              </div>
-
-              {/* Interactive Vibe Preview */}
-              <div className="bg-[#F3F7FF] border border-[#0A2EB8]/12 rounded-2xl p-4 space-y-3">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0A2EB8] block">
-                  Tap to preview a vibe
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {SEEKER_SPARK_ACTIVITIES.map((act) => {
-                    const selected = act.id === activeSeekerSpark;
-                    return (
-                      <button
-                        key={act.id}
-                        type="button"
-                        onClick={() => {
-                          audio.playClick();
-                          setActiveSeekerSpark(act.id);
-                        }}
-                        className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                          selected
-                            ? "bg-[#0A2EB8] text-white shadow-xs"
-                            : "bg-white text-[#0B1230] border border-[#0A2EB8]/15 hover:border-[#0A2EB8]"
-                        }`}
-                      >
-                        {act.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#0A2EB8]/10 text-xs">
-                  <span className="font-semibold text-[#0B1230] truncate">
-                    {currentSpark.spot}
-                  </span>
-                  <span className="font-extrabold text-[#0A2EB8] shrink-0 tabular-nums">
-                    Companion fee: {currentSpark.rate}
-                  </span>
-                </div>
-                <p className="text-[11px] text-[#475569]">
-                  Fee covers companion&apos;s hangout time only (court charges, entry tickets &amp; food bills paid at the venue).
+                <p className="text-[12px] sm:text-sm text-[#475569] leading-snug">
+                  Be a Hangout Seeker · 30m+ upgrades
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                audio.playClick();
-                onSelectSeeker();
-              }}
-              className="w-full min-h-[52px] px-6 py-3.5 rounded-2xl bg-[#0A2EB8] hover:bg-[#011C92] text-white font-extrabold text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md"
-            >
-              <span>Explore &amp; Hire as Hangout Seeker</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </motion.div>
+            <div className="pt-3 border-t border-[#0A2EB8]/10 flex items-center justify-between gap-2">
+              <span className="w-full min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 rounded-full bg-[#0A2EB8] group-hover:bg-[#011C92] text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors">
+                <span>Explore</span>
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-0.5 transition-transform" />
+              </span>
+            </div>
+          </button>
 
-          {/* Card 2: Apply for Hangout Partner & Earn Money */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, delay: 0.06 }}
-            className="group bg-[#011C92] text-white border-2 border-[#3DAAFC]/35 hover:border-[#FFC83D] rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-6 shadow-lg transition-all"
+          {/* Option 2: Apply for Hangout Partner & Earn Money */}
+          <button
+            type="button"
+            onClick={() => {
+              audio.playClick();
+              onSelectPartner();
+            }}
+            className="group w-full text-left bg-gradient-to-br from-[#011C92] via-[#0626AA] to-[#011675] text-white border-2 border-[#3DAAFC]/35 hover:border-[#FFC83D] active:scale-[0.99] rounded-2xl sm:rounded-3xl p-4 sm:p-7 flex flex-col justify-between gap-4 sm:gap-6 shadow-[0_14px_34px_-14px_rgba(1,28,146,0.55)] transition-all cursor-pointer"
           >
-            <div className="space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
-                  <Briefcase className="w-6 h-6" />
+            <div className="space-y-3 sm:space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
+                  <Briefcase className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#FFC83D] inline-flex items-center gap-1">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Keep 90% via UPI</span>
+                <span className="text-[11px] sm:text-xs font-extrabold text-[#FFC83D] tabular-nums">
+                  Keep 90%
                 </span>
               </div>
 
-              <div className="space-y-2">
-                <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-white leading-tight">
-                  Apply for Hangout Partner &amp; Earn Money
+              <div className="space-y-1">
+                <h2 className="font-display text-[16px] sm:text-2xl font-extrabold text-white leading-snug">
+                  Apply as Partner
                 </h2>
-                <p className="text-sm text-white/80 leading-relaxed">
-                  Already playing evening rackets, leading sunrise trails, or hanging out at CyberHub cafés? Publish your time slots, accept requests on your terms, chat safely, and get paid per hangout.
-                </p>
-              </div>
-
-              {/* Interactive Earnings Preview */}
-              <div className="bg-white/8 border border-white/15 rounded-2xl p-4 space-y-3">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#FFC83D] block">
-                  Tap session length to preview payout
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {PARTNER_EARN_TIERS.map((tier) => {
-                    const selected = tier.id === activeEarnTier;
-                    return (
-                      <button
-                        key={tier.id}
-                        type="button"
-                        onClick={() => {
-                          audio.playClick();
-                          setActiveEarnTier(tier.id);
-                        }}
-                        className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer tabular-nums ${
-                          selected
-                            ? "bg-[#FFC83D] text-[#0B1230] shadow-xs"
-                            : "bg-white/10 text-white hover:bg-white/18"
-                        }`}
-                      >
-                        {tier.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
-                  <span className="text-white/85 flex items-center gap-1">
-                    <IndianRupee className="w-3.5 h-3.5 text-[#19C37D]" />
-                    <span>Net partner payout:</span>
-                  </span>
-                  <span className="font-display text-lg font-extrabold text-[#FFC83D] tabular-nums">
-                    {currentEarn.earn}
-                  </span>
-                </div>
-                <p className="text-[11px] text-white/75 flex items-center gap-1.5">
-                  <BadgeCheck className="w-3.5 h-3.5 text-[#3DAAFC] shrink-0" />
-                  <span>{currentEarn.hangoutsPerWeek} · One KYC unlocks both roles</span>
+                <p className="text-[12px] sm:text-sm text-white/80 leading-snug">
+                  Host hangouts &amp; earn via UPI
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                audio.playClick();
-                onSelectPartner();
-              }}
-              className="w-full min-h-[52px] px-6 py-3.5 rounded-2xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm sm:text-base inline-flex items-center justify-center gap-2 cursor-pointer transition-all shadow-md"
-            >
-              <span>Open Partner Portal &amp; Apply</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </motion.div>
+            <div className="pt-3 border-t border-white/12 flex items-center justify-between gap-2">
+              <span className="w-full min-h-[40px] sm:min-h-[44px] px-3 sm:px-4 rounded-full bg-[#FFC83D] group-hover:bg-[#f5bc2c] text-[#0B1230] text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors">
+                <span>Apply Now</span>
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 group-hover:translate-x-0.5 transition-transform" />
+              </span>
+            </div>
+          </button>
         </div>
 
-        {/* Quiet Safety Footer Line */}
-        <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-[#475569] pt-2">
-          <span className="inline-flex items-center gap-1.5 font-semibold">
-            <ShieldCheck className="w-4 h-4 text-[#19C37D]" />
-            <span>Govt-ID Verified &amp; Blue Light Two-Way Key</span>
-          </span>
-          <span className="text-[#0B1230]/25 hidden sm:inline">•</span>
-          <span>Photos &amp; Live Chat unlock strictly after Partner acceptance</span>
-        </div>
+        {/* Sleek Signature Features Dock (Compact by Default, Interactive on Tap) */}
+        <section aria-label="Platform highlights" className="pt-1 space-y-3">
+          <div className="flex items-center justify-between px-1">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#475569] inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#0A2EB8]" />
+              <span>Tap a signature feature</span>
+            </span>
+            <span className="text-[11px] font-semibold text-[#64748B]">
+              Same KYC unlocks both
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-2">
+            {FEATURE_TABS.map((feat) => {
+              const selected = activeFeature === feat.id;
+              return (
+                <button
+                  key={feat.id}
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setActiveFeature(selected ? null : feat.id);
+                  }}
+                  className={`min-h-[56px] px-2 py-2.5 rounded-2xl border text-center flex flex-col items-center justify-center gap-1 cursor-pointer transition-all ${
+                    selected
+                      ? "bg-[#011C92] text-white border-[#011C92] shadow-md"
+                      : "bg-white text-[#0B1230] border-[#0A2EB8]/12 hover:border-[#0A2EB8]/45"
+                  }`}
+                >
+                  {feat.id === "stepper" && (
+                    <Plus className={`w-4 h-4 ${selected ? "text-[#FFC83D]" : "text-[#0A2EB8]"}`} />
+                  )}
+                  {feat.id === "bluelight" && (
+                    <Radio className={`w-4 h-4 ${selected ? "text-[#3DAAFC]" : "text-[#0A2EB8]"}`} />
+                  )}
+                  {feat.id === "optimizer" && (
+                    <TrendingUp className={`w-4 h-4 ${selected ? "text-[#19C37D]" : "text-[#0A2EB8]"}`} />
+                  )}
+                  {feat.id === "calendar" && (
+                    <CalendarDays className={`w-4 h-4 ${selected ? "text-[#FFC83D]" : "text-[#0A2EB8]"}`} />
+                  )}
+                  <span className="text-[11px] font-extrabold leading-none whitespace-nowrap">
+                    {feat.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Expandable Live Interactive Feature Preview */}
+          {selectedFeatureData && (
+            <div className="bg-white border border-[#0A2EB8]/18 rounded-2xl p-4 sm:p-5 shadow-md space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#0A2EB8]">
+                    {selectedFeatureData.badge}
+                  </span>
+                  <h3 className="font-display text-base font-extrabold text-[#0B1230] mt-0.5">
+                    {selectedFeatureData.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveFeature(null)}
+                  aria-label="Close feature preview"
+                  className="w-8 h-8 rounded-full bg-[#F3F7FF] text-[#475569] hover:text-[#0B1230] flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                {selectedFeatureData.desc}
+              </p>
+
+              {selectedFeatureData.id === "stepper" && (
+                <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#0A2EB8]/10">
+                  <div>
+                    <p className="text-[11px] font-bold text-[#475569]">Try live duration</p>
+                    <p className="font-display text-lg font-extrabold text-[#011C92] tabular-nums">
+                      ₹{demoPrice} <span className="text-xs font-semibold text-[#475569]">/ {demoHoursLabel}</span>
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={demoMins <= 30}
+                      onClick={() => {
+                        audio.playClick();
+                        setDemoMins((m) => Math.max(30, m - 30));
+                      }}
+                      aria-label="Decrease 30 minutes"
+                      className="w-9 h-9 rounded-full bg-[#F3F7FF] text-[#0A2EB8] disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={demoMins >= 240}
+                      onClick={() => {
+                        audio.playClick();
+                        setDemoMins((m) => Math.min(240, m + 30));
+                      }}
+                      className="h-9 px-3 rounded-full bg-[#0A2EB8] text-white text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>30 min</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Quiet Single-Line Trust Footer */}
+        <p className="text-center text-xs text-[#64748B] font-medium flex items-center justify-center gap-1.5">
+          <ShieldCheck className="w-4 h-4 text-[#19C37D] shrink-0" />
+          <span>Govt-ID Verified · Public NCR Venues · Two-Way Blue Light Check-In</span>
+        </p>
       </main>
     </div>
   );

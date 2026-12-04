@@ -229,9 +229,13 @@ export default function MubaInteractiveChat() {
       });
 
       try {
-        window.open(waNotifyUrl, "_blank");
+        const anchor = document.createElement("a");
+        anchor.href = waNotifyUrl;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.click();
       } catch (popupErr) {
-        console.warn("Auto-open WhatsApp popup blocked by browser:", popupErr);
+        console.warn("WhatsApp link launch blocked by browser:", popupErr);
       }
 
       setContactSubmitted(true);
@@ -266,7 +270,16 @@ export default function MubaInteractiveChat() {
     if (!textToSend.trim()) return;
 
     if (textToSend === "WHATSAPP_ACTION") {
-      window.open("https://wa.me/918800843189?text=Hello%20Gaurav!%20I%20would%20like%20to%20connect%20and%20chat%20about%20Happy%20Hangouts.", "_blank");
+      try {
+        const anchor = document.createElement("a");
+        anchor.href =
+          "https://wa.me/918800843189?text=Hello%20Gaurav!%20I%20would%20like%20to%20connect%20and%20chat%20about%20Happy%20Hangouts.";
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.click();
+      } catch {
+        // Fallback handled in chat message copy below
+      }
       
       const userMsg: Message = {
         id: `user-${Date.now()}`,

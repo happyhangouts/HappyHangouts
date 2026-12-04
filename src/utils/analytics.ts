@@ -10,16 +10,20 @@ declare global {
   }
 }
 
-const GA_MEASUREMENT_ID = 
-  import.meta.env.VITE_GA_MEASUREMENT_ID || "G-HAPPYHANGOUT";
+const GA_MEASUREMENT_ID = (
+  import.meta.env.VITE_GA_MEASUREMENT_ID || ""
+).trim();
+const HAS_REAL_GA_ID =
+  /^G-[A-Z0-9]+$/i.test(GA_MEASUREMENT_ID) &&
+  GA_MEASUREMENT_ID.toUpperCase() !== "G-HAPPYHANGOUT";
 
 let isInitialized = false;
 
 /**
- * Initialize Google tag (gtag.js)
+ * Initialize Google tag (gtag.js) only when a real GA4 measurement ID is configured
  */
 export function initGoogleAnalytics(): void {
-  if (typeof window === "undefined" || isInitialized) return;
+  if (typeof window === "undefined" || isInitialized || !HAS_REAL_GA_ID) return;
 
   try {
     window.dataLayer = window.dataLayer || [];
@@ -113,7 +117,7 @@ export const analytics = {
     trackEvent("begin_checkout", "ecommerce", `${companionName} @ ${location}`, rate, {
       companion_name: companionName,
       meeting_location: location,
-      is_free_hangout: true,
+      is_free_hangout: rate === 0,
       currency: "INR"
     });
   },

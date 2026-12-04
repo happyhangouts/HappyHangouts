@@ -179,10 +179,10 @@ export default function SeekerHomeTab({
   );
 
   return (
-    <div className="space-y-12 sm:space-y-16 pb-12">
+    <div className="space-y-9 sm:space-y-14 pb-12">
       {/* 1. AIRY MINIMALIST HERO */}
-      <section className="hh-hero-curve text-white px-4 sm:px-8 pt-5 pb-7 sm:pt-9 sm:pb-12">
-        <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
+      <section className="hh-hero-curve text-white px-4 sm:px-8 pt-4 pb-6 sm:pt-8 sm:pb-11">
+        <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button

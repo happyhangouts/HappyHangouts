@@ -149,7 +149,7 @@ export default function HangoutChatDrawer({
 
   return (
     <div className="fixed inset-0 z-[70] bg-[#011C92]/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="bg-white border border-[#0A2EB8]/20 rounded-t-3xl sm:rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden h-[90vh] sm:h-[85vh] flex flex-col text-[#0B1230]">
+      <div className="bg-white border border-[#0A2EB8]/20 rounded-t-3xl sm:rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden h-[92dvh] sm:h-[85vh] flex flex-col text-[#0B1230]">
         {/* Header */}
         <div className="bg-[#011C92] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">

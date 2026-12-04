@@ -15,8 +15,16 @@ import {
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import {
+  MAX_DURATION_MINUTES,
+  clampDurationMinutes,
+} from "../lib/firebase";
+import {
   PartnerAvailabilitySlotRecord,
   PartnerProfileRecord,
+  getPartnerRateRange,
+  getPartnerRatesForCategory,
+  getTierPriceForMinutes,
+  resolveCategoryFromText,
 } from "../lib/partners";
 import {
   ReviewRecord,
@@ -24,6 +32,7 @@ import {
   subscribePartnerOpenSlots,
   subscribePartnerPublishedReviews,
 } from "../lib/marketplace";
+import DurationUpgradeStepper from "./DurationUpgradeStepper";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
 import { BlueLightOrbs } from "./BlueLightRatingScale";
 import { audio } from "../utils/audio";
@@ -32,9 +41,10 @@ export interface PartnerBookingDraft {
   selectedSlotId?: string;
   customDate?: string;
   customTime?: string;
+  categoryId?: string;
   selectedActivity?: string;
   selectedHub?: string;
-  durationMinutes?: 30 | 60 | 120 | 180;
+  durationMinutes?: number;
   womenOnlyRequested?: boolean;
   seekerNote?: string;
 }
@@ -71,8 +81,9 @@ export default function PartnerDetailModal({
   const [customTime, setCustomTime] = useState<string>("18:00");
 
   const [selectedActivity, setSelectedActivity] = useState<string>("");
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
   const [selectedHub, setSelectedHub] = useState<string>("");
-  const [durationMinutes, setDurationMinutes] = useState<30 | 60 | 120 | 180>(60);
+  const [durationMinutes, setDurationMinutes] = useState<number>(30);
   const [womenOnlyRequested, setWomenOnlyRequested] = useState(false);
   const [seekerNote, setSeekerNote] = useState("");
 
@@ -83,8 +94,14 @@ export default function PartnerDetailModal({
 
   useEffect(() => {
     if (!partner) return;
-    setSelectedActivity(
-      initialDraft?.selectedActivity || partner.activities[0] || "Curated Experience"
+    const initialAct =
+      initialDraft?.selectedActivity || partner.activities[0] || "Curated Experience";
+    setSelectedActivity(initialAct);
+    setSelectedCategoryId(
+      initialDraft?.categoryId ||
+        resolveCategoryFromText(initialAct, partner.categoryIds) ||
+        partner.categoryIds[0] ||
+        "rackets"
     );
     const draftHubLower = (initialDraft?.selectedHub || "").toLowerCase();
     const matchedPartnerHub =
@@ -96,7 +113,7 @@ export default function PartnerDetailModal({
           )
         : undefined;
     setSelectedHub(matchedPartnerHub || partner.hubs[0] || partner.city);
-    setDurationMinutes(initialDraft?.durationMinutes || 60);
+    setDurationMinutes(clampDurationMinutes(initialDraft?.durationMinutes ?? 30));
     setWomenOnlyRequested(Boolean(initialDraft?.womenOnlyRequested));
     setCustomDate(initialDraft?.customDate || getTodayIso());
     setCustomTime(initialDraft?.customTime || "18:00");
@@ -131,18 +148,19 @@ export default function PartnerDetailModal({
 
   if (!partner) return null;
 
-  const pricing3h =
-    partner.pricing3hInr ??
-    Math.round((partner.pricing2hInr || partner.pricing1hInr * 2) + partner.pricing1hInr);
+  const rateRange = getPartnerRateRange(partner);
+  const resolvedCategoryId =
+    selectedCategoryId ||
+    resolveCategoryFromText(selectedActivity, partner.categoryIds) ||
+    partner.categoryIds[0] ||
+    "rackets";
+  const activeTier = getPartnerRatesForCategory(partner, resolvedCategoryId);
 
-  const selectedPrice =
-    durationMinutes === 30
-      ? partner.pricing30mInr
-      : durationMinutes === 60
-      ? partner.pricing1hInr
-      : durationMinutes === 120
-      ? partner.pricing2hInr
-      : pricing3h;
+  const selectedPrice = getTierPriceForMinutes(activeTier, durationMinutes);
+  const nextIncrementInr =
+    durationMinutes < MAX_DURATION_MINUTES
+      ? Math.max(0, getTierPriceForMinutes(activeTier, durationMinutes + 30) - selectedPrice)
+      : 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -153,6 +171,7 @@ export default function PartnerDetailModal({
         selectedSlotId,
         customDate,
         customTime,
+        categoryId: resolvedCategoryId,
         selectedActivity,
         selectedHub,
         durationMinutes,
@@ -183,7 +202,7 @@ export default function PartnerDetailModal({
         slot: activeSlot,
         requestedDate: reqDate,
         requestedStartTime: reqTime,
-        categoryId: partner.categoryIds[0] || "rackets",
+        categoryId: resolvedCategoryId,
         activityTitle: selectedActivity || partner.activities[0] || "Hangout Session",
         location: `${selectedHub}, ${partner.city}`,
         durationMinutes,
@@ -203,10 +222,10 @@ export default function PartnerDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white border border-[#0B1230]/10 rounded-3xl max-w-3xl w-full shadow-[0_32px_80px_-24px_rgba(1,28,146,0.5)] overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
+    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto">
+      <div className="bg-white border border-[#0B1230]/10 rounded-t-3xl sm:rounded-3xl max-w-3xl w-full shadow-[0_32px_80px_-24px_rgba(1,28,146,0.5)] overflow-hidden max-h-[92dvh] flex flex-col sm:my-auto text-[#0B1230]">
         {/* Header */}
-        <div className="hh-dark-grid text-white px-6 sm:px-8 py-5 sm:py-6 flex items-center justify-between gap-4 border-b border-white/10">
+        <div className="hh-dark-grid text-white px-5 sm:px-8 py-4 sm:py-6 flex items-center justify-between gap-3 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-4 min-w-0">
             <PartnerPhotoBadge
               unlocked={false}
@@ -354,10 +373,10 @@ export default function PartnerDetailModal({
                 <div>
                   <div className="flex items-center gap-2 text-xs font-bold text-[#0A2EB8]">
                     <Sparkles className="w-4 h-4" />
-                    <span>Your Hangout Terms (Seeker in Command)</span>
+                    <span>Your Hangout Plan</span>
                   </div>
                   <p className="text-[11px] text-[#475569] mt-0.5">
-                    Set the activity, public spot, time slot, and budget you want to pay.
+                    Pick your activity, public meetup hub, time slot, and duration at {partner.displayName}&apos;s live profile rates.
                   </p>
                 </div>
 
@@ -373,7 +392,12 @@ export default function PartnerDetailModal({
                     <span className="text-xs font-bold block mb-1">Activity</span>
                     <select
                       value={selectedActivity}
-                      onChange={(e) => setSelectedActivity(e.target.value)}
+                      onChange={(e) => {
+                        const nextAct = e.target.value;
+                        setSelectedActivity(nextAct);
+                        const inferredCat = resolveCategoryFromText(nextAct, partner.categoryIds);
+                        if (inferredCat) setSelectedCategoryId(inferredCat);
+                      }}
                       className="w-full"
                     >
                       {partner.activities.map((a) => (
@@ -400,39 +424,52 @@ export default function PartnerDetailModal({
                   </label>
                 </div>
 
-                {/* Duration & Live Partner Pricing */}
+                {rateRange.entries.length > 1 && (
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-[#0B1230] block">
+                      Interest Rate Tier (updates duration fees below)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {rateRange.entries.map((entry) => {
+                        const active = resolvedCategoryId === entry.categoryId;
+                        return (
+                          <button
+                            key={entry.categoryId}
+                            type="button"
+                            onClick={() => {
+                              audio.playClick();
+                              setSelectedCategoryId(entry.categoryId);
+                            }}
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer tabular-nums transition-colors ${
+                              active
+                                ? "bg-[#011C92] text-white border-[#011C92]"
+                                : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/15 hover:border-[#0A2EB8]"
+                            }`}
+                          >
+                            {entry.label} · ₹{entry.rates.pricing1hInr}/hr
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Duration & Live Partner Pricing (30 min min + 30 min upgrades) */}
                 <div>
                   <span className="text-xs font-bold block mb-0.5">
-                    Duration &amp; Companion Time Rate
+                    Duration &amp; Live Partner Charges
                   </span>
                   <p className="text-[11px] text-[#475569] mb-2">
-                    Pays for your Partner&apos;s companion time only — court fees, venue entry tickets &amp; café bills are separate.
+                    Starts at 30 min minimum (₹{activeTier.pricing30mInr}) set by {partner.displayName} — court fees, entry tickets &amp; café bills are separate.
                   </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
-                    {[
-                      { mins: 30 as const, label: "30 min", price: partner.pricing30mInr },
-                      { mins: 60 as const, label: "1 hr", price: partner.pricing1hInr },
-                      { mins: 120 as const, label: "2 hrs", price: partner.pricing2hInr },
-                      { mins: 180 as const, label: "3 hrs", price: pricing3h },
-                    ].map((opt) => (
-                      <button
-                        key={opt.mins}
-                        type="button"
-                        onClick={() => {
-                          audio.playClick();
-                          setDurationMinutes(opt.mins);
-                        }}
-                        className={`p-3 rounded-xl border text-center cursor-pointer transition-colors ${
-                          durationMinutes === opt.mins
-                            ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
-                            : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/15"
-                        }`}
-                      >
-                        <div className="text-xs font-bold">{opt.label}</div>
-                        <div className="text-sm font-extrabold mt-0.5">₹{opt.price}</div>
-                      </button>
-                    ))}
-                  </div>
+                  <DurationUpgradeStepper
+                    variant="card"
+                    durationMinutes={durationMinutes}
+                    priceInr={selectedPrice}
+                    nextIncrementInr={nextIncrementInr}
+                    onChange={setDurationMinutes}
+                    subtitle={`30 min min (₹${activeTier.pricing30mInr}) · Tap +30 min to extend time & update fee`}
+                  />
                 </div>
 
                 {/* Live Availability Slot Selector */}

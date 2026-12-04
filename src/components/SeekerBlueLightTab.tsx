@@ -244,7 +244,7 @@ export default function SeekerBlueLightTab({
   const countdownText = formatCountdown(scheduledMs, nowMs);
 
   return (
-    <div className="max-w-3xl mx-auto px-5 sm:px-8 py-8 space-y-7">
+    <div className="max-w-3xl mx-auto px-4 sm:px-8 py-5 sm:py-8 space-y-5 sm:space-y-7">
       {/* Multi-Booking Switcher when user has >1 active/confirmed hangouts */}
       {relevantBookings.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none">

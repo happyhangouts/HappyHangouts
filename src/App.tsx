@@ -20,7 +20,16 @@ import { audio, setupGlobalAudioListeners } from "./utils/audio";
 import { submitToGoogleSheets } from "./lib/googleSheets";
 import { analytics } from "./utils/analytics";
 import { useAuth } from "./contexts/AuthContext";
-import { db, getPricingBreakdown, normalizeDocId } from "./lib/firebase";
+import {
+  DurationKey,
+  MAX_DURATION_MINUTES,
+  db,
+  durationKeyToMinutes,
+  formatDurationLabel,
+  getPricingBreakdown,
+  minutesToDurationKey,
+  normalizeDocId,
+} from "./lib/firebase";
 import {
   BookingRecord,
   PartnerRecord,
@@ -52,6 +61,7 @@ import SeekerBookingsTab from "./components/SeekerBookingsTab";
 import SeekerBlueLightTab from "./components/SeekerBlueLightTab";
 import SeekerProfileTab from "./components/SeekerProfileTab";
 import RoleGatewayScreen from "./components/RoleGatewayScreen";
+import DurationUpgradeStepper from "./components/DurationUpgradeStepper";
 import HangoutChatDrawer, {
   HangoutChatContext,
   HangoutChatPartnerInfo,
@@ -69,6 +79,7 @@ import {
   SeekerTimeSlotFilter,
   UnifiedPartnerCardItem,
   getCuratedPartnerReviews,
+  getDiscoveryCoreCategories,
   inferSlotKeysFromTime,
 } from "./lib/seekerDiscovery";
 import {
@@ -98,8 +109,13 @@ import {
   subscribeMyHangoutSessions,
 } from "./lib/hangoutSessions";
 import {
+  CategoryRateTier,
   PartnerAvailabilitySlotRecord,
   PartnerProfileRecord,
+  getPartnerDurationRate,
+  getPartnerRateRange,
+  getPartnerRatesForCategory,
+  getTierPriceForMinutes,
 } from "./lib/partners";
 import AuthPage from "./pages/AuthPage";
 import SeekerWorkspacePage from "./pages/SeekerWorkspacePage";
@@ -153,22 +169,10 @@ export interface CompanionProfile {
   partnerPhotoAlt: string;
   bgColor: string;
   badge?: string;
+  rates: CategoryRateTier;
 }
 
-export type HangoutDurationKey = "30m" | "1h" | "2h" | "3h";
-
-const DURATION_OPTIONS: {
-  id: HangoutDurationKey;
-  pillLabel: string;
-  shortLabel: string;
-  cardLabel: string;
-  price: number;
-}[] = [
-  { id: "30m", pillLabel: "30 min · ₹99", shortLabel: "30 min", cardLabel: "₹99 · 30 min", price: 99 },
-  { id: "1h", pillLabel: "1 hr · ₹199", shortLabel: "1 hr", cardLabel: "₹199 · 1 hr", price: 199 },
-  { id: "2h", pillLabel: "2 hrs · ₹449", shortLabel: "2 hrs", cardLabel: "₹449 · 2 hrs", price: 449 },
-  { id: "3h", pillLabel: "3 hrs · ₹649", shortLabel: "3 hrs", cardLabel: "₹649 · 3 hrs", price: 649 }
-];
+export type HangoutDurationKey = DurationKey;
 
 export const COMPANIONS: CompanionProfile[] = [
   {
@@ -193,7 +197,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerDevImg,
     partnerPhotoAlt: "Verified Hangout Partner Dev Malhotra after a morning park run",
     bgColor: "#a8f0c6",
-    badge: "Weekday AM"
+    badge: "Weekday AM",
+    rates: { pricing30mInr: 199, pricing1hInr: 349, pricing2hInr: 649, pricing3hInr: 899 }
   },
   {
     id: "p-falguni",
@@ -217,7 +222,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerFalguniImg,
     partnerPhotoAlt: "Verified Hangout Partner Falguni Baddi in morning sunlight",
     bgColor: "#a8f0c6",
-    badge: "Weekday AM"
+    badge: "Weekday AM",
+    rates: { pricing30mInr: 219, pricing1hInr: 379, pricing2hInr: 699, pricing3hInr: 969 }
   },
   {
     id: "p-ujjwal",
@@ -241,7 +247,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerUjjwalImg,
     partnerPhotoAlt: "Verified Hangout Partner Ujjwal Poonia at an indoor court lounge",
     bgColor: "#7cc4ff",
-    badge: "Weekday PM"
+    badge: "Weekday PM",
+    rates: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 }
   },
   {
     id: "p-1",
@@ -265,7 +272,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerAaravImg,
     partnerPhotoAlt: "Verified Hangout Partner Aarav Mehta outdoors by green courts",
     bgColor: "#7cc4ff",
-    badge: "Fast Confirm"
+    badge: "Fast Confirm",
+    rates: { pricing30mInr: 319, pricing1hInr: 579, pricing2hInr: 1049, pricing3hInr: 1449 }
   },
   {
     id: "p-3",
@@ -289,7 +297,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerKabirImg,
     partnerPhotoAlt: "Verified Hangout Partner Kabir Sen on a golden sunrise trail",
     bgColor: "#ff6b4a",
-    badge: "Saturday AM"
+    badge: "Saturday AM",
+    rates: { pricing30mInr: 349, pricing1hInr: 599, pricing2hInr: 1099, pricing3hInr: 1499 }
   },
   {
     id: "p-sonika",
@@ -313,7 +322,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerSonikaImg,
     partnerPhotoAlt: "Verified Hangout Partner Sonika Sharma in morning sunlight",
     bgColor: "#ffc933",
-    badge: "Saturday AM"
+    badge: "Saturday AM",
+    rates: { pricing30mInr: 329, pricing1hInr: 579, pricing2hInr: 1049, pricing3hInr: 1449 }
   },
   {
     id: "p-5",
@@ -337,7 +347,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerRohanImg,
     partnerPhotoAlt: "Verified Hangout Partner Rohan Verma at an outdoor café table",
     bgColor: "#7cc4ff",
-    badge: "Saturday PM"
+    badge: "Saturday PM",
+    rates: { pricing30mInr: 229, pricing1hInr: 399, pricing2hInr: 729, pricing3hInr: 999 }
   },
   {
     id: "p-2",
@@ -361,7 +372,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerMeeraImg,
     partnerPhotoAlt: "Verified Hangout Partner Meera Reddy beside a sunny café window",
     bgColor: "#ffc933",
-    badge: "Saturday PM"
+    badge: "Saturday PM",
+    rates: { pricing30mInr: 249, pricing1hInr: 429, pricing2hInr: 779, pricing3hInr: 1079 }
   },
   {
     id: "p-jyoti",
@@ -385,7 +397,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerJyotiImg,
     partnerPhotoAlt: "Verified Hangout Partner Jyoti Nandal in leafy morning sunlight",
     bgColor: "#a8f0c6",
-    badge: "Sunday AM"
+    badge: "Sunday AM",
+    rates: { pricing30mInr: 259, pricing1hInr: 449, pricing2hInr: 829, pricing3hInr: 1149 }
   },
   {
     id: "p-11",
@@ -409,7 +422,8 @@ export const COMPANIONS: CompanionProfile[] = [
     partnerPhoto: partnerAnanyaImg,
     partnerPhotoAlt: "Verified Hangout Partner Ananya Kapoor outside a sunlit café",
     bgColor: "#ffc933",
-    badge: "Sunday AM"
+    badge: "Sunday AM",
+    rates: { pricing30mInr: 249, pricing1hInr: 429, pricing2hInr: 779, pricing3hInr: 1079 }
   }
 ];
 
@@ -454,15 +468,10 @@ function getInitialEntryMode(): AppEntryMode {
   try {
     const param = new URLSearchParams(window.location.search).get("mode");
     if (param === "gateway" || param === "seeker" || param === "partner") {
-      sessionStorage.setItem("hh_active_mode", param);
       return param;
     }
-    const stored = sessionStorage.getItem("hh_active_mode");
-    if (stored === "seeker" || stored === "partner" || stored === "gateway") {
-      return stored;
-    }
   } catch {
-    // ignore storage access issues
+    // ignore query param issues
   }
   return "gateway";
 }
@@ -479,7 +488,6 @@ function MarketplaceHome() {
     setActiveMode(mode);
     setAccountMenuOpen(false);
     try {
-      sessionStorage.setItem("hh_active_mode", mode);
       if (window.location.search) {
         window.history.replaceState({}, "", window.location.pathname);
       }
@@ -496,7 +504,7 @@ function MarketplaceHome() {
   const [selectedHub, setSelectedHub] = useState<string>("all");
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<SeekerTimeSlotFilter>("all");
   const [womenOnlyFilter, setWomenOnlyFilter] = useState(false);
-  const [selectedDuration, setSelectedDuration] = useState<HangoutDurationKey>("1h");
+  const [selectedDuration, setSelectedDuration] = useState<HangoutDurationKey>("30m");
   const [searchQuery, setSearchQuery] = useState("");
   const [blueLightBookingId, setBlueLightBookingId] = useState<string | null>(null);
   const [detailsBooking, setDetailsBooking] = useState<BookingRecord | null>(null);
@@ -567,7 +575,7 @@ function MarketplaceHome() {
   const [bookingDate, setBookingDate] = useState("Tomorrow (Weekday)");
   const [bookingTime, setBookingTime] = useState("Weekday evenings");
   const [bookingStartHour, setBookingStartHour] = useState("5:00 PM");
-  const [bookingDuration, setBookingDuration] = useState<HangoutDurationKey>("1h");
+  const [bookingDuration, setBookingDuration] = useState<HangoutDurationKey>("30m");
   const [bookingLocation, setBookingLocation] = useState("");
   const [bookingWomenOnly, setBookingWomenOnly] = useState(false);
   const [womenOnlyConfirmed, setWomenOnlyConfirmed] = useState(false);
@@ -682,11 +690,73 @@ function MarketplaceHome() {
     }
   }, [hangoutSessions, seekerBookings, userProfile]);
 
-  const activeDuration =
-    DURATION_OPTIONS.find((d) => d.id === selectedDuration) || DURATION_OPTIONS[1];
-  const modalDurationOpt =
-    DURATION_OPTIONS.find((d) => d.id === bookingDuration) || DURATION_OPTIONS[1];
-  const activeModalPricing = getPricingBreakdown(bookingDuration, false);
+  const getPartnerPriceForKey = (
+    p: PartnerProfileRecord,
+    durKey: HangoutDurationKey,
+    categoryId?: string
+  ) => getPartnerDurationRate(p, durKey, categoryId);
+
+  const getTierFromRates = (rates: CategoryRateTier, durKey: HangoutDurationKey) =>
+    getTierPriceForMinutes(rates, durationKeyToMinutes(durKey));
+
+  const matchedLivePartnerForBooking = useMemo(() => {
+    if (!bookingCompanion) return null;
+    const primaryName = (
+      bookingWomenOnly ? bookingCompanion.womenCaptainName : bookingCompanion.name
+    )
+      .trim()
+      .toLowerCase();
+    const altName = bookingCompanion.name.trim().toLowerCase();
+    return (
+      approvedPartners.find((p) => {
+        const pName = p.displayName.trim().toLowerCase();
+        return pName === primaryName || pName === altName;
+      }) || null
+    );
+  }, [bookingCompanion, bookingWomenOnly, approvedPartners]);
+
+  const liveSelectedPartner = useMemo(() => {
+    if (!selectedLivePartner) return null;
+    return (
+      approvedPartners.find((p) => p.partnerId === selectedLivePartner.partnerId) ||
+      selectedLivePartner
+    );
+  }, [approvedPartners, selectedLivePartner]);
+
+  const bookingDurationMinutes = durationKeyToMinutes(bookingDuration);
+  const customBookingModalPriceInr = matchedLivePartnerForBooking
+    ? getPartnerPriceForKey(
+        matchedLivePartnerForBooking,
+        bookingDuration,
+        bookingCompanion?.act
+      )
+    : bookingCompanion
+    ? getTierFromRates(bookingCompanion.rates, bookingDuration)
+    : undefined;
+  const activeModalPricing = getPricingBreakdown(
+    bookingDuration,
+    false,
+    customBookingModalPriceInr
+  );
+  const curatedModalNextPriceInr =
+    bookingDurationMinutes < MAX_DURATION_MINUTES
+      ? matchedLivePartnerForBooking
+        ? getPartnerPriceForKey(
+            matchedLivePartnerForBooking,
+            minutesToDurationKey(bookingDurationMinutes + 30),
+            bookingCompanion?.act
+          )
+        : bookingCompanion
+        ? getTierFromRates(
+            bookingCompanion.rates,
+            minutesToDurationKey(bookingDurationMinutes + 30)
+          )
+        : undefined
+      : undefined;
+  const curatedModalNextIncrementInr =
+    typeof curatedModalNextPriceInr === "number"
+      ? Math.max(0, curatedModalNextPriceInr - activeModalPricing.chargedPriceInr)
+      : 0;
 
   const openSlotCountsByPartner = useMemo(() => {
     const map: Record<string, number> = {};
@@ -782,19 +852,11 @@ function MarketplaceHome() {
     return map;
   }, [publishedReviews]);
 
-  const getPartnerDurationPrice = (p: PartnerProfileRecord) =>
-    selectedDuration === "30m"
-      ? p.pricing30mInr
-      : selectedDuration === "2h"
-      ? p.pricing2hInr
-      : selectedDuration === "3h"
-      ? p.pricing3hInr ??
-        Math.round((p.pricing2hInr || p.pricing1hInr * 2) + p.pricing1hInr)
-      : p.pricing1hInr;
-
   // Unified experience list: Live Approved Partner experiences + Curated NCR experiences
   // Leads strictly with Experience, Goals & Hobbies — NEVER partner profile photos before acceptance.
   const unifiedPartners: UnifiedPartnerCardItem[] = useMemo(() => {
+    const discoveryCoreCats = getDiscoveryCoreCategories(discoveryCategory);
+
     const liveItems: UnifiedPartnerCardItem[] = approvedPartners
       .filter((p) => {
         if (selectedCity !== "all" && p.city !== selectedCity) return false;
@@ -802,7 +864,15 @@ function MarketplaceHome() {
         return true;
       })
       .map((p) => {
-        const matchedAct = (p.categoryIds?.[0] || "running") as FoundingActivityId;
+        const matchedDiscoveryCat =
+          discoveryCoreCats.length > 0
+            ? discoveryCoreCats.find((c) => p.categoryIds?.includes(c))
+            : undefined;
+        const matchedAct = (
+          matchedDiscoveryCat ||
+          p.categoryIds?.[0] ||
+          "running"
+        ) as FoundingActivityId;
         const templateExp =
           COMPANIONS.find((c) => c.act === matchedAct && c.city === p.city) ||
           COMPANIONS.find((c) => c.act === matchedAct) ||
@@ -818,6 +888,24 @@ function MarketplaceHome() {
           p.activities.length > 0
             ? p.activities.slice(0, 2).join(" & ")
             : templateExp.experienceTitle;
+
+        const rateRange = getPartnerRateRange(p);
+        const specificRates = matchedDiscoveryCat
+          ? getPartnerRatesForCategory(p, matchedDiscoveryCat)
+          : rateRange.hasVaryingInterestRates
+          ? {
+              pricing30mInr: rateRange.min30m,
+              pricing1hInr: rateRange.min1h,
+              pricing2hInr: rateRange.min2h,
+              pricing3hInr: rateRange.min3h,
+            }
+          : getPartnerRatesForCategory(p, matchedAct);
+
+        const displayPrice = getTierPriceForMinutes(
+          specificRates,
+          durationKeyToMinutes(selectedDuration)
+        );
+
         return {
           kind: "live" as const,
           key: `live:${p.partnerId}`,
@@ -843,7 +931,14 @@ function MarketplaceHome() {
             "Goal-oriented public meetup matched on shared interests & hobbies.",
           skills: p.skills?.length ? p.skills : p.activities,
           openSlots: openCount,
-          priceInr: getPartnerDurationPrice(p),
+          priceInr: displayPrice,
+          rates: specificRates,
+          hasVaryingRates: !matchedDiscoveryCat && rateRange.hasVaryingInterestRates,
+          interestRateTags: rateRange.entries.map((entry) => ({
+            categoryId: entry.categoryId,
+            label: entry.label,
+            hourlyInr: entry.rates.pricing1hInr,
+          })),
           experiencePhotoUrl: templateExp.interestPhoto,
           womenOnlyEligible: p.womenOnlyEligible,
           act: matchedAct,
@@ -851,12 +946,27 @@ function MarketplaceHome() {
         };
       });
 
+    const livePartnerNames = new Set(
+      approvedPartners.map((p) => p.displayName.trim().toLowerCase())
+    );
+
     const curatedItems: UnifiedPartnerCardItem[] = COMPANIONS.filter((c) => {
       if (selectedCity !== "all" && c.city !== selectedCity) return false;
+      const cardName = (womenOnlyFilter ? c.womenCaptainName : c.name).trim().toLowerCase();
+      if (
+        livePartnerNames.has(cardName) ||
+        livePartnerNames.has(c.name.trim().toLowerCase())
+      ) {
+        return false;
+      }
       return true;
     }).map((c) => {
       const displayName = womenOnlyFilter ? c.womenCaptainName : c.name;
       const primaryHub = c.location.split(",")[0] || c.city;
+      const cardPrice = getTierPriceForMinutes(
+        c.rates,
+        durationKeyToMinutes(selectedDuration)
+      );
       return {
         kind: "curated" as const,
         key: `curated:${c.id}`,
@@ -876,7 +986,8 @@ function MarketplaceHome() {
         goals: c.goals,
         skills: c.hobbies,
         openSlots: 2,
-        priceInr: activeDuration.price,
+        priceInr: cardPrice,
+        rates: c.rates,
         experiencePhotoUrl: c.interestPhoto,
         womenOnlyEligible: true,
         act: c.act,
@@ -892,7 +1003,7 @@ function MarketplaceHome() {
     selectedCity,
     womenOnlyFilter,
     selectedDuration,
-    activeDuration.price,
+    discoveryCategory,
   ]);
 
   const switchSeekerTab = (tab: SeekerPrimaryTab, targetBookingId?: string) => {
@@ -923,8 +1034,7 @@ function MarketplaceHome() {
       SEEKER_TIME_SLOTS.find((s) => s.id === chosenSlotId) || SEEKER_TIME_SLOTS[0];
 
     const chosenDurationKey = prefs?.durationKey || selectedDuration;
-    const chosenDurationOpt =
-      DURATION_OPTIONS.find((d) => d.id === chosenDurationKey) || DURATION_OPTIONS[1];
+    const analyticsPrice = getTierFromRates(companion.rates, chosenDurationKey);
 
     setBookingCompanion(companion);
     setBookingDuration(chosenDurationKey);
@@ -941,7 +1051,7 @@ function MarketplaceHome() {
     setIsDispatching(false);
     setActiveBookingId(null);
     setActiveHappyKeyPin(null);
-    analytics.trackBookingClick(companion.name, companion.location, chosenDurationOpt.price);
+    analytics.trackBookingClick(companion.name, companion.location, analyticsPrice);
   };
 
   const handleRequestSelectedPartner = (item: UnifiedPartnerCardItem | null) => {
@@ -1038,13 +1148,18 @@ function MarketplaceHome() {
         // fallback cleanly to curated platform partner ID
       }
 
+      if (matchedLivePartnerForBooking) {
+        assignedPartnerUid = matchedLivePartnerForBooking.uid;
+        assignedPartnerName = matchedLivePartnerForBooking.displayName;
+      }
+
       const created = await createBookingRecord({
         seekerUid: firebaseUser.uid,
         seekerName: userProfile.name,
         seekerPhone: userProfile.phone,
         seekerEmail: userProfile.email,
         seekerGender: userProfile.gender,
-        partnerId: bookingCompanion.id,
+        partnerId: matchedLivePartnerForBooking?.partnerId || bookingCompanion.id,
         partnerUid: assignedPartnerUid,
         partnerName: assignedPartnerName,
         activityId: bookingCompanion.act,
@@ -1054,6 +1169,7 @@ function MarketplaceHome() {
         startHour: bookingStartHour,
         slotLabel: bookingTime,
         durationKey: bookingDuration,
+        customPriceInr: customBookingModalPriceInr,
         isFirstFree: false,
         womenOnly: bookingWomenOnly,
         womenOnlyConfirmed: bookingWomenOnly ? womenOnlyConfirmed : false,
@@ -1630,10 +1746,10 @@ function MarketplaceHome() {
           onOpenSignIn={() => {
             setPendingBookingCompanion(null);
             setPendingBookingPartner(null);
-            setAuthInitialMode(firebaseUser ? "signin" : "signin");
+            setAuthInitialMode("signin");
             setAuthModalOpen(true);
           }}
-          onOpenAdmin={isAdmin ? () => setAdminOpen(true) : undefined}
+          onOpenAdmin={() => setAdminOpen(true)}
         />
         {sharedOverlays}
       </>
@@ -1648,6 +1764,7 @@ function MarketplaceHome() {
           embedded={true}
           backLabel="Switch Role"
           onClose={() => switchMode("gateway")}
+          onOpenAdmin={isAdmin ? () => setAdminOpen(true) : undefined}
           onOpenAuth={() => {
             setPendingBookingCompanion(null);
             setPendingBookingPartner(null);
@@ -1797,9 +1914,10 @@ function MarketplaceHome() {
                   audio.playClick();
                   setAdminOpen(true);
                 }}
-                className="hidden sm:inline-flex min-h-[36px] px-3 py-1.5 rounded-full bg-[#FFC83D] text-[#0B1230] text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                className="inline-flex min-h-[38px] sm:min-h-[36px] px-3 py-1.5 rounded-full bg-[#FFC83D] text-[#0B1230] text-xs font-extrabold cursor-pointer whitespace-nowrap items-center gap-1"
               >
-                Admin
+                <LayoutDashboard className="w-3.5 h-3.5 sm:hidden" />
+                <span>Admin</span>
               </button>
             )}
 
@@ -2199,7 +2317,7 @@ function MarketplaceHome() {
             meetingDate={bookingDate}
             meetingTime={`${bookingTime} · ${bookingStartHour}`}
             durationPrice={activeCreatedBooking?.chargedPriceInr ?? activeModalPricing.chargedPriceInr}
-            durationLabel={activeCreatedBooking?.durationLabel ?? modalDurationOpt.shortLabel}
+            durationLabel={activeCreatedBooking?.durationLabel ?? formatDurationLabel(bookingDurationMinutes)}
             bookingId={activeBookingId}
             happyKeyPin={activeHappyKeyPin}
             isFirstFree={false}
@@ -2432,31 +2550,18 @@ function MarketplaceHome() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#0B1230] mb-1.5">
-                      Companion Duration &amp; Time Rate
+                      Companion Duration &amp; Time Rate (30 min min)
                     </label>
-                    <div className="grid grid-cols-4 gap-2 tabular-nums">
-                      {DURATION_OPTIONS.map((opt) => {
-                        const active = bookingDuration === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              audio.playClick();
-                              setBookingDuration(opt.id);
-                            }}
-                            className={`p-2.5 rounded-xl border text-center cursor-pointer transition-colors ${
-                              active
-                                ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
-                                : "bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/15"
-                            }`}
-                          >
-                            <div className="text-[11px] font-bold">{opt.shortLabel}</div>
-                            <div className="text-xs font-extrabold mt-0.5">₹{opt.price}</div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <DurationUpgradeStepper
+                      variant="card"
+                      durationMinutes={bookingDurationMinutes}
+                      priceInr={activeModalPricing.chargedPriceInr}
+                      nextIncrementInr={curatedModalNextIncrementInr}
+                      onChange={(nextMins) =>
+                        setBookingDuration(minutesToDurationKey(nextMins))
+                      }
+                      subtitle={`30 min minimum · Tap +30 min to upgrade time & price`}
+                    />
                   </div>
 
                   <div className="p-3.5 bg-[#F8FAFC] border border-[#0B1230]/10 rounded-xl space-y-1 text-xs">
@@ -2541,14 +2646,7 @@ function MarketplaceHome() {
         onClose={() => setPickerExperience(null)}
         onSelectLivePartner={(partner, prefs) => {
           const effectiveDur = prefs?.durationKey || selectedDuration;
-          const durationMinutes =
-            effectiveDur === "30m"
-              ? 30
-              : effectiveDur === "2h"
-              ? 120
-              : effectiveDur === "3h"
-              ? 180
-              : 60;
+          const durationMinutes = durationKeyToMinutes(effectiveDur);
           const slotPref =
             prefs?.slotFilter && prefs.slotFilter !== "all"
               ? prefs.slotFilter
@@ -2562,6 +2660,7 @@ function MarketplaceHome() {
               ? selectedHub
               : undefined;
           setActivePartnerDraft({
+            categoryId: pickerExperience?.act,
             durationMinutes,
             womenOnlyRequested: womenOnlyFilter,
             selectedHub: chosenHub,
@@ -2575,15 +2674,15 @@ function MarketplaceHome() {
       />
 
       <PartnerDetailModal
-        partner={selectedLivePartner}
+        partner={liveSelectedPartner}
         initialDraft={activePartnerDraft}
         onClose={() => {
           setSelectedLivePartner(null);
           setActivePartnerDraft(null);
         }}
         onRequireAuth={(draft) => {
-          if (selectedLivePartner) {
-            setPendingBookingPartner(selectedLivePartner);
+          if (liveSelectedPartner) {
+            setPendingBookingPartner(liveSelectedPartner);
             setPendingPartnerDraft(draft || null);
           }
           setSelectedLivePartner(null);

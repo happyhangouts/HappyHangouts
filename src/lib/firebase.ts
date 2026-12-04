@@ -216,26 +216,82 @@ export function normalizeDocId(raw: string): string {
   return cleaned.length >= 2 ? cleaned : `id_${Date.now()}`;
 }
 
-export type DurationKey = "30m" | "1h" | "2h" | "3h";
+export type DurationKey = string;
 
-export function getPricingBreakdown(durationKey: DurationKey, _isTrialEligible: boolean = false) {
-  const map: Record<
-    DurationKey,
-    { label: "30 min" | "1 hr" | "2 hrs" | "3 hrs"; standardPriceInr: number; partnerShare: number; platformFee: number }
-  > = {
-    "30m": { label: "30 min", standardPriceInr: 99, partnerShare: 89, platformFee: 10 },
-    "1h": { label: "1 hr", standardPriceInr: 199, partnerShare: 179, platformFee: 20 },
-    "2h": { label: "2 hrs", standardPriceInr: 449, partnerShare: 404, platformFee: 45 },
-    "3h": { label: "3 hrs", standardPriceInr: 649, partnerShare: 584, platformFee: 65 },
-  };
-  const cfg = map[durationKey];
+export const MIN_DURATION_MINUTES = 30;
+export const MAX_DURATION_MINUTES = 480;
+export const DURATION_STEP_MINUTES = 30;
+
+export function clampDurationMinutes(minutes: number): number {
+  const numeric = Number(minutes);
+  if (!Number.isFinite(numeric)) return MIN_DURATION_MINUTES;
+  const snapped = Math.round(numeric / DURATION_STEP_MINUTES) * DURATION_STEP_MINUTES;
+  return Math.max(MIN_DURATION_MINUTES, Math.min(MAX_DURATION_MINUTES, snapped));
+}
+
+export function minutesToDurationKey(minutes: number): DurationKey {
+  const safe = clampDurationMinutes(minutes);
+  if (safe === 30) return "30m";
+  if (safe % 60 === 0) return `${safe / 60}h`;
+  return `${safe}m`;
+}
+
+export function durationKeyToMinutes(durationKeyOrMinutes: DurationKey | number): number {
+  if (typeof durationKeyOrMinutes === "number") {
+    return clampDurationMinutes(durationKeyOrMinutes);
+  }
+  const clean = String(durationKeyOrMinutes || "").trim().toLowerCase();
+  const hourMatch = clean.match(/^(\d+)h$/);
+  if (hourMatch) {
+    return clampDurationMinutes(Number(hourMatch[1]) * 60);
+  }
+  const minMatch = clean.match(/^(\d+)m$/);
+  if (minMatch) {
+    return clampDurationMinutes(Number(minMatch[1]));
+  }
+  return MIN_DURATION_MINUTES;
+}
+
+export function formatDurationLabel(durationKeyOrMinutes: DurationKey | number): string {
+  const mins = durationKeyToMinutes(durationKeyOrMinutes);
+  if (mins < 60) return `${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  const hrPart = hrs === 1 ? "1 hr" : `${hrs} hrs`;
+  return rem === 0 ? hrPart : `${hrPart} ${rem} min`;
+}
+
+export function formatDurationCompact(durationKeyOrMinutes: DurationKey | number): string {
+  const mins = durationKeyToMinutes(durationKeyOrMinutes);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem === 0 ? `${hrs}h` : `${hrs}h ${rem}m`;
+}
+
+export function getPricingBreakdown(
+  durationKeyOrMinutes: DurationKey | number,
+  _isTrialEligible: boolean = false,
+  customPriceInr?: number
+) {
+  const mins = durationKeyToMinutes(durationKeyOrMinutes);
+  const durationKey = minutesToDurationKey(mins);
+  const durationLabel = formatDurationLabel(mins);
+  const defaultPrice = 199 + Math.round((mins - 30) / 30) * 150;
+  const resolvedPrice =
+    typeof customPriceInr === "number" && Number.isFinite(customPriceInr) && customPriceInr >= 0
+      ? Math.round(customPriceInr)
+      : defaultPrice;
+  const platformFee = Math.round(resolvedPrice * 0.1);
+  const partnerShare = resolvedPrice - platformFee;
   return {
+    durationMinutes: mins,
     durationKey,
-    durationLabel: cfg.label,
-    standardPriceInr: cfg.standardPriceInr,
+    durationLabel,
+    standardPriceInr: resolvedPrice,
     isFirstFreeApplied: false,
-    chargedPriceInr: cfg.standardPriceInr,
-    partnerPayoutInr: cfg.partnerShare,
-    platformFeeInr: cfg.platformFee,
+    chargedPriceInr: resolvedPrice,
+    partnerPayoutInr: partnerShare,
+    platformFeeInr: platformFee,
   };
 }

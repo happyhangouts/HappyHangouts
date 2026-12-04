@@ -1,4 +1,4 @@
-import { PartnerProfileRecord } from "./partners";
+import { CategoryRateTier, PartnerProfileRecord } from "./partners";
 import type { CompanionProfile, FoundingActivityId } from "../App";
 
 export interface PopularCategoryItem {
@@ -229,6 +229,9 @@ export type UnifiedPartnerCardItem =
       skills: string[];
       openSlots: number;
       priceInr: number;
+      rates: CategoryRateTier;
+      hasVaryingRates?: boolean;
+      interestRateTags?: { categoryId: string; label: string; hourlyInr: number }[];
       experiencePhotoUrl?: string;
       womenOnlyEligible: boolean;
       act?: FoundingActivityId;
@@ -254,11 +257,20 @@ export type UnifiedPartnerCardItem =
       skills: string[];
       openSlots: number;
       priceInr: number;
+      rates: CategoryRateTier;
+      hasVaryingRates?: boolean;
+      interestRateTags?: { categoryId: string; label: string; hourlyInr: number }[];
       experiencePhotoUrl: string;
       womenOnlyEligible: boolean;
       act: FoundingActivityId;
       companion: CompanionProfile;
     };
+
+export function getDiscoveryCoreCategories(discoveryCategoryId: string): FoundingActivityId[] {
+  if (!discoveryCategoryId || discoveryCategoryId === "all") return [];
+  const cat = POPULAR_HANGOUT_CATEGORIES.find((c) => c.id === discoveryCategoryId);
+  return cat ? cat.matchingActs : [];
+}
 
 export function doesPartnerMatchDiscoveryCategory(
   item: UnifiedPartnerCardItem,

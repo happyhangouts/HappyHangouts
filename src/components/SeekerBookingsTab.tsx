@@ -14,6 +14,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { formatDurationLabel } from "../lib/firebase";
 import { BookingRecord, isPartnerPhotoUnlocked } from "../lib/bookings";
 import { BookingRequestRecord } from "../lib/marketplace";
 import {
@@ -207,7 +208,7 @@ export default function SeekerBookingsTab({
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-5 sm:px-8 py-8 space-y-8">
+    <div className="max-w-4xl mx-auto px-4 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1230]">
@@ -216,7 +217,7 @@ export default function SeekerBookingsTab({
         <button
           type="button"
           onClick={onExploreHome}
-          className="min-h-[40px] px-4 py-2 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-bold cursor-pointer"
+          className="min-h-[42px] px-4 py-2 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-bold cursor-pointer"
         >
           + New Hangout
         </button>
@@ -233,7 +234,7 @@ export default function SeekerBookingsTab({
       <div
         role="tablist"
         aria-label="Booking categories"
-        className="grid grid-cols-4 gap-1.5 bg-white border border-[#0A2EB8]/12 p-1.5 rounded-2xl shadow-2xs"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-white border border-[#0A2EB8]/12 p-1.5 rounded-2xl shadow-2xs"
       >
         {(
           [
@@ -393,7 +394,7 @@ export default function SeekerBookingsTab({
                     <p className="flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-[#0A2EB8] shrink-0" />
                       <span>
-                        {finalDate} · {finalTime} IST · {req.durationMinutes} min
+                        {finalDate} · {finalTime} IST · {formatDurationLabel(req.durationMinutes)}
                       </span>
                     </p>
                     <p className="flex items-center gap-1.5">

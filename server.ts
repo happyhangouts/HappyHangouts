@@ -243,8 +243,13 @@ async function startServer() {
           return res.status(400).json({ error: "Invalid INR amount requested." });
         }
 
-        const allowedDurations = new Set([30, 60, 120, 180]);
-        if (!allowedDurations.has(Number(durationMinutes))) {
+        const numericDuration = Number(durationMinutes);
+        if (
+          !Number.isFinite(numericDuration) ||
+          numericDuration < 30 ||
+          numericDuration > 480 ||
+          numericDuration % 30 !== 0
+        ) {
           return res.status(400).json({ error: "Unsupported session duration." });
         }
 
@@ -638,9 +643,18 @@ async function startServer() {
   }
 
   function computeBluePointsForDuration(durationKey: unknown): number {
-    if (durationKey === "3h") return 300;
-    if (durationKey === "2h") return 200;
-    if (durationKey === "1h") return 100;
+    if (typeof durationKey !== "string") return 50;
+    const clean = durationKey.trim().toLowerCase();
+    const hourMatch = clean.match(/^(\d+)h$/);
+    if (hourMatch) {
+      const mins = Math.max(30, Number(hourMatch[1]) * 60);
+      return Math.round((mins / 30) * 50);
+    }
+    const minMatch = clean.match(/^(\d+)m$/);
+    if (minMatch) {
+      const mins = Math.max(30, Number(minMatch[1]));
+      return Math.round((mins / 30) * 50);
+    }
     return 50;
   }
 

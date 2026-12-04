@@ -51,6 +51,7 @@ import { NotificationRecord, subscribeMyNotifications } from "../lib/notificatio
 import {
   PartnerAvailabilitySlotRecord,
   PartnerProfileRecord,
+  getPartnerRateRange,
 } from "../lib/partners";
 import {
   HangoutSessionRecord,
@@ -123,7 +124,9 @@ export default function SeekerWorkspacePage() {
   const [partnerSearch, setPartnerSearch] = useState("");
   const [cityFilter, setCityFilter] = useState<"all" | "Gurugram" | "Delhi">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
-  const [maxPriceFilter, setMaxPriceFilter] = useState<"all" | "99" | "199" | "449" | "649">("all");
+  const [maxPriceFilter, setMaxPriceFilter] = useState<
+    "all" | "299" | "499" | "799" | "1200" | "2000"
+  >("all");
   const [openSlotsOnly, setOpenSlotsOnly] = useState(false);
 
   // Checkout & Review modals
@@ -299,7 +302,10 @@ export default function SeekerWorkspacePage() {
       if (categoryFilter !== "all" && !p.categoryIds.includes(categoryFilter)) {
         return false;
       }
-      if (maxPriceFilter !== "all" && p.pricing30mInr > Number(maxPriceFilter)) {
+      if (
+        maxPriceFilter !== "all" &&
+        getPartnerRateRange(p).min1h > Number(maxPriceFilter)
+      ) {
         return false;
       }
       if (openSlotsOnly && (slotCountByPartnerId[p.partnerId] || 0) === 0) {
@@ -1106,11 +1112,12 @@ export default function SeekerWorkspacePage() {
                   onChange={(e) => setMaxPriceFilter(e.target.value as any)}
                   className="min-h-[42px] px-3 rounded-xl text-xs font-semibold shrink-0 bg-white"
                 >
-                  <option value="all">Any Base Rate</option>
-                  <option value="99">Up to ₹99 / 30m</option>
-                  <option value="199">Up to ₹199 / 30m</option>
-                  <option value="449">Up to ₹449 / 30m</option>
-                  <option value="649">Up to ₹649 / 30m</option>
+                  <option value="all">Starting from ₹199/hr (All)</option>
+                  <option value="299">Up to ₹299/hr</option>
+                  <option value="499">Up to ₹499/hr</option>
+                  <option value="799">Up to ₹799/hr</option>
+                  <option value="1200">Up to ₹1,200/hr</option>
+                  <option value="2000">Up to ₹2,000/hr</option>
                 </select>
                 <button
                   type="button"
@@ -1163,25 +1170,41 @@ export default function SeekerWorkspacePage() {
                             Hobbies: {partner.skills.slice(0, 3).join(" · ")}
                           </p>
                         )}
-                        <div className="flex items-center justify-between text-[11px] pt-1">
-                          <div>
-                            <span className="font-bold text-[#0B1230] block">
-                              Companion fee from ₹{partner.pricing30mInr}
-                            </span>
-                            <span className="text-[10px] text-[#475569] block">
-                              Court/entry bills separate
-                            </span>
-                          </div>
-                          <span
-                            className={`font-bold ${
-                              openCount > 0 ? "text-[#19C37D]" : "text-[#475569]"
-                            }`}
-                          >
-                            {openCount > 0
-                              ? `${openCount} open slot(s)`
-                              : "Flexible request"}
-                          </span>
-                        </div>
+                        {(() => {
+                          const range = getPartnerRateRange(partner);
+                          return (
+                            <div className="flex items-center justify-between text-[11px] pt-1 gap-2">
+                              <div className="min-w-0">
+                                <span className="font-extrabold text-[#0B1230] block tabular-nums">
+                                  {range.hasVaryingInterestRates
+                                    ? `Starting from ₹${range.min30m}/30m`
+                                    : `₹${range.min30m}/30m min`}{" "}
+                                  · +30m upgrades
+                                </span>
+                                <span className="text-[10px] font-semibold text-[#0A2EB8] block tabular-nums truncate">
+                                  {range.entries.length > 1
+                                    ? range.entries
+                                        .slice(0, 3)
+                                        .map((e) => `${e.label} ₹${e.rates.pricing30mInr}/30m`)
+                                        .join(" · ")
+                                    : `30m min ₹${range.min30m} · 1h ₹${range.min1h} · 2h ₹${range.min2h}`}
+                                </span>
+                                <span className="text-[10px] text-[#475569] block">
+                                  Court/entry bills separate
+                                </span>
+                              </div>
+                              <span
+                                className={`font-bold shrink-0 ${
+                                  openCount > 0 ? "text-[#19C37D]" : "text-[#475569]"
+                                }`}
+                              >
+                                {openCount > 0
+                                  ? `${openCount} open slot(s)`
+                                  : "Flexible request"}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <button

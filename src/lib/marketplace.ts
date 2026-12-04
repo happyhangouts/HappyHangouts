@@ -12,6 +12,7 @@ import {
   FIELD_LIMITS,
   OperationType,
   auth,
+  clampDurationMinutes,
   clampString,
   db,
   handleFirestoreError,
@@ -42,7 +43,7 @@ export interface BookingRequestRecord {
   location: string;
   requestedDate: string; // YYYY-MM-DD
   requestedStartTime: string; // HH:MM
-  durationMinutes: 30 | 60 | 120 | 180;
+  durationMinutes: number;
   proposedPriceInr: number;
   partnerNote?: string;
   seekerNote?: string;
@@ -273,7 +274,7 @@ export async function submitAutomatedBookingRequest(input: {
   categoryId: string;
   activityTitle: string;
   location: string;
-  durationMinutes: 30 | 60 | 120 | 180;
+  durationMinutes: number;
   proposedPriceInr: number;
   womenOnlyRequested: boolean;
   seekerNote?: string;
@@ -311,7 +312,7 @@ export async function submitAutomatedBookingRequest(input: {
     location: clampString(input.location, FIELD_LIMITS.VENUE_MAX),
     requestedDate: input.requestedDate,
     requestedStartTime: input.requestedStartTime,
-    durationMinutes: input.durationMinutes,
+    durationMinutes: clampDurationMinutes(input.durationMinutes),
     proposedPriceInr: Math.max(0, Math.round(input.proposedPriceInr)),
     womenOnlyRequested: Boolean(input.womenOnlyRequested),
     status: "REQUESTED",

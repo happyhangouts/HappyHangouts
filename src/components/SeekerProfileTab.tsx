@@ -225,7 +225,7 @@ export default function SeekerProfileTab({
                 Become a Verified Hangout Partner
               </h2>
               <p className="text-xs text-white/80">
-                Take home ₹89 (30m), ₹179 (1h), ₹404 (2h), or ₹584 (3h) per session with Blue Light safety protection.
+                Take home 90% per hangout — starting from ₹179 (30m min) to ₹584+ (2h upgrades) with Blue Light safety protection.
               </p>
             </div>
             <button
@@ -606,34 +606,62 @@ export default function SeekerProfileTab({
               Your verified payment receipts will appear here after your first hangout checkout.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs tabular-nums">
-                <thead>
-                  <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold text-[#0B1230]/75">
-                    <th className="py-2.5 px-3">Booking</th>
-                    <th className="py-2.5 px-3">Gateway Ref</th>
-                    <th className="py-2.5 px-3">Amount</th>
-                    <th className="py-2.5 px-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {payments.map((p) => (
-                    <tr key={p.paymentId}>
-                      <td className="py-2.5 px-3 font-mono text-[11px]">{p.bookingId}</td>
-                      <td className="py-2.5 px-3 font-mono text-[11px] text-[#475569]">
-                        {p.gatewayPaymentId || p.gatewayOrderId}
-                      </td>
-                      <td className="py-2.5 px-3 font-bold text-[#0B1230]">
+            <>
+              <div className="md:hidden space-y-2.5">
+                {payments.map((p) => (
+                  <div
+                    key={p.paymentId}
+                    className="p-3.5 rounded-2xl bg-[#F9FBFF] border border-[#0A2EB8]/12 space-y-1.5 text-xs tabular-nums"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-bold text-[#0B1230] truncate">
+                        {p.bookingId}
+                      </span>
+                      <span className="font-display text-sm font-extrabold text-[#0B1230] shrink-0">
                         ₹{p.amountInr}
-                      </td>
-                      <td className="py-2.5 px-3 font-bold uppercase text-[11px] text-[#0A2EB8]">
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono text-[#475569] truncate">
+                        {p.gatewayPaymentId || p.gatewayOrderId}
+                      </span>
+                      <span className="font-extrabold uppercase text-[#0A2EB8] shrink-0">
                         {p.status}
-                      </td>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs tabular-nums">
+                  <thead>
+                    <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold text-[#0B1230]/75">
+                      <th className="py-2.5 px-3">Booking</th>
+                      <th className="py-2.5 px-3">Gateway Ref</th>
+                      <th className="py-2.5 px-3">Amount</th>
+                      <th className="py-2.5 px-3">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {payments.map((p) => (
+                      <tr key={p.paymentId}>
+                        <td className="py-2.5 px-3 font-mono text-[11px]">{p.bookingId}</td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-[#475569]">
+                          {p.gatewayPaymentId || p.gatewayOrderId}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-[#0B1230]">
+                          ₹{p.amountInr}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold uppercase text-[11px] text-[#0A2EB8]">
+                          {p.status}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       </div>

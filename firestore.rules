@@ -134,7 +134,7 @@ service cloud.firestore {
         'pricing2hInr', 'womenOnlyEligible', 'verificationStatus', 'ratingAvg',
         'reviewCount', 'completedCount', 'isActive', 'createdAt', 'updatedAt'
       ];
-      let optKeys = ['bio', 'avatarUrl', 'lastReviewId', 'pricing3hInr'];
+      let optKeys = ['bio', 'avatarUrl', 'lastReviewId', 'pricing3hInr', 'categoryPricing'];
       return data.keys().hasAll(reqKeys)
         && data.keys().hasOnly(reqKeys.concat(optKeys))
         && isValidId(data.partnerId)
@@ -150,6 +150,7 @@ service cloud.firestore {
         && data.pricing1hInr is number && data.pricing1hInr >= 0 && data.pricing1hInr <= 50000
         && data.pricing2hInr is number && data.pricing2hInr >= 0 && data.pricing2hInr <= 100000
         && (!('pricing3hInr' in data) || (data.pricing3hInr is number && data.pricing3hInr >= 0 && data.pricing3hInr <= 150000))
+        && (!('categoryPricing' in data) || (data.categoryPricing is map && data.categoryPricing.size() <= 12))
         && data.womenOnlyEligible is bool
         && data.verificationStatus in ['pending', 'approved', 'rejected', 'suspended']
         && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
@@ -228,7 +229,7 @@ service cloud.firestore {
         && data.location is string && data.location.size() >= 3 && data.location.size() <= 160
         && data.requestedDate is string && data.requestedDate.size() == 10 && data.requestedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && data.requestedStartTime is string && data.requestedStartTime.size() == 5 && data.requestedStartTime.matches('^[0-9]{2}:[0-9]{2}$')
-        && data.durationMinutes is number && data.durationMinutes in [30, 60, 120, 180]
+        && data.durationMinutes is number && data.durationMinutes in [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480]
         && data.proposedPriceInr is number && data.proposedPriceInr >= 0 && data.proposedPriceInr <= 150000
         && data.womenOnlyRequested is bool
         && data.status in [
@@ -286,14 +287,27 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidDurationKeyAndLabel(key, label) {
+      return (key == '30m' && label == '30 min')
+        || ((key == '1h' || key == '60m') && label == '1 hr')
+        || (key == '90m' && label == '1 hr 30 min')
+        || ((key == '2h' || key == '120m') && label == '2 hrs')
+        || (key == '150m' && label == '2 hrs 30 min')
+        || ((key == '3h' || key == '180m') && label == '3 hrs')
+        || (key == '210m' && label == '3 hrs 30 min')
+        || ((key == '4h' || key == '240m') && label == '4 hrs')
+        || (key == '270m' && label == '4 hrs 30 min')
+        || ((key == '5h' || key == '300m') && label == '5 hrs')
+        || (key == '330m' && label == '5 hrs 30 min')
+        || ((key == '6h' || key == '360m') && label == '6 hrs')
+        || (key == '390m' && label == '6 hrs 30 min')
+        || ((key == '7h' || key == '420m') && label == '7 hrs')
+        || (key == '450m' && label == '7 hrs 30 min')
+        || ((key == '8h' || key == '480m') && label == '8 hrs');
+    }
+
     function isValidPricingForDuration(data) {
-      return (
-        (
-          (data.durationKey == '30m' && data.durationLabel == '30 min') ||
-          (data.durationKey == '1h' && data.durationLabel == '1 hr') ||
-          (data.durationKey == '2h' && data.durationLabel == '2 hrs') ||
-          (data.durationKey == '3h' && data.durationLabel == '3 hrs')
-        ) &&
+      return isValidDurationKeyAndLabel(data.durationKey, data.durationLabel) &&
         data.standardPriceInr is number &&
         data.chargedPriceInr is number &&
         data.partnerPayoutInr is number &&
@@ -303,8 +317,7 @@ service cloud.firestore {
         data.chargedPriceInr <= 150000 &&
         data.partnerPayoutInr >= 0 &&
         data.platformFeeInr >= 0 &&
-        (data.partnerPayoutInr + data.platformFeeInr) == data.chargedPriceInr
-      );
+        (data.partnerPayoutInr + data.platformFeeInr) == data.chargedPriceInr;
     }
 
     function isValidBooking(data) {
@@ -549,7 +562,11 @@ service cloud.firestore {
         && data.activityTitle is string && data.activityTitle.size() >= 3 && data.activityTitle.size() <= 140
         && data.venue is string && data.venue.size() >= 3 && data.venue.size() <= 160
         && data.scheduledWindowLabel is string && data.scheduledWindowLabel.size() >= 3 && data.scheduledWindowLabel.size() <= 80
-        && data.durationKey in ['30m', '1h', '2h', '3h']
+        && data.durationKey in [
+          '30m', '1h', '60m', '90m', '2h', '120m', '150m', '3h', '180m',
+          '210m', '4h', '240m', '270m', '5h', '300m', '330m', '6h', '360m',
+          '390m', '7h', '420m', '450m', '8h', '480m'
+        ]
         && data.codeEpoch is string && data.codeEpoch.size() >= 16 && data.codeEpoch.size() <= 64
         && data.expiresAtMs is number && data.expiresAtMs > 0
         && data.seekerVerified is bool
@@ -974,7 +991,7 @@ service cloud.firestore {
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'displayName', 'city', 'hubs', 'bio', 'avatarUrl', 'categoryIds',
                   'activities', 'skills', 'pricing30mInr', 'pricing1hInr', 'pricing2hInr', 'pricing3hInr',
-                  'verificationStatus', 'isActive', 'updatedAt'
+                  'categoryPricing', 'verificationStatus', 'isActive', 'updatedAt'
                 ])
               ) ||
               (

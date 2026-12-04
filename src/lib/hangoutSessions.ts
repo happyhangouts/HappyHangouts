@@ -27,6 +27,7 @@ import {
   auth,
   clampString,
   db,
+  durationKeyToMinutes,
   handleFirestoreError,
   normalizeDocId,
 } from "./firebase";
@@ -200,20 +201,14 @@ export function isBookingCancelledOrClosed(status?: string): boolean {
   );
 }
 
-export function getBluePointsForDuration(durationKey: DurationKey): number {
-  if (durationKey === "30m") return 50;
-  if (durationKey === "2h") return 200;
-  if (durationKey === "3h") return 300;
-  return 100;
+export function getBluePointsForDuration(durationKey: DurationKey | number): number {
+  const mins = durationKeyToMinutes(durationKey);
+  return Math.max(50, Math.round((mins / 30) * 50));
 }
 
 export function computeMeetingExpiryMs(booking: BookingRecord): number {
-  const durationBufferMs =
-    booking.durationKey === "3h"
-      ? 15 * 60 * 60 * 1000
-      : booking.durationKey === "2h"
-      ? 14 * 60 * 60 * 1000
-      : 12 * 60 * 60 * 1000;
+  const mins = durationKeyToMinutes(booking.durationKey);
+  const durationBufferMs = (11 + Math.ceil(mins / 60)) * 60 * 60 * 1000;
 
   const dateMatch = booking.dayLabel.match(/(\d{4})-(\d{2})-(\d{2})/);
   if (dateMatch) {

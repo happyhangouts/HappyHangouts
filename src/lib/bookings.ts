@@ -78,7 +78,7 @@ export interface BookingRecord {
   startHour: string;
   slotLabel: string;
   durationKey: DurationKey;
-  durationLabel: "30 min" | "1 hr" | "2 hrs" | "3 hrs";
+  durationLabel: string;
   standardPriceInr: number;
   chargedPriceInr: number;
   isFirstFree: boolean;
@@ -132,12 +132,13 @@ export async function createBookingRecord(input: {
   startHour: string;
   slotLabel: string;
   durationKey: DurationKey;
+  customPriceInr?: number;
   isFirstFree: boolean;
   womenOnly: boolean;
   womenOnlyConfirmed: boolean;
 }): Promise<BookingRecord> {
   const bookingId = normalizeDocId(`bk_${Date.now()}_${Math.floor(100 + Math.random() * 899)}`);
-  const pricing = getPricingBreakdown(input.durationKey, false);
+  const pricing = getPricingBreakdown(input.durationKey, false, input.customPriceInr);
   const happyKeyPin = `HH-${Math.floor(1000 + Math.random() * 9000)}`;
 
   const payload = {

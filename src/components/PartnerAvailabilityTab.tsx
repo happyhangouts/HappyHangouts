@@ -20,6 +20,7 @@ import {
   toggleAvailabilitySlotStatus,
 } from "../lib/partners";
 import { audio } from "../utils/audio";
+import WeeklyAvailabilityGrid from "./WeeklyAvailabilityGrid";
 
 const WEEKDAY_CHOICES = [
   { day: 1, label: "Mon" },
@@ -211,6 +212,13 @@ export default function PartnerAvailabilityTab({
           <span>{notice}</span>
         </div>
       )}
+
+      {/* Visual Clickable Weekly Grid */}
+      <WeeklyAvailabilityGrid
+        partnerId={partnerProfile.partnerId}
+        partnerUid={partnerUid}
+        slots={slots}
+      />
 
       {/* Forms Row */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -10,9 +10,12 @@ import {
   Flag,
   FolderPlus,
   IndianRupee,
+  KeyRound,
   Lock,
+  MailCheck,
   MessageCircle,
   Receipt,
+  RefreshCw,
   Search,
   Send,
   ShieldCheck,
@@ -32,8 +35,10 @@ import {
 } from "firebase/firestore";
 import {
   ADMIN_EMAIL,
+  ADMIN_EMAILS,
   OperationType,
   db,
+  formatGoogleAuthError,
   handleFirestoreError,
 } from "../lib/firebase";
 import { UserProfile, useAuth } from "../contexts/AuthContext";
@@ -43,7 +48,7 @@ import {
   PartnerRecord,
   updateBookingStatus,
 } from "../lib/bookings";
-import { PartnerProfileRecord } from "../lib/partners";
+import { PartnerAvailabilitySlotRecord, PartnerProfileRecord } from "../lib/partners";
 import {
   ContentReportRecord,
   REPORT_REASON_LABELS,
@@ -52,6 +57,7 @@ import {
 } from "../lib/reports";
 import {
   BookingRequestRecord,
+  HangoutFeedbackRecord,
   ReviewRecord,
   moderateReviewByAdmin,
   sendAdminBroadcastNotification,
@@ -71,8 +77,9 @@ import {
   upsertActivityCategoryByAdmin,
 } from "../lib/categories";
 import { AdminLogRecord, logAdminAction, subscribeAdminLogs } from "../lib/adminLogs";
-import { buildNotificationDoc } from "../lib/notifications";
+import { NotificationRecord, buildNotificationDoc } from "../lib/notifications";
 import {
+  GuardianDispatchRecord,
   HangoutAuditEventRecord,
   HangoutSessionRecord,
   SafetyAlertRecord,
@@ -81,6 +88,15 @@ import {
   subscribeAllSafetyAlertsForAdmin,
   subscribeHangoutAuditEvents,
 } from "../lib/hangoutSessions";
+import { HangoutChatThreadRecord } from "../lib/chat";
+import {
+  subscribeAllAvailabilitySlotsForAdmin,
+  subscribeAllFeedbackForAdmin,
+  subscribeAllGuardianDispatchesForAdmin,
+  subscribeAllHangoutChatsForAdmin,
+  subscribeAllNotificationsForAdmin,
+} from "../lib/adminTrace";
+import AdminTraceExplorer from "./AdminTraceExplorer";
 import BlueLightBeacon from "./BlueLightBeacon";
 import { audio } from "../utils/audio";
 
@@ -92,6 +108,7 @@ interface AdminPortalProps {
 }
 
 type AdminTab =
+  | "trace"
   | "bookings"
   | "blue_light"
   | "payments"
@@ -108,9 +125,22 @@ export default function AdminPortal({
   onOpenAuth,
   embedded = false,
 }: AdminPortalProps) {
-  const { firebaseUser, isAdmin, logout } = useAuth();
+  const {
+    firebaseUser,
+    isAdmin,
+    isEmailVerified,
+    signInWithGoogle,
+    refreshAuthUser,
+    resendVerificationEmail,
+    verifyAdminInviteCode,
+    logout,
+  } = useAuth();
 
-  const [tab, setTab] = useState<AdminTab>("bookings");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<string | null>(null);
+  const [inviteCodeInput, setInviteCodeInput] = useState("");
+  const [tab, setTab] = useState<AdminTab>("trace");
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [bookingRequests, setBookingRequests] = useState<BookingRequestRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
@@ -125,6 +155,11 @@ export default function AdminPortal({
   const [adminLogs, setAdminLogs] = useState<AdminLogRecord[]>([]);
   const [hangoutSessions, setHangoutSessions] = useState<HangoutSessionRecord[]>([]);
   const [safetyAlerts, setSafetyAlerts] = useState<SafetyAlertRecord[]>([]);
+  const [guardianDispatches, setGuardianDispatches] = useState<GuardianDispatchRecord[]>([]);
+  const [chatThreads, setChatThreads] = useState<HangoutChatThreadRecord[]>([]);
+  const [feedbacks, setFeedbacks] = useState<HangoutFeedbackRecord[]>([]);
+  const [availabilitySlots, setAvailabilitySlots] = useState<PartnerAvailabilitySlotRecord[]>([]);
+  const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [inspectedSessionId, setInspectedSessionId] = useState<string | null>(null);
   const [inspectedAuditEvents, setInspectedAuditEvents] = useState<
     HangoutAuditEventRecord[]
@@ -231,6 +266,14 @@ export default function AdminPortal({
     const unsubBlueLightSessions =
       subscribeAllHangoutSessionsForAdmin(setHangoutSessions);
     const unsubSafetyAlerts = subscribeAllSafetyAlertsForAdmin(setSafetyAlerts);
+    const unsubGuardianDispatches =
+      subscribeAllGuardianDispatchesForAdmin(setGuardianDispatches);
+    const unsubChatThreads = subscribeAllHangoutChatsForAdmin(setChatThreads);
+    const unsubFeedbacks = subscribeAllFeedbackForAdmin(setFeedbacks);
+    const unsubAvailabilitySlots =
+      subscribeAllAvailabilitySlotsForAdmin(setAvailabilitySlots);
+    const unsubNotifications =
+      subscribeAllNotificationsForAdmin(setNotifications);
 
     return () => {
       unsubBookings();
@@ -245,6 +288,11 @@ export default function AdminPortal({
       unsubReports();
       unsubBlueLightSessions();
       unsubSafetyAlerts();
+      unsubGuardianDispatches();
+      unsubChatThreads();
+      unsubFeedbacks();
+      unsubAvailabilitySlots();
+      unsubNotifications();
     };
   }, [embedded, isOpen, firebaseUser, isAdmin]);
 
@@ -677,30 +725,30 @@ export default function AdminPortal({
     >
       <div className="flex-1 hh-grid-surface text-[#0B1230] flex flex-col overflow-hidden">
         {/* Top Command Header */}
-        <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-5 h-5" />
+        <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
-                Happy Hangouts Admin Console
+              <h2 className="font-display text-base sm:text-xl font-extrabold text-white truncate">
+                Admin Command Center
               </h2>
-              <p className="text-xs text-white/75 truncate">
-                Invite-Only Command Center · Bookings, KYC, Payments, Refunds, Moderation &amp; Audit Trail
+              <p className="hidden sm:block text-xs text-white/75 truncate">
+                Invite-Only Track &amp; Trace · Bookings, KYC, Payments, Live Chats, Guardians &amp; Audit Trail
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {isAdmin && (
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-xs font-bold text-white cursor-pointer whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-full border border-white/25 bg-white/10 hover:bg-white/20 text-[11px] sm:text-xs font-bold text-white cursor-pointer whitespace-nowrap transition-colors min-h-[40px]"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
+                <span className="hidden sm:inline">Export CSV</span>
               </button>
             )}
             <button
@@ -709,66 +757,218 @@ export default function AdminPortal({
                 audio.playClick();
                 onClose();
               }}
-              className="px-4 py-2 rounded-full bg-[#FFC83D] text-[#0B1230] hover:bg-[#f5bc2c] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+              className="px-3.5 sm:px-4 py-2 rounded-full bg-[#FFC83D] text-[#0B1230] hover:bg-[#f5bc2c] text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors min-h-[40px]"
             >
               <X className="w-4 h-4" />
-              <span>{embedded ? "Back to Marketplace" : "Close Console"}</span>
+              <span className="sm:hidden">{embedded ? "Back" : "Close"}</span>
+              <span className="hidden sm:inline">
+                {embedded ? "Back to Marketplace" : "Close Console"}
+              </span>
             </button>
           </div>
         </header>
 
         {/* Access Guard */}
         {!firebaseUser || !isAdmin ? (
-          <div className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md w-full bg-white border border-[#0A2EB8]/20 rounded-3xl p-7 shadow-lg text-center space-y-4">
+          <div className="flex-1 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+            <div className="max-w-md w-full bg-white border border-[#0A2EB8]/20 rounded-3xl p-6 sm:p-7 shadow-lg text-center space-y-4">
               <div className="w-12 h-12 rounded-2xl bg-[#011C92] text-[#FFC83D] flex items-center justify-center mx-auto">
-                <Lock className="w-6 h-6" />
+                {firebaseUser && !isEmailVerified ? (
+                  <MailCheck className="w-6 h-6" />
+                ) : (
+                  <Lock className="w-6 h-6" />
+                )}
               </div>
+
               <h3 className="font-display text-2xl font-bold text-[#0B1230]">
-                Administrator Sign-In Required
-              </h3>
-              <p className="text-sm text-[#0B1230]/75 leading-relaxed">
                 {!firebaseUser
-                  ? `Sign in with an invitation-only administrator account (${ADMIN_EMAIL}) to inspect bookings, approve Hangout Partner KYC, and manage payouts.`
-                  : `Signed in as ${firebaseUser.email}. Only authorized Admin accounts can access platform PII, payments, and moderation controls.`}
+                  ? "Admin Command Center Sign-In"
+                  : !isEmailVerified
+                  ? "Verify Your Email for Admin"
+                  : "Administrator Verification Required"}
+              </h3>
+
+              <p className="text-xs sm:text-sm text-[#0B1230]/75 leading-relaxed">
+                {!firebaseUser
+                  ? `Sign in with an authorized Admin account (${ADMIN_EMAILS.join(" or ")}) to track and trace bookings, KYC, live chats, payments, and Guardians.`
+                  : !isEmailVerified
+                  ? `Signed in as ${firebaseUser.email}, but your email is not verified yet. Verify from your inbox link or sign in with Google.`
+                  : `Signed in as ${firebaseUser.email}. Only authorized Admin accounts (${ADMIN_EMAILS.join(" / ")}) or invited Admins can open platform telemetry & KYC.`}
               </p>
-              <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-                {!firebaseUser ? (
+
+              {authStatus && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-950 text-left">
+                  {authStatus}
+                </div>
+              )}
+
+              {authError && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs font-semibold text-amber-950 text-left">
+                  {authError}
+                </div>
+              )}
+
+              {!firebaseUser ? (
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      setAuthBusy(true);
+                      setAuthError(null);
+                      setAuthStatus(null);
+                      audio.playClick();
+                      try {
+                        const res = await signInWithGoogle();
+                        if (res.redirected) {
+                          setAuthStatus("Redirecting to Google Sign-In...");
+                        }
+                      } catch (err) {
+                        setAuthError(formatGoogleAuthError(err).message);
+                      } finally {
+                        setAuthBusy(false);
+                      }
+                    }}
+                    className="w-full min-h-[48px] py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] disabled:opacity-60 text-[#0B1230] font-extrabold text-sm cursor-pointer"
+                  >
+                    {authBusy ? "Connecting Google..." : "Continue with Google (Admin)"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
                       onClose();
                       onOpenAuth();
                     }}
-                    className="flex-1 py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 px-5 rounded-full bg-[#F3F7FF] border border-[#0A2EB8]/20 text-[#0A2EB8] font-bold text-xs cursor-pointer"
                   >
-                    Sign In as Admin
+                    Sign In with Email &amp; Password
                   </button>
-                ) : (
+                </div>
+              ) : !isEmailVerified ? (
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      setAuthBusy(true);
+                      setAuthError(null);
+                      setAuthStatus(null);
+                      try {
+                        const res = await refreshAuthUser();
+                        if (!res.emailVerified) {
+                          setAuthError("Email still unverified. Click the link in your inbox first, then tap Refresh.");
+                        }
+                      } catch (err: any) {
+                        setAuthError(err?.message || "Could not refresh status.");
+                      } finally {
+                        setAuthBusy(false);
+                      }
+                    }}
+                    className="w-full min-h-[48px] py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${authBusy ? "animate-spin" : ""}`} />
+                    <span>I Verified My Email — Refresh</span>
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={async () => {
+                        setAuthBusy(true);
+                        setAuthError(null);
+                        try {
+                          await resendVerificationEmail();
+                          setAuthStatus(`Verification link sent to ${firebaseUser.email}.`);
+                        } catch (err: any) {
+                          setAuthError(err?.message || "Could not resend link.");
+                        } finally {
+                          setAuthBusy(false);
+                        }
+                      }}
+                      className="min-h-[42px] py-2 px-3 rounded-full border border-[#0A2EB8]/25 text-[#0A2EB8] font-bold text-xs cursor-pointer"
+                    >
+                      Resend Link
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await logout();
+                        setAuthError(null);
+                        setAuthStatus(null);
+                      }}
+                      className="min-h-[42px] py-2 px-3 rounded-full border border-slate-200 text-[#0B1230] font-bold text-xs cursor-pointer"
+                    >
+                      Switch Account
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 pt-1 text-left">
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      setAuthBusy(true);
+                      setAuthError(null);
+                      setAuthStatus(null);
+                      try {
+                        await verifyAdminInviteCode(inviteCodeInput);
+                        audio.playSuccess();
+                      } catch (err: any) {
+                        setAuthError(err?.message || "Invalid invitation code.");
+                      } finally {
+                        setAuthBusy(false);
+                      }
+                    }}
+                    className="space-y-2 bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-3.5"
+                  >
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-[#011C92] block mb-1">
+                        Have an Admin Invitation Code?
+                      </span>
+                      <input
+                        type="password"
+                        required
+                        value={inviteCodeInput}
+                        onChange={(e) => setInviteCodeInput(e.target.value)}
+                        placeholder="Enter server invite code"
+                        className="w-full"
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={authBusy}
+                      className="w-full min-h-[42px] py-2 px-4 rounded-full bg-[#011C92] hover:bg-[#0A2EB8] text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-[#FFC83D]" />
+                      <span>{authBusy ? "Verifying..." : "Unlock Admin via Invite"}</span>
+                    </button>
+                  </form>
+
                   <button
                     type="button"
                     onClick={async () => {
                       await logout();
-                      onClose();
-                      onOpenAuth();
+                      setAuthError(null);
+                      setAuthStatus(null);
                     }}
-                    className="flex-1 py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm cursor-pointer"
+                    className="w-full min-h-[46px] py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm cursor-pointer"
                   >
-                    Switch Account
+                    Switch to Admin Google Account
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="flex-1 py-3 px-5 rounded-full border border-[#0A2EB8]/25 text-[#0B1230] font-bold text-sm cursor-pointer"
-                >
-                  Return to Site
-                </button>
-              </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-full min-h-[42px] py-2.5 px-5 rounded-full border border-[#0A2EB8]/20 text-[#0B1230] font-bold text-xs cursor-pointer"
+              >
+                Return to Step-In Page
+              </button>
             </div>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 max-w-7xl w-full mx-auto">
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-8 space-y-5 sm:space-y-6 max-w-7xl w-full mx-auto">
             {adminNotice && (
               <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-950 flex items-center justify-between gap-2">
                 <span>{adminNotice}</span>
@@ -783,67 +983,72 @@ export default function AdminPortal({
             )}
 
             {/* 4-KPI Architectural Summary Strip */}
-            <div className="bg-[#0B1230]/10 border border-[#0B1230]/12 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px shadow-[0_12px_32px_-24px_rgba(11,18,48,0.18)]">
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Bookings &amp; Live Requests
+            <div className="bg-[#0B1230]/10 border border-[#0B1230]/12 rounded-2xl overflow-hidden grid grid-cols-2 lg:grid-cols-4 gap-px shadow-[0_12px_32px_-24px_rgba(11,18,48,0.18)]">
+              <div className="p-3.5 sm:p-5 bg-white">
+                <span className="text-[11px] sm:text-xs font-bold text-[#0B1230]/60 block">
+                  Bookings &amp; Requests
                 </span>
-                <p className="font-display text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
                   {bookings.length}
                 </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  {bookingRequests.length} reqs · {metrics.confirmedBookings} confirmed ·{" "}
-                  {metrics.womenOnlyCount} Women-Only
+                <p className="text-[11px] sm:text-xs text-[#0B1230]/65 mt-1 tabular-nums">
+                  {bookingRequests.length} reqs · {metrics.confirmedBookings} live ·{" "}
+                  {metrics.womenOnlyCount} Women
                 </p>
               </div>
 
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Gross Volume / 10% Internal Fee
+              <div className="p-3.5 sm:p-5 bg-white">
+                <span className="text-[11px] sm:text-xs font-bold text-[#0B1230]/60 block">
+                  Volume / 10% Fee
                 </span>
-                <p className="font-display text-3xl font-extrabold text-[#0A2EB8] mt-1 tabular-nums">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2EB8] mt-1 tabular-nums">
                   ₹{metrics.grossRevenue.toLocaleString("en-IN")}
                 </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  Fee: ₹{metrics.platformFee.toLocaleString("en-IN")} · Partner: ₹
+                <p className="text-[11px] sm:text-xs text-[#0B1230]/65 mt-1 tabular-nums">
+                  Fee ₹{metrics.platformFee.toLocaleString("en-IN")} · Host ₹
                   {metrics.partnerPayout.toLocaleString("en-IN")}
                 </p>
               </div>
 
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Members &amp; Safety Queue
+              <div className="p-3.5 sm:p-5 bg-white">
+                <span className="text-[11px] sm:text-xs font-bold text-[#0B1230]/60 block">
+                  Members &amp; Safety
                 </span>
-                <p className="font-display text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
                   {users.length}
                 </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  {metrics.pendingRefunds} refunds · {metrics.openReports} open reports
+                <p className="text-[11px] sm:text-xs text-[#0B1230]/65 mt-1 tabular-nums">
+                  {metrics.pendingRefunds} refunds · {metrics.openReports} reports ·{" "}
+                  {guardianDispatches.length} SOS
                 </p>
               </div>
 
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#0B1230]/60 block">
-                  Hangout Partners Roster
+              <div className="p-3.5 sm:p-5 bg-white">
+                <span className="text-[11px] sm:text-xs font-bold text-[#0B1230]/60 block">
+                  Partners &amp; Chats
                 </span>
-                <p className="font-display text-3xl font-extrabold text-[#19C37D] mt-1 tabular-nums">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#19C37D] mt-1 tabular-nums">
                   {canonicalPartners.length || partners.length}
                 </p>
-                <p className="text-xs text-[#0B1230]/65 mt-1 tabular-nums">
-                  {metrics.pendingKycPartners} pending KYC · {metrics.pendingPayouts} payouts pending
+                <p className="text-[11px] sm:text-xs text-[#0B1230]/65 mt-1 tabular-nums">
+                  {metrics.pendingKycPartners} pending KYC · {chatThreads.length} chats
                 </p>
               </div>
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#0A2EB8]/15">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 border-b border-[#0A2EB8]/15 no-scrollbar">
               {[
-                { id: "bookings", label: `Bookings & Requests (${bookings.length})` },
+                {
+                  id: "trace",
+                  label: "Trace Everything",
+                },
+                { id: "bookings", label: `Bookings (${bookings.length})` },
                 {
                   id: "blue_light",
-                  label: `Blue Light & Live (${
+                  label: `Blue Light (${
                     hangoutSessions.filter((s) => s.blueLightActive).length
-                  } active${
+                  } live${
                     safetyAlerts.filter((a) => a.status === "OPEN").length > 0
                       ? ` · ${safetyAlerts.filter((a) => a.status === "OPEN").length} alert`
                       : ""
@@ -851,7 +1056,7 @@ export default function AdminPortal({
                 },
                 {
                   id: "payments",
-                  label: `Payments & Refunds (${metrics.pendingRefunds > 0 ? `${metrics.pendingRefunds} refund` : payments.length})`,
+                  label: `Payments (${metrics.pendingRefunds > 0 ? `${metrics.pendingRefunds} refund` : payments.length})`,
                 },
                 {
                   id: "partners",
@@ -864,7 +1069,7 @@ export default function AdminPortal({
                 },
                 { id: "categories", label: `Categories (${categories.length})` },
                 { id: "notifications", label: "Broadcasts" },
-                { id: "logs", label: `Audit Logs & Rules (${adminLogs.length})` },
+                { id: "logs", label: `Logs (${adminLogs.length})` },
               ].map((t) => (
                 <button
                   key={t.id}
@@ -873,9 +1078,11 @@ export default function AdminPortal({
                     audio.playClick();
                     setTab(t.id as AdminTab);
                   }}
-                  className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors ${
+                  className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors min-h-[44px] ${
                     tab === t.id
-                      ? "border-[#0A2EB8] text-[#0A2EB8] bg-white"
+                      ? t.id === "trace"
+                        ? "border-[#0A2EB8] text-[#011C92] bg-[#FFC83D]/25"
+                        : "border-[#0A2EB8] text-[#0A2EB8] bg-white"
                       : "border-transparent text-[#0B1230]/65 hover:text-[#0B1230]"
                   }`}
                 >
@@ -883,6 +1090,29 @@ export default function AdminPortal({
                 </button>
               ))}
             </div>
+
+            {/* TAB 0: TRACK & TRACE EVERYTHING */}
+            {tab === "trace" && (
+              <AdminTraceExplorer
+                bookings={bookings}
+                bookingRequests={bookingRequests}
+                payments={payments}
+                users={users}
+                canonicalPartners={canonicalPartners}
+                legacyPartners={partners}
+                hangoutSessions={hangoutSessions}
+                safetyAlerts={safetyAlerts}
+                guardianDispatches={guardianDispatches}
+                chatThreads={chatThreads}
+                feedbacks={feedbacks}
+                reviews={reviews}
+                availabilitySlots={availabilitySlots}
+                reports={reports}
+                notifications={notifications}
+                adminLogs={adminLogs}
+                kycDocCounts={kycDocCounts}
+              />
+            )}
 
             {/* TAB 1B: BLUE LIGHT & LIVE MONITORING */}
             {tab === "blue_light" && (
@@ -1337,6 +1567,60 @@ export default function AdminPortal({
                     </div>
                   )}
                 </div>
+
+                {/* Nearby Blue Light Guardian SOS Dispatches */}
+                <div className="bg-white border border-rose-200 rounded-2xl overflow-hidden">
+                  <div className="p-4 sm:p-5 border-b border-rose-100 flex items-center justify-between gap-2 bg-rose-50/40">
+                    <div>
+                      <h3 className="font-display text-base sm:text-lg font-bold text-[#0B1230]">
+                        Nearby Blue Light Guardian SOS Dispatches ({guardianDispatches.length})
+                      </h3>
+                      <p className="text-[11px] text-[#475569]">
+                        Live responder notifications dispatched when a participant hits SOS with GPS &amp; contact telemetry.
+                      </p>
+                    </div>
+                  </div>
+                  {guardianDispatches.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-[#475569]">
+                      No Guardian SOS dispatches triggered yet.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {guardianDispatches.slice(0, 20).map((g) => (
+                        <div
+                          key={g.dispatchId}
+                          className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="font-bold text-[#0B1230]">
+                              Guardian {g.guardianName} alerted for {g.reporterName} ({g.reporterRole})
+                            </p>
+                            <p className="text-[11px] text-[#475569]">
+                              Venue: {g.venue}
+                              {g.city ? ` (${g.city})` : ""} · Booking #{g.bookingId}
+                              {typeof g.distanceKm === "number" ? ` · ~${g.distanceKm.toFixed(1)} km away` : ""}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {g.lat !== undefined && g.lng !== undefined && (
+                              <a
+                                href={`https://www.google.com/maps?q=${g.lat},${g.lng}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-2.5 py-1 rounded-lg bg-[#F3F7FF] text-[#0A2EB8] font-bold text-[11px] underline"
+                              >
+                                GPS Pin
+                              </a>
+                            )}
+                            <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 font-extrabold uppercase text-[10px]">
+                              {g.status}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -1376,10 +1660,11 @@ export default function AdminPortal({
                       className="text-xs font-semibold"
                     >
                       <option value="all">All Durations</option>
-                      <option value="30m">30 min · ₹99</option>
-                      <option value="1h">1 hr · ₹199</option>
-                      <option value="2h">2 hrs · ₹449</option>
-                      <option value="3h">3 hrs · ₹649</option>
+                      <option value="30m">30 min (min)</option>
+                      <option value="1h">1 hr (+30m)</option>
+                      <option value="90m">1 hr 30 min</option>
+                      <option value="2h">2 hrs</option>
+                      <option value="3h">3 hrs+</option>
                     </select>
                     <select
                       value={cityFilter}
@@ -2387,24 +2672,24 @@ export default function AdminPortal({
                   <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
                     <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
                       <IndianRupee className="w-4 h-4" />
-                      <span>Fixed Pricing &amp; Internal 10% Commission</span>
+                      <span>Dynamic 30-Min+ Pricing &amp; 10% Commission</span>
                     </div>
                     <div className="space-y-2 text-xs tabular-nums">
                       <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span>30 Min Hangout</span>
-                        <span className="font-bold">₹99 · Partner ₹89 · Fee ₹10 (10%)</span>
+                        <span>30 Min Minimum (Starter)</span>
+                        <span className="font-bold">From ₹199 · Partner ₹179 · Fee ₹20 (10%)</span>
                       </div>
                       <div className="flex justify-between py-2 border-b border-slate-100">
-                        <span>1 Hour Hangout</span>
-                        <span className="font-bold">₹199 · Partner ₹179 · Fee ₹20 (10%)</span>
+                        <span>1 Hour (+30m Upgrade)</span>
+                        <span className="font-bold">From ₹349 · Partner ₹314 · Fee ₹35 (10%)</span>
                       </div>
                       <div className="flex justify-between py-2 border-b border-slate-100">
                         <span>2 Hours Hangout</span>
-                        <span className="font-bold">₹449 · Partner ₹404 · Fee ₹45 (10%)</span>
+                        <span className="font-bold">From ₹649 · Partner ₹584 · Fee ₹65 (10%)</span>
                       </div>
                       <div className="flex justify-between py-2">
-                        <span>3 Hours Hangout</span>
-                        <span className="font-bold">₹649 · Partner ₹584 · Fee ₹65 (10%)</span>
+                        <span>3 Hours+ Extended</span>
+                        <span className="font-bold">From ₹899 · Partner ₹809 · Fee ₹90 (10%)</span>
                       </div>
                     </div>
                   </div>

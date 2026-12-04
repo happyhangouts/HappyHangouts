@@ -26,15 +26,15 @@ interface RoleGatewayScreenProps {
 }
 
 const SEEKER_SPARK_ACTIVITIES = [
-  { id: "rackets", label: "Badminton Rally", spot: "Sector 29 Courts", rate: "₹199 / 1 hr" },
-  { id: "games_cafe", label: "Coffee & Chess", spot: "Khan Market Cafés", rate: "₹99 / 30 min" },
-  { id: "running", label: "Sunrise Trail", spot: "Lodhi Garden Track", rate: "₹449 / 2 hrs" },
+  { id: "running", label: "Sunrise Trail", spot: "Lodhi Garden Track", rate: "From ₹199 / 30m (+30m upgrades)" },
+  { id: "games_cafe", label: "Coffee & Chess", spot: "Khan Market Cafés", rate: "From ₹229 / 30m (+30m upgrades)" },
+  { id: "rackets", label: "Badminton Rally", spot: "Sector 29 Courts", rate: "From ₹299 / 30m (+30m upgrades)" },
 ] as const;
 
 const PARTNER_EARN_TIERS = [
-  { id: "1h", label: "1 hr", earn: "₹179", hangoutsPerWeek: "5 hangouts/wk ≈ ₹3,580/mo" },
-  { id: "2h", label: "2 hrs", earn: "₹404", hangoutsPerWeek: "5 hangouts/wk ≈ ₹8,080/mo" },
-  { id: "3h", label: "3 hrs", earn: "₹584", hangoutsPerWeek: "4 hangouts/wk ≈ ₹9,344/mo" },
+  { id: "30m", label: "30m min (₹199+)", earn: "₹179 – ₹314", hangoutsPerWeek: "30 min minimum · 12 hangouts/wk ≈ ₹11,500+/mo" },
+  { id: "1h", label: "+30m (1 hr)", earn: "₹314 – ₹539", hangoutsPerWeek: "1 hr upgrade · 10 hangouts/wk ≈ ₹17,500+/mo" },
+  { id: "2h", label: "+1h 30m (2 hrs)", earn: "₹584 – ₹989", hangoutsPerWeek: "2 hr upgrade · 8 hangouts/wk ≈ ₹24,000+/mo" },
 ] as const;
 
 export default function RoleGatewayScreen({
@@ -72,14 +72,18 @@ export default function RoleGatewayScreen({
           </div>
 
           <div className="flex items-center gap-2">
-            {isAdmin && onOpenAdmin && (
+            {onOpenAdmin && (
               <button
                 type="button"
                 onClick={() => {
                   audio.playClick();
                   onOpenAdmin();
                 }}
-                className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#FFC83D] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                className={
+                  isAdmin
+                    ? "min-h-[38px] px-3.5 py-1.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    : "min-h-[38px] px-3.5 py-1.5 rounded-full bg-white/12 hover:bg-white/22 text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                }
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
                 <span>Admin</span>

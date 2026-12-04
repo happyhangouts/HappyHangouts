@@ -15,8 +15,19 @@ import {
 } from "lucide-react";
 import { CompanionProfile, HangoutDurationKey } from "../App";
 import {
+  MAX_DURATION_MINUTES,
+  durationKeyToMinutes,
+  formatDurationCompact,
+  formatDurationLabel,
+  minutesToDurationKey,
+} from "../lib/firebase";
+import {
+  CategoryRateTier,
   PartnerAvailabilitySlotRecord,
   PartnerProfileRecord,
+  getPartnerDurationRate,
+  getPartnerRatesForCategory,
+  getTierPriceForMinutes,
 } from "../lib/partners";
 import { ReviewRecord } from "../lib/marketplace";
 import {
@@ -26,6 +37,7 @@ import {
   getHubsForCity,
   inferSlotKeysFromTime,
 } from "../lib/seekerDiscovery";
+import DurationUpgradeStepper from "./DurationUpgradeStepper";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
 import { audio } from "../utils/audio";
 
@@ -143,33 +155,34 @@ export default function ExperiencePartnerPickerModal({
     return map;
   }, [publishedReviews]);
 
+  const getTierFromRates = (rates: CategoryRateTier, key: HangoutDurationKey) =>
+    getTierPriceForMinutes(rates, durationKeyToMinutes(key));
+
   const durationPriceForLive = (p: PartnerProfileRecord) =>
-    chosenDuration === "30m"
-      ? p.pricing30mInr
-      : chosenDuration === "2h"
-      ? p.pricing2hInr
-      : chosenDuration === "3h"
-      ? p.pricing3hInr ??
-        Math.round((p.pricing2hInr || p.pricing1hInr * 2) + p.pricing1hInr)
-      : p.pricing1hInr;
+    getPartnerDurationRate(p, chosenDuration, experience?.act);
 
-  const curatedDurationPrice =
-    chosenDuration === "30m"
-      ? 99
-      : chosenDuration === "2h"
-      ? 449
-      : chosenDuration === "3h"
-      ? 649
-      : 199;
+  const chosenDurationMinutes = durationKeyToMinutes(chosenDuration);
+  const chosenDurationLabel = formatDurationLabel(chosenDurationMinutes);
+  const chosenDurationCompact = formatDurationCompact(chosenDurationMinutes);
 
-  const chosenDurationLabel =
-    chosenDuration === "30m"
-      ? "30 min"
-      : chosenDuration === "2h"
-      ? "2 hrs"
-      : chosenDuration === "3h"
-      ? "3 hrs"
-      : "1 hr";
+  const previewCuratedPrice = previewCurated
+    ? getTierPriceForMinutes(previewCurated.rates, chosenDurationMinutes)
+    : 199;
+
+  const previewNextIncrement =
+    previewCurated && chosenDurationMinutes < MAX_DURATION_MINUTES
+      ? Math.max(
+          0,
+          getTierPriceForMinutes(previewCurated.rates, chosenDurationMinutes + 30) -
+            previewCuratedPrice
+        )
+      : 0;
+
+  const sourceLivePartner = useMemo(() => {
+    if (!experience?.id.startsWith("live_exp_")) return null;
+    const id = experience.id.replace("live_exp_", "");
+    return approvedPartners.find((p) => p.partnerId === id) || null;
+  }, [experience, approvedPartners]);
 
   const activeCityTarget =
     locationScope === "matching_city" ? experience?.city || "all" : locationScope;
@@ -288,7 +301,7 @@ export default function ExperiencePartnerPickerModal({
   const rankedCuratedPartners = useMemo(() => {
     if (!experience) return [];
     const liveNames = new Set(
-      rankedLivePartners.map((x) => x.partner.displayName.trim().toLowerCase())
+      approvedPartners.map((p) => p.displayName.trim().toLowerCase())
     );
     const hubNeedle =
       hubFilter && hubFilter !== "all" ? hubFilter.toLowerCase().split(" ")[0] : "";
@@ -336,7 +349,7 @@ export default function ExperiencePartnerPickerModal({
   }, [
     experience,
     allExperiences,
-    rankedLivePartners,
+    approvedPartners,
     activeCityTarget,
     hubFilter,
     timeSlotFilter,
@@ -344,6 +357,34 @@ export default function ExperiencePartnerPickerModal({
     womenOnlyFilter,
     sortBy,
   ]);
+
+  const pickerDurationRateSummary = useMemo(() => {
+    const livePool =
+      rankedLivePartners.length > 0
+        ? rankedLivePartners.map((x) => x.partner)
+        : sourceLivePartner
+        ? [sourceLivePartner]
+        : [];
+    const liveRates = livePool
+      .map((p) => getPartnerDurationRate(p, chosenDurationMinutes, experience?.act))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    const curatedRates = rankedCuratedPartners
+      .map(({ companion }) => getTierPriceForMinutes(companion.rates, chosenDurationMinutes))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    const rates = [...liveRates, ...curatedRates];
+    const fallback = experience
+      ? getTierPriceForMinutes(experience.rates, chosenDurationMinutes)
+      : 199 + Math.round((chosenDurationMinutes - 30) / 30) * 150;
+    if (rates.length === 0) {
+      return { minRate: fallback, varies: false };
+    }
+    const minRate = Math.min(...rates);
+    const maxRate = Math.max(...rates);
+    return {
+      minRate,
+      varies: maxRate > minRate,
+    };
+  }, [rankedLivePartners, rankedCuratedPartners, sourceLivePartner, experience, chosenDurationMinutes]);
 
   if (!experience) return null;
 
@@ -527,47 +568,24 @@ export default function ExperiencePartnerPickerModal({
               )}
             </div>
 
-            {/* Spacious Hire Footer with Flexible Duration Picker */}
+            {/* Spacious Hire Footer with 30-Min Minimum + 30-Min Upgrade Stepper */}
             <div className="pt-5 border-t border-[#0B1230]/8 space-y-4">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <span className="text-xs font-semibold text-[#64748B]">
-                  Session duration (adjust to your plan)
-                </span>
-                <div className="inline-flex items-center gap-1.5 flex-wrap tabular-nums">
-                  {(
-                    [
-                      { key: "30m", label: "30m · ₹99" },
-                      { key: "1h", label: "1h · ₹199" },
-                      { key: "2h", label: "2h · ₹449" },
-                      { key: "3h", label: "3h · ₹649" },
-                    ] as const
-                  ).map((d) => (
-                    <button
-                      key={d.key}
-                      type="button"
-                      onClick={() => {
-                        audio.playClick();
-                        setChosenDuration(d.key);
-                      }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition-colors ${
-                        chosenDuration === d.key
-                          ? "bg-[#0A2EB8] text-white border-[#0A2EB8]"
-                          : "bg-white text-[#0B1230] border-[#0B1230]/15 hover:border-[#0A2EB8]"
-                      }`}
-                    >
-                      {d.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <DurationUpgradeStepper
+                variant="card"
+                durationMinutes={chosenDurationMinutes}
+                priceInr={previewCuratedPrice}
+                nextIncrementInr={previewNextIncrement}
+                onChange={(nextMins) => setChosenDuration(minutesToDurationKey(nextMins))}
+                subtitle={`Starts at 30 min (₹${previewCurated.rates.pricing30mInr}) · Tap +30 min to upgrade time & price`}
+              />
 
               <div className="flex items-center justify-between gap-4 flex-wrap">
                 <div>
                   <p className="text-[11px] font-semibold text-[#64748B]">
-                    Companion time rate (venue &amp; court bills separate)
+                    {previewCurated.categoryLabel} rate (venue &amp; court bills separate)
                   </p>
                   <p className="font-display text-2xl font-extrabold text-[#0B1230] tabular-nums mt-0.5">
-                    ₹{curatedDurationPrice}{" "}
+                    ₹{previewCuratedPrice}{" "}
                     <span className="text-xs font-semibold text-[#64748B]">
                       / {chosenDurationLabel}
                     </span>
@@ -589,7 +607,7 @@ export default function ExperiencePartnerPickerModal({
                   {womenOnlyFilter
                     ? previewCurated.womenCaptainName
                     : previewCurated.name}{" "}
-                  · ₹{curatedDurationPrice} →
+                  · ₹{previewCuratedPrice} →
                 </button>
               </div>
             </div>
@@ -606,7 +624,7 @@ export default function ExperiencePartnerPickerModal({
                     : locationScope === "all"
                     ? "All NCR"
                     : locationScope}{" "}
-                  · {chosenDuration} · Companion time only
+                  · {chosenDurationLabel} · Companion time only
                 </p>
                 <button
                   type="button"
@@ -669,30 +687,13 @@ export default function ExperiencePartnerPickerModal({
 
                 <span className="h-5 w-px bg-[#0B1230]/12 shrink-0" />
 
-                {(
-                  [
-                    { id: "30m", label: "30m · ₹99" },
-                    { id: "1h", label: "1h · ₹199" },
-                    { id: "2h", label: "2h · ₹449" },
-                    { id: "3h", label: "3h · ₹649" },
-                  ] as { id: HangoutDurationKey; label: string }[]
-                ).map((dur) => (
-                  <button
-                    key={dur.id}
-                    type="button"
-                    onClick={() => {
-                      audio.playClick();
-                      setChosenDuration(dur.id);
-                    }}
-                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 tabular-nums cursor-pointer transition-all ${
-                      chosenDuration === dur.id
-                        ? "bg-[#0A2EB8] text-white shadow-xs"
-                        : "bg-white text-[#0B1230] border border-[#0B1230]/12"
-                    }`}
-                  >
-                    {dur.label}
-                  </button>
-                ))}
+                <DurationUpgradeStepper
+                  variant="lightBar"
+                  durationMinutes={chosenDurationMinutes}
+                  priceInr={pickerDurationRateSummary.minRate}
+                  minPriceVaries={pickerDurationRateSummary.varies}
+                  onChange={(nextMins) => setChosenDuration(minutesToDurationKey(nextMins))}
+                />
 
                 <button
                   type="button"
@@ -912,17 +913,25 @@ export default function ExperiencePartnerPickerModal({
                           </div>
 
                           <div className="pt-3 border-t border-[#0B1230]/8 flex items-center justify-between gap-2">
-                            <div>
-                              <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
-                                ₹{rateInr}{" "}
-                                <span className="text-[11px] font-medium text-[#64748B]">
-                                  / {chosenDuration}
-                                </span>
-                              </span>
-                              <span className="text-[10px] text-[#64748B] block">
-                                Companion time · venue separate
-                              </span>
-                            </div>
+                            {(() => {
+                              const catTier = getPartnerRatesForCategory(partner, experience.act);
+                              return (
+                                <div>
+                                  <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
+                                    ₹{rateInr}{" "}
+                                    <span className="text-[11px] font-medium text-[#64748B]">
+                                      / {chosenDurationCompact}
+                                    </span>
+                                  </span>
+                                  <span className="text-[10px] text-[#0A2EB8] font-semibold block tabular-nums">
+                                    30m min ₹{catTier.pricing30mInr} · 1h ₹{catTier.pricing1hInr} · 2h ₹{catTier.pricing2hInr}
+                                  </span>
+                                  <span className="text-[10px] text-[#64748B] block">
+                                    Partner-set {experience.categoryLabel.split("&")[0].trim()} rate · venue separate
+                                  </span>
+                                </div>
+                              );
+                            })()}
                             <button
                               type="button"
                               onClick={() => {
@@ -1041,13 +1050,16 @@ export default function ExperiencePartnerPickerModal({
                         <div className="pt-3 border-t border-[#0B1230]/8 flex items-center justify-between gap-2">
                           <div>
                             <span className="font-display font-extrabold text-sm text-[#0B1230] tabular-nums block">
-                              ₹{curatedDurationPrice}{" "}
+                              ₹{getTierFromRates(companion.rates, chosenDuration)}{" "}
                               <span className="text-[11px] font-medium text-[#64748B]">
-                                / {chosenDuration}
+                                / {chosenDurationCompact}
                               </span>
                             </span>
+                            <span className="text-[10px] text-[#0A2EB8] font-semibold block tabular-nums">
+                              30m min ₹{companion.rates.pricing30mInr} · 1h ₹{companion.rates.pricing1hInr} · 2h ₹{companion.rates.pricing2hInr}
+                            </span>
                             <span className="text-[10px] text-[#64748B] block">
-                              Companion time · court/venue separate
+                              {companion.categoryLabel} · court/venue separate
                             </span>
                           </div>
                           <button

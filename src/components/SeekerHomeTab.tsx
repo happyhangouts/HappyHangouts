@@ -29,9 +29,17 @@ import {
   doesPartnerMatchTimeSlot,
   getHubsForCity,
 } from "../lib/seekerDiscovery";
+import {
+  durationKeyToMinutes,
+  formatDurationCompact,
+  formatDurationLabel,
+  minutesToDurationKey,
+} from "../lib/firebase";
+import { getTierPriceForMinutes } from "../lib/partners";
 import type { CompanionProfile } from "../App";
 import { HangoutDurationKey } from "../App";
 import BlueLightBeacon from "./BlueLightBeacon";
+import DurationUpgradeStepper from "./DurationUpgradeStepper";
 import NotificationsCenter from "./NotificationsCenter";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
 import VenueLocationMap from "./VenueLocationMap";
@@ -73,12 +81,7 @@ interface SeekerHomeTabProps {
   onOpenSignIn: () => void;
 }
 
-const DURATION_CHIPS: { key: HangoutDurationKey; label: string; price: number }[] = [
-  { key: "30m", label: "30m", price: 99 },
-  { key: "1h", label: "1h", price: 199 },
-  { key: "2h", label: "2h", price: 449 },
-  { key: "3h", label: "3h", price: 649 },
-];
+
 
 export default function SeekerHomeTab({
   userProfile,
@@ -145,6 +148,26 @@ export default function SeekerHomeTab({
   const recommendedPartners = filteredPartners.slice(0, 6);
   const nearbyExperiences = filteredPartners.slice(0, 3);
 
+  const selectedDurationMinutes = durationKeyToMinutes(selectedDuration);
+
+  const discoveryRateSummary = useMemo(() => {
+    const sourceList = filteredPartners.length > 0 ? filteredPartners : partners;
+    const sourceRates = sourceList
+      .map((item) => getTierPriceForMinutes(item.rates, selectedDurationMinutes))
+      .filter((v) => Number.isFinite(v) && v > 0);
+    const fallbackRate =
+      199 + Math.round((selectedDurationMinutes - 30) / 30) * 150;
+    const minRate = sourceRates.length > 0 ? Math.min(...sourceRates) : fallbackRate;
+    const maxRate = sourceRates.length > 0 ? Math.max(...sourceRates) : fallbackRate;
+    return {
+      minRate,
+      varies: maxRate > minRate,
+    };
+  }, [filteredPartners, partners, selectedDurationMinutes]);
+
+  const activeDurationCompactLabel = formatDurationCompact(selectedDurationMinutes);
+  const activeDurationShortLabel = formatDurationLabel(selectedDurationMinutes);
+
   const activeCategoryObj =
     POPULAR_HANGOUT_CATEGORIES.find((c) => c.id === discoveryCategory) ||
     POPULAR_HANGOUT_CATEGORIES[0];
@@ -158,10 +181,10 @@ export default function SeekerHomeTab({
   return (
     <div className="space-y-12 sm:space-y-16 pb-12">
       {/* 1. AIRY MINIMALIST HERO */}
-      <section className="hh-hero-curve text-white px-5 sm:px-8 pt-6 pb-9 sm:pt-9 sm:pb-12">
-        <div className="max-w-4xl mx-auto space-y-6">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
+      <section className="hh-hero-curve text-white px-4 sm:px-8 pt-5 pb-7 sm:pt-9 sm:pb-12">
+        <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => {
@@ -170,7 +193,7 @@ export default function SeekerHomeTab({
                   else onOpenSignIn();
                 }}
                 aria-label="Open profile"
-                className="w-10 h-10 rounded-full bg-white/15 border border-white/25 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:border-[#FFC83D] transition-colors"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/15 border border-white/25 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer hover:border-[#FFC83D] transition-colors"
               >
                 {avatarPhotoUrl ? (
                   <img
@@ -187,9 +210,9 @@ export default function SeekerHomeTab({
               </button>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-white/75 truncate">
-                  Choose Experience · Location · Time Slot · Review &amp; Hire
+                  Experience · Location · Time Slot · Review &amp; Hire
                 </p>
-                <h1 className="font-display text-xl sm:text-3xl font-extrabold text-white truncate">
+                <h1 className="font-display text-[20px] sm:text-3xl font-extrabold text-white leading-tight truncate">
                   {isSignedIn ? `Hey ${firstName}, you're in command` : "Plan your hangout"}
                 </h1>
               </div>
@@ -202,28 +225,28 @@ export default function SeekerHomeTab({
                 setShowNotifs((v) => !v);
               }}
               aria-label="Toggle notifications"
-              className="relative min-w-[42px] min-h-[42px] rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
+              className="relative min-w-[44px] min-h-[44px] rounded-full bg-white/12 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-[#FFC83D]" />
+                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#FFC83D]" />
               )}
             </button>
           </div>
 
           {/* Sleek Mobile-First Floating Search Bar */}
           <div className="space-y-3">
-            <div className="group flex items-center gap-2 w-full min-h-[54px] p-1.5 pl-2 rounded-full bg-white/95 backdrop-blur-md border border-white shadow-[0_16px_38px_-14px_rgba(1,14,72,0.55)] focus-within:ring-4 focus-within:ring-[#3DAAFC]/45 transition-all">
-              <span className="w-10 h-10 rounded-full bg-[#F3F7FF] text-[#0A2EB8] group-focus-within:bg-[#0A2EB8] group-focus-within:text-white flex items-center justify-center shrink-0 transition-colors">
+            <div className="group flex items-center gap-1.5 sm:gap-2 w-full min-h-[52px] sm:min-h-[56px] p-1.5 pl-2 rounded-full bg-white/95 backdrop-blur-md border border-white shadow-[0_16px_38px_-14px_rgba(1,14,72,0.55)] focus-within:ring-4 focus-within:ring-[#3DAAFC]/45 transition-all">
+              <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#F3F7FF] text-[#0A2EB8] group-focus-within:bg-[#0A2EB8] group-focus-within:text-white flex items-center justify-center shrink-0 transition-colors">
                 <Search className="w-4 h-4" />
               </span>
               <input
-                type="text"
+                type="search"
                 value={searchQuery}
                 onChange={(e) => onSearchQueryChange(e.target.value)}
-                placeholder="Search badminton, chess, run, CyberHub..."
+                placeholder="Badminton, chess, run, CyberHub..."
                 aria-label="Search interests, goals, or hobbies"
-                className="clean-input flex-1 min-w-0 py-2 text-sm font-medium text-[#0B1230] placeholder:text-[#64748B]"
+                className="clean-input flex-1 min-w-0 py-2 font-medium text-[#0B1230] placeholder:text-[#64748B]"
               />
               {searchQuery.trim() && (
                 <button
@@ -245,14 +268,14 @@ export default function SeekerHomeTab({
                   setFiltersOpen((v) => !v);
                 }}
                 aria-expanded={filtersOpen}
-                className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
+                className={`min-h-[40px] px-3 sm:px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors ${
                   filtersOpen || activeFilterCount > 0
                     ? "bg-[#0A2EB8] text-white"
                     : "bg-[#F3F7FF] hover:bg-blue-100 text-[#0A2EB8]"
                 }`}
               >
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+                <span>{activeFilterCount > 0 ? `Filters (${activeFilterCount})` : "Filters"}</span>
               </button>
             </div>
 
@@ -279,26 +302,13 @@ export default function SeekerHomeTab({
                 );
               })}
 
-              {DURATION_CHIPS.map((d) => {
-                const active = selectedDuration === d.key;
-                return (
-                  <button
-                    key={d.key}
-                    type="button"
-                    onClick={() => {
-                      audio.playClick();
-                      onDurationChange(d.key);
-                    }}
-                    className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold tabular-nums whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
-                      active
-                        ? "bg-white text-[#011C92]"
-                        : "bg-white/12 hover:bg-white/22 text-white border border-white/15"
-                    }`}
-                  >
-                    {d.label} · ₹{d.price}
-                  </button>
-                );
-              })}
+              <DurationUpgradeStepper
+                variant="heroBar"
+                durationMinutes={selectedDurationMinutes}
+                priceInr={discoveryRateSummary.minRate}
+                minPriceVaries={discoveryRateSummary.varies}
+                onChange={(nextMins) => onDurationChange(minutesToDurationKey(nextMins))}
+              />
 
               <button
                 type="button"
@@ -405,7 +415,7 @@ export default function SeekerHomeTab({
         </div>
       </section>
 
-      <div className="max-w-5xl mx-auto px-5 sm:px-8 space-y-14 sm:space-y-16">
+      <div className="max-w-5xl mx-auto px-4 sm:px-8 space-y-9 sm:space-y-14">
         {showNotifs && (
           <section aria-label="Notifications">
             <NotificationsCenter
@@ -599,7 +609,7 @@ export default function SeekerHomeTab({
                 Matching Experiences
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                Pick an activity to view partner profiles &amp; reviews. Prices cover companion time only (court/venue bills separate).
+                Starting from ₹199 for 30 min minimum · Tap <strong>+30m</strong> to extend time &amp; update prices (venue bills separate).
               </p>
             </div>
             <span className="text-xs font-semibold text-[#475569] tabular-nums shrink-0">
@@ -628,7 +638,7 @@ export default function SeekerHomeTab({
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-7">
               {recommendedPartners.map((p) => {
                 const imgBroken = failedImgs[p.key];
                 return (
@@ -643,7 +653,7 @@ export default function SeekerHomeTab({
                         audio.playClick();
                         onSelectPartner(p);
                       }}
-                      className="h-48 w-full overflow-hidden bg-[#F3F7FF] cursor-pointer block"
+                      className="h-44 sm:h-48 w-full overflow-hidden bg-[#F3F7FF] cursor-pointer block"
                     >
                       {p.experiencePhotoUrl && !imgBroken ? (
                         <img
@@ -665,14 +675,17 @@ export default function SeekerHomeTab({
                     </button>
 
                     {/* Breathable Card Content */}
-                    <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+                    <div className="p-4 sm:p-6 flex-1 flex flex-col justify-between gap-4 sm:gap-5">
                       <div className="space-y-2">
                         <div className="flex items-center justify-between gap-2 text-xs text-[#475569]">
                           <span className="font-semibold text-[#0A2EB8] truncate">
                             {p.subtitle} · {p.city}
                           </span>
                           <span className="font-display text-sm font-extrabold text-[#0B1230] tabular-nums shrink-0">
-                            ₹{p.priceInr}
+                            {p.hasVaryingRates ? "From " : ""}₹{p.priceInr}{" "}
+                            <span className="text-[11px] font-semibold text-[#64748B]">
+                              / {activeDurationCompactLabel}
+                            </span>
                           </span>
                         </div>
 
@@ -693,9 +706,16 @@ export default function SeekerHomeTab({
                           {p.hub} · {p.slotLabel}
                         </p>
 
-                        {p.skills.length > 0 && (
-                          <p className="text-[11px] text-[#64748B] truncate">
-                            {p.skills.slice(0, 3).join(" · ")}
+                        {p.kind === "live" && p.interestRateTags && p.interestRateTags.length > 1 ? (
+                          <p className="text-[11px] font-semibold text-[#011C92] tabular-nums truncate">
+                            {p.interestRateTags
+                              .slice(0, 3)
+                              .map((t) => `${t.label} ₹${t.hourlyInr}/hr`)
+                              .join(" · ")}
+                          </p>
+                        ) : (
+                          <p className="text-[11px] font-semibold text-[#011C92] tabular-nums truncate">
+                            30m min ₹{p.rates.pricing30mInr} · 1h ₹{p.rates.pricing1hInr} · 2h ₹{p.rates.pricing2hInr}
                           </p>
                         )}
                       </div>
@@ -803,7 +823,7 @@ export default function SeekerHomeTab({
                     </p>
                   </div>
                   <span className="text-xs font-bold text-[#0A2EB8] tabular-nums shrink-0">
-                    ₹{exp.priceInr} →
+                    {exp.hasVaryingRates ? "From " : ""}₹{exp.priceInr}/{activeDurationCompactLabel} →
                   </span>
                 </button>
               ))}
@@ -814,7 +834,9 @@ export default function SeekerHomeTab({
                 <MapPin className="w-3 h-3 text-[#0A2EB8]" />
                 Companion time only (tickets &amp; bills separate)
               </span>
-              <span>₹99 · ₹199 · ₹449 · ₹649</span>
+              <span className="font-semibold text-[#0A2EB8]">
+                30 min min from ₹199 · {activeDurationShortLabel} view
+              </span>
             </div>
           </div>
 

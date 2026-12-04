@@ -11,6 +11,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { formatDurationLabel } from "../lib/firebase";
 import { useAuth } from "../contexts/AuthContext";
 import {
   BookingRecord,
@@ -310,7 +311,7 @@ export default function SeekerBookingsModal({
                         </div>
                         <div className="text-right shrink-0">
                           <span className="font-bold tabular-nums block">
-                            ₹{finalPrice} · {req.durationMinutes} min
+                            ₹{finalPrice} · {formatDurationLabel(req.durationMinutes)}
                           </span>
                           <span className="text-[10px] text-[#64748B]">
                             Companion time only
@@ -408,7 +409,7 @@ export default function SeekerBookingsModal({
 
             {bookings.length === 0 && requests.length === 0 ? (
               <div className="p-8 text-center text-sm text-[#0B1230]/70">
-                You haven&apos;t booked any experience yet. Pick one of our verified Hangout Partners — from ₹99 for 30 min, ₹199 for 1 hr, ₹449 for 2 hrs, or ₹649 for 3 hrs!
+                You haven&apos;t booked any experience yet. Pick any verified Hangout Partner — starting from ₹199 for 30 min minimum and tap +30 min to extend time, with rates tailored to each interest and partner!
               </div>
             ) : bookings.length > 0 ? (
               <div className="space-y-3">

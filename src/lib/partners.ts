@@ -10,12 +10,16 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from "firebase/firestore";
 import {
+  DurationKey,
   FIELD_LIMITS,
   OperationType,
+  clampDurationMinutes,
   clampString,
   db,
+  durationKeyToMinutes,
   handleFirestoreError,
   normalizeDocId,
 } from "./firebase";
@@ -34,6 +38,13 @@ export type PartnerVerificationStatus =
 
 export type AvailabilitySlotStatus = "AVAILABLE" | "HELD" | "BOOKED" | "BLOCKED";
 
+export interface CategoryRateTier {
+  pricing30mInr: number;
+  pricing1hInr: number;
+  pricing2hInr: number;
+  pricing3hInr: number;
+}
+
 export interface PartnerProfileRecord {
   partnerId: string;
   uid: string;
@@ -50,6 +61,7 @@ export interface PartnerProfileRecord {
   pricing1hInr: number;
   pricing2hInr: number;
   pricing3hInr?: number;
+  categoryPricing?: Record<string, CategoryRateTier>;
   womenOnlyEligible: boolean;
   verificationStatus: PartnerVerificationStatus;
   ratingAvg: number;
@@ -59,6 +71,240 @@ export interface PartnerProfileRecord {
   isActive: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export const DEFAULT_CATEGORY_RATES: Record<string, CategoryRateTier> = {
+  running: { pricing30mInr: 199, pricing1hInr: 349, pricing2hInr: 649, pricing3hInr: 899 },
+  games_cafe: { pricing30mInr: 229, pricing1hInr: 399, pricing2hInr: 729, pricing3hInr: 999 },
+  photowalk: { pricing30mInr: 249, pricing1hInr: 449, pricing2hInr: 829, pricing3hInr: 1149 },
+  rackets: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 },
+  hike: { pricing30mInr: 349, pricing1hInr: 599, pricing2hInr: 1099, pricing3hInr: 1499 },
+};
+
+export const CATEGORY_SHORT_LABELS: Record<string, string> = {
+  running: "Running",
+  rackets: "Badminton & Pickleball",
+  hike: "Weekend Hike",
+  games_cafe: "Chess & Café",
+  photowalk: "Photo Walk",
+};
+
+const CATEGORY_ALIAS_MAP: Record<string, string> = {
+  sports: "rackets",
+  coffee: "games_cafe",
+  food: "games_cafe",
+  gaming: "games_cafe",
+  business: "games_cafe",
+  music: "games_cafe",
+  art: "photowalk",
+  travel: "hike",
+  walks: "hike",
+};
+
+export function getDefaultRatesForCategory(categoryId?: string): CategoryRateTier {
+  const key = (categoryId || "").toLowerCase().trim();
+  const resolved = DEFAULT_CATEGORY_RATES[key]
+    ? key
+    : CATEGORY_ALIAS_MAP[key] || "running";
+  return { ...(DEFAULT_CATEGORY_RATES[resolved] || DEFAULT_CATEGORY_RATES.running) };
+}
+
+export function resolveCategoryFromText(
+  text?: string,
+  candidateCategories?: string[]
+): string | undefined {
+  const lower = (text || "").toLowerCase();
+  if (!lower) return candidateCategories?.[0];
+  const rules: { id: string; keywords: string[] }[] = [
+    { id: "rackets", keywords: ["badminton", "pickleball", "racket", "tennis", "squash", "court", "doubles", "rally"] },
+    { id: "running", keywords: ["run", "5k", "10k", "jog", "track", "marathon", "pacing"] },
+    { id: "hike", keywords: ["hike", "trail", "ridge", "aravalli", "sanjay van", "trek", "forest"] },
+    { id: "photowalk", keywords: ["photo", "photowalk", "camera", "35mm", "mural", "framing", "heritage"] },
+    { id: "games_cafe", keywords: ["chess", "board", "catan", "splendor", "cafe", "café", "coffee", "chai", "latte"] },
+  ];
+  for (const r of rules) {
+    if (r.keywords.some((kw) => lower.includes(kw))) {
+      if (!candidateCategories || candidateCategories.length === 0 || candidateCategories.includes(r.id)) {
+        return r.id;
+      }
+      return r.id;
+    }
+  }
+  return candidateCategories?.[0];
+}
+
+export function sanitizeCategoryPricing(
+  raw?: Record<string, Partial<CategoryRateTier>>
+): Record<string, CategoryRateTier> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Record<string, CategoryRateTier> = {};
+  const keys = Object.keys(raw).slice(0, 12);
+  for (const k of keys) {
+    const cleanKey = normalizeDocId(k).slice(0, 64);
+    const val = raw[k];
+    if (!cleanKey || !val || typeof val !== "object") continue;
+    const fallback = getDefaultRatesForCategory(cleanKey);
+    const p30 = Math.max(99, Math.min(50000, Math.round(Number(val.pricing30mInr ?? fallback.pricing30mInr) || 99)));
+    const p60 = Math.max(199, Math.min(50000, Math.round(Number(val.pricing1hInr ?? fallback.pricing1hInr) || 199)));
+    const p120 = Math.max(p60, Math.min(100000, Math.round(Number(val.pricing2hInr ?? Math.round(p60 * 1.85)) || p60 * 2)));
+    const p180 = Math.max(p120, Math.min(150000, Math.round(Number(val.pricing3hInr ?? Math.round(p60 * 2.6)) || p120 + p60)));
+    out[cleanKey] = {
+      pricing30mInr: p30,
+      pricing1hInr: p60,
+      pricing2hInr: p120,
+      pricing3hInr: p180,
+    };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function getPartnerRatesForCategory(
+  partner: Pick<
+    PartnerProfileRecord,
+    "pricing30mInr" | "pricing1hInr" | "pricing2hInr" | "pricing3hInr" | "categoryPricing" | "categoryIds"
+  >,
+  categoryId?: string
+): CategoryRateTier {
+  const base30 = partner.pricing30mInr ?? 99;
+  const base60 = partner.pricing1hInr ?? 199;
+  const base120 = partner.pricing2hInr ?? Math.max(base60, base60 * 2);
+  const base180 = partner.pricing3hInr ?? Math.max(base120, base120 + base60);
+  const baseRates: CategoryRateTier = {
+    pricing30mInr: base30,
+    pricing1hInr: base60,
+    pricing2hInr: base120,
+    pricing3hInr: base180,
+  };
+
+  if (!categoryId || !partner.categoryPricing) {
+    return baseRates;
+  }
+
+  const normalized = categoryId.trim();
+  const mappedAlias = CATEGORY_ALIAS_MAP[normalized.toLowerCase()];
+  const match =
+    partner.categoryPricing[normalized] ||
+    (mappedAlias ? partner.categoryPricing[mappedAlias] : undefined);
+  if (!match) return baseRates;
+
+  const p60 = match.pricing1hInr ?? base60;
+  const p120 = match.pricing2hInr ?? Math.max(p60, Math.round(p60 * 1.85));
+  return {
+    pricing30mInr: match.pricing30mInr ?? base30,
+    pricing1hInr: p60,
+    pricing2hInr: p120,
+    pricing3hInr: match.pricing3hInr ?? Math.max(p120, p120 + p60),
+  };
+}
+
+export function getTierPriceForMinutes(
+  tier: Pick<CategoryRateTier, "pricing30mInr" | "pricing1hInr" | "pricing2hInr"> & {
+    pricing3hInr?: number;
+  },
+  minutes: number
+): number {
+  const safeMins = clampDurationMinutes(minutes);
+  const p30 = Math.max(99, Math.round(Number(tier.pricing30mInr) || 199));
+  const p60 = Math.max(p30, Math.round(Number(tier.pricing1hInr) || Math.round(p30 * 1.75)));
+  const p120 = Math.max(p60, Math.round(Number(tier.pricing2hInr) || Math.round(p60 * 1.85)));
+  const fallback180 = p120 + Math.max(99, Math.round((p120 - p60) / 2));
+  const p180 = Math.max(p120, Math.round(Number(tier.pricing3hInr ?? fallback180) || fallback180));
+
+  if (safeMins === 30) return p30;
+  if (safeMins === 60) return p60;
+  if (safeMins === 90) return Math.round((p60 + p120) / 2);
+  if (safeMins === 120) return p120;
+  if (safeMins === 150) return Math.round((p120 + p180) / 2);
+  if (safeMins === 180) return p180;
+
+  const extraBlocks = Math.round((safeMins - 180) / 30);
+  const step30 = Math.max(99, Math.round((p180 - p120) / 2) || Math.round(p30 * 0.75));
+  return p180 + extraBlocks * step30;
+}
+
+export function getPartnerPriceForMinutes(
+  partner: Pick<
+    PartnerProfileRecord,
+    "pricing30mInr" | "pricing1hInr" | "pricing2hInr" | "pricing3hInr" | "categoryPricing" | "categoryIds"
+  >,
+  minutes: number,
+  categoryId?: string
+): number {
+  const tier = getPartnerRatesForCategory(partner, categoryId);
+  return getTierPriceForMinutes(tier, minutes);
+}
+
+export function getPartnerDurationRate(
+  partner: Pick<
+    PartnerProfileRecord,
+    "pricing30mInr" | "pricing1hInr" | "pricing2hInr" | "pricing3hInr" | "categoryPricing" | "categoryIds"
+  >,
+  durationKey: DurationKey | number,
+  categoryId?: string
+): number {
+  const mins = durationKeyToMinutes(durationKey);
+  return getPartnerPriceForMinutes(partner, mins, categoryId);
+}
+
+export function getPartnerRateRange(
+  partner: Pick<
+    PartnerProfileRecord,
+    "pricing30mInr" | "pricing1hInr" | "pricing2hInr" | "pricing3hInr" | "categoryPricing" | "categoryIds"
+  >
+): {
+  min30m: number;
+  max30m: number;
+  min1h: number;
+  max1h: number;
+  min2h: number;
+  max2h: number;
+  min3h: number;
+  max3h: number;
+  hasVaryingInterestRates: boolean;
+  entries: { categoryId: string; label: string; rates: CategoryRateTier }[];
+} {
+  const catKeys = Array.from(
+    new Set([
+      ...(partner.categoryIds || []),
+      ...Object.keys(partner.categoryPricing || {}),
+    ])
+  ).filter(Boolean);
+
+  const entries =
+    catKeys.length > 0
+      ? catKeys.map((catId) => ({
+          categoryId: catId,
+          label: CATEGORY_SHORT_LABELS[catId] || catId.replace(/_/g, " "),
+          rates: getPartnerRatesForCategory(partner, catId),
+        }))
+      : [
+          {
+            categoryId: "default",
+            label: "Session",
+            rates: getPartnerRatesForCategory(partner),
+          },
+        ];
+
+  const r30 = entries.map((e) => e.rates.pricing30mInr);
+  const r60 = entries.map((e) => e.rates.pricing1hInr);
+  const r120 = entries.map((e) => e.rates.pricing2hInr);
+  const r180 = entries.map((e) => e.rates.pricing3hInr);
+  const min1h = Math.min(...r60);
+  const max1h = Math.max(...r60);
+  const min30m = Math.min(...r30);
+  const max30m = Math.max(...r30);
+  return {
+    min30m,
+    max30m,
+    min1h,
+    max1h,
+    min2h: Math.min(...r120),
+    max2h: Math.max(...r120),
+    min3h: Math.min(...r180),
+    max3h: Math.max(...r180),
+    hasVaryingInterestRates: max1h > min1h || max30m > min30m,
+    entries,
+  };
 }
 
 export interface PartnerPrivateDetailsRecord {
@@ -190,6 +436,7 @@ export interface SavePartnerApplicationInput {
   pricing1hInr: number;
   pricing2hInr: number;
   pricing3hInr?: number;
+  categoryPricing?: Record<string, CategoryRateTier>;
   isActive: boolean;
   // Private KYC details
   phone: string;
@@ -253,6 +500,7 @@ export async function savePartnerApplication(
     0,
     Math.min(150000, Math.round(Number(input.pricing3hInr ?? p180Default) || 0))
   );
+  const cleanCategoryPricing = sanitizeCategoryPricing(input.categoryPricing);
 
   const cleanPhone = input.phone.replace(/[^\d+]/g, "").slice(0, FIELD_LIMITS.PHONE_MAX);
   if (cleanPhone.length < 10) {
@@ -310,6 +558,7 @@ export async function savePartnerApplication(
         pricing1hInr: p60,
         pricing2hInr: p120,
         pricing3hInr: p180,
+        ...(cleanCategoryPricing ? { categoryPricing: cleanCategoryPricing } : {}),
         verificationStatus: currentStatus,
         isActive: safeIsActive,
         updatedAt: serverTimestamp(),
@@ -334,6 +583,7 @@ export async function savePartnerApplication(
         pricing1hInr: p60,
         pricing2hInr: p120,
         pricing3hInr: p180,
+        ...(cleanCategoryPricing ? { categoryPricing: cleanCategoryPricing } : {}),
         womenOnlyEligible: input.gender === "female",
         verificationStatus: currentStatus,
         ratingAvg: 5.0,
@@ -551,6 +801,39 @@ export async function savePartnerApplication(
   return { partnerId, verificationStatus: currentStatus };
 }
 
+export async function updatePartnerPricing(input: {
+  partnerId: string;
+  pricing30mInr: number;
+  pricing1hInr: number;
+  pricing2hInr: number;
+  pricing3hInr: number;
+  categoryPricing?: Record<string, CategoryRateTier>;
+}): Promise<void> {
+  const cleanId = normalizeDocId(input.partnerId);
+  const p30 = Math.max(99, Math.min(50000, Math.round(Number(input.pricing30mInr) || 99)));
+  const p60 = Math.max(199, Math.min(50000, Math.round(Number(input.pricing1hInr) || 199)));
+  const p120 = Math.max(p60, Math.min(100000, Math.round(Number(input.pricing2hInr) || p60 * 2)));
+  const p180 = Math.max(
+    p120,
+    Math.min(150000, Math.round(Number(input.pricing3hInr) || p120 + p60))
+  );
+  const cleanCategoryPricing = sanitizeCategoryPricing(input.categoryPricing);
+
+  const path = `partner_profiles/${cleanId}`;
+  try {
+    await updateDoc(doc(db, "partner_profiles", cleanId), {
+      pricing30mInr: p30,
+      pricing1hInr: p60,
+      pricing2hInr: p120,
+      pricing3hInr: p180,
+      ...(cleanCategoryPricing ? { categoryPricing: cleanCategoryPricing } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
 function parseMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;
@@ -755,3 +1038,153 @@ export async function deleteAvailabilitySlot(
     );
   }
 }
+
+export interface WeeklyGridCellInput {
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  dayOfWeek?: string;
+}
+
+export interface WeeklyGridSaveResult {
+  addedCount: number;
+  reopenedCount: number;
+  removedCount: number;
+  skippedConflicts: number;
+}
+
+export async function saveWeeklyAvailabilityGridChanges(input: {
+  partnerId?: string;
+  partnerUid: string;
+  openCells: WeeklyGridCellInput[];
+  closeSlotIds: string[];
+  existingSlots: PartnerAvailabilitySlotRecord[];
+}): Promise<WeeklyGridSaveResult> {
+  const cleanPartnerUid = normalizeDocId(input.partnerUid);
+  const cleanPartnerId = input.partnerId
+    ? normalizeDocId(input.partnerId)
+    : normalizeDocId(`partner_${cleanPartnerUid}`);
+
+  if (!cleanPartnerUid) {
+    throw new Error("Sign in to update availability slots.");
+  }
+
+  const existingById = new Map<string, PartnerAvailabilitySlotRecord>();
+  for (const s of input.existingSlots) {
+    existingById.set(s.slotId, s);
+  }
+
+  const removeIdSet = new Set<string>();
+  const ops: Array<
+    | { type: "set"; slotId: string; data: Record<string, unknown> }
+    | { type: "reopen"; slotId: string }
+    | { type: "delete"; slotId: string }
+  > = [];
+
+  let addedCount = 0;
+  let reopenedCount = 0;
+  let removedCount = 0;
+  let skippedConflicts = 0;
+
+  for (const slotId of input.closeSlotIds) {
+    const existing = existingById.get(slotId);
+    if (!existing) continue;
+    if (existing.status === "HELD" || existing.status === "BOOKED") {
+      skippedConflicts += 1;
+      continue;
+    }
+    removeIdSet.add(slotId);
+    ops.push({ type: "delete", slotId });
+    removedCount += 1;
+  }
+
+  for (const cell of input.openCells) {
+    if (!DATE_REGEX.test(cell.date)) continue;
+    if (!TIME_REGEX.test(cell.startTime) || !TIME_REGEX.test(cell.endTime)) continue;
+    if (parseMinutes(cell.startTime) >= parseMinutes(cell.endTime)) continue;
+
+    const slotId = normalizeDocId(
+      `slot_${cleanPartnerId}_${cell.date}_${cell.startTime.replace(":", "")}`
+    );
+    const exactExisting = existingById.get(slotId);
+
+    if (exactExisting) {
+      if (exactExisting.status === "HELD" || exactExisting.status === "BOOKED") {
+        skippedConflicts += 1;
+        continue;
+      }
+      if (exactExisting.status === "AVAILABLE" && !removeIdSet.has(slotId)) {
+        continue;
+      }
+      if (exactExisting.status === "BLOCKED" && !removeIdSet.has(slotId)) {
+        ops.push({ type: "reopen", slotId });
+        reopenedCount += 1;
+        continue;
+      }
+    }
+
+    const overlappingOther = input.existingSlots.find(
+      (s) =>
+        s.date === cell.date &&
+        s.slotId !== slotId &&
+        !removeIdSet.has(s.slotId) &&
+        doSlotsOverlap(s.startTime, s.endTime, cell.startTime, cell.endTime)
+    );
+    if (overlappingOther) {
+      skippedConflicts += 1;
+      continue;
+    }
+
+    ops.push({
+      type: "set",
+      slotId,
+      data: {
+        slotId,
+        partnerId: cleanPartnerId,
+        partnerUid: cleanPartnerUid,
+        date: cell.date,
+        startTime: cell.startTime,
+        endTime: cell.endTime,
+        timezone: "Asia/Kolkata",
+        isRecurring: false,
+        dayOfWeek: cell.dayOfWeek || getDayOfWeekLabel(cell.date),
+        status: "AVAILABLE",
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+    });
+    addedCount += 1;
+  }
+
+  if (ops.length === 0) {
+    return { addedCount, reopenedCount, removedCount, skippedConflicts };
+  }
+
+  // Commit atomically in chunks under Firestore's 500-op batch ceiling
+  const CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const chunk = ops.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        const ref = doc(db, "partner_availability", op.slotId);
+        if (op.type === "set") {
+          batch.set(ref, op.data);
+        } else if (op.type === "reopen") {
+          batch.update(ref, {
+            status: "AVAILABLE",
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.delete(ref);
+        }
+      }
+      await batch.commit();
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, "partner_availability");
+  }
+
+  return { addedCount, reopenedCount, removedCount, skippedConflicts };
+}
+

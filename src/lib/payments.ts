@@ -15,9 +15,12 @@ import {
   FIELD_LIMITS,
   OperationType,
   auth,
+  clampDurationMinutes,
   clampString,
   db,
+  formatDurationLabel,
   handleFirestoreError,
+  minutesToDurationKey,
   normalizeDocId,
 } from "./firebase";
 import { BookingRequestRecord } from "./marketplace";
@@ -119,7 +122,7 @@ export async function createServerPaymentOrder(input: {
   partnerUid: string;
   partnerId: string;
   amountInr: number;
-  durationMinutes: 30 | 60 | 120 | 180;
+  durationMinutes: number;
   preferredGateway?: "razorpay" | "stripe";
 }): Promise<ServerOrderResponse> {
   const headers = await getBearerHeaders();
@@ -134,14 +137,15 @@ export async function createServerPaymentOrder(input: {
   return res.data;
 }
 
-function durationMinutesToMeta(mins: 30 | 60 | 120 | 180): {
+function durationMinutesToMeta(mins: number): {
   durationKey: DurationKey;
-  durationLabel: "30 min" | "1 hr" | "2 hrs" | "3 hrs";
+  durationLabel: string;
 } {
-  if (mins === 30) return { durationKey: "30m", durationLabel: "30 min" };
-  if (mins === 180) return { durationKey: "3h", durationLabel: "3 hrs" };
-  if (mins === 120) return { durationKey: "2h", durationLabel: "2 hrs" };
-  return { durationKey: "1h", durationLabel: "1 hr" };
+  const safeMins = clampDurationMinutes(mins);
+  return {
+    durationKey: minutesToDurationKey(safeMins),
+    durationLabel: formatDurationLabel(safeMins),
+  };
 }
 
 /**

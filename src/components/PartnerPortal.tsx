@@ -4,13 +4,17 @@ import {
   Award,
   Bell,
   Calendar,
+  CalendarCheck,
   Check,
   CheckCircle2,
+  IndianRupee,
+  LayoutDashboard,
   MapPin,
   MessageCircle,
   Radio,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   UserCheck,
   X,
 } from "lucide-react";
@@ -34,6 +38,7 @@ import {
 import PartnerOnboardingTab from "./PartnerOnboardingTab";
 import PartnerAvailabilityTab from "./PartnerAvailabilityTab";
 import PartnerBookingRequestsPanel from "./PartnerBookingRequestsPanel";
+import RateOptimizerCard from "./RateOptimizerCard";
 import NotificationsCenter from "./NotificationsCenter";
 import BlueLightBeacon from "./BlueLightBeacon";
 import BlueLightTrustStrip from "./BlueLightTrustStrip";
@@ -73,6 +78,7 @@ interface PartnerPortalProps {
   isOpen: boolean;
   onClose: () => void;
   onOpenAuth: () => void;
+  onOpenAdmin?: () => void;
   embedded?: boolean;
   backLabel?: string;
 }
@@ -90,6 +96,7 @@ export default function PartnerPortal({
   isOpen,
   onClose,
   onOpenAuth,
+  onOpenAdmin,
   embedded = false,
   backLabel,
 }: PartnerPortalProps) {
@@ -514,46 +521,71 @@ export default function PartnerPortal({
     >
       <div className="flex-1 hh-grid-surface text-[#0B1230] flex flex-col overflow-hidden">
         {/* Top Partner Bar */}
-        <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 py-4 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
-              <UserCheck className="w-5 h-5" />
+        <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0 overflow-hidden">
+              {partnerProfile?.avatarUrl ? (
+                <img
+                  src={partnerProfile.avatarUrl}
+                  alt={partnerProfile.displayName}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <UserCheck className="w-5 h-5" />
+              )}
             </div>
             <div className="min-w-0">
-              <h2 className="font-display text-lg sm:text-xl font-extrabold text-white truncate">
-                Hangout Partner Portal
+              <h2 className="font-display text-base sm:text-xl font-extrabold text-white truncate">
+                {partnerProfile?.displayName
+                  ? `${partnerProfile.displayName} · Partner Hub`
+                  : "Hangout Partner Portal"}
               </h2>
-              <p className="text-xs text-white/75 truncate">
+              <p className="text-[11px] sm:text-xs text-white/75 truncate">
                 {partnerProfile
-                  ? `${partnerProfile.displayName} · ${partnerProfile.city} (${
+                  ? `${partnerProfile.city} · ${
                       partnerProfile.hubs[0] || "NCR"
-                    }) · Status: ${verificationLabel}`
-                  : "Apply as a Hangout Partner, upload verification docs & manage your availability"}
+                    } · ${verificationLabel}`
+                  : "Apply, sync KYC & host verified NCR hangouts"}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              audio.playClick();
-              onClose();
-            }}
-            className="min-h-[40px] px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
-          >
-            <X className="w-4 h-4" />
-            <span>{backLabel || (embedded ? "Switch Role" : "Close Portal")}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isAdmin && onOpenAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  onOpenAdmin();
+                }}
+                className="min-h-[38px] sm:min-h-[40px] px-3.5 py-1.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span>Admin</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                audio.playClick();
+                onClose();
+              }}
+              className="min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <X className="w-4 h-4" />
+              <span>{backLabel || (embedded ? "Switch Role" : "Close")}</span>
+            </button>
+          </div>
         </header>
 
         {!firebaseUser ? (
-          <div className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md w-full bg-white border border-[#0B1230]/15 rounded-3xl p-7 shadow-xl text-center space-y-4">
+          <div className="flex-1 flex items-center justify-center p-4 sm:p-6">
+            <div className="max-w-md w-full bg-white border border-[#0B1230]/15 rounded-3xl p-6 sm:p-7 shadow-xl text-center space-y-4">
               <h3 className="font-display text-2xl font-bold text-[#0B1230]">
                 Sign In or Apply as a Hangout Partner
               </h3>
               <p className="text-sm text-[#475569] leading-relaxed">
-                Sign in with your verified account to apply as a Hangout Partner, upload verification documents, set your locations &amp; pricing, and manage weekly availability.
+                Sign in with your verified account to launch your host card, sync KYC across roles, set companion rates, and earn 90% UPI payouts.
               </p>
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
                 <button
@@ -577,7 +609,7 @@ export default function PartnerPortal({
             </div>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6 max-w-6xl w-full mx-auto">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-8 pb-[84px] md:pb-8 space-y-5 sm:space-y-6 max-w-6xl w-full mx-auto">
             {/* Onboarding Banner when user hasn't created Partner Profile yet */}
             {profileLoaded && !partnerProfile && (
               <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -750,64 +782,117 @@ export default function PartnerPortal({
               <BlueLightGuardiansPanel dispatches={guardianDispatches} compact />
             )}
 
-            {/* 4-KPI Architectural Summary Strip */}
-            <div className="bg-[#0B1230]/10 border border-[#0B1230]/12 rounded-2xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px shadow-[0_12px_32px_-24px_rgba(11,18,48,0.18)]">
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#475569] block">
+            {/* 4-KPI Architectural Summary Strip (2x2 on Phone, 4-col on Desktop) */}
+            <div className="bg-[#0B1230]/10 border border-[#0B1230]/12 rounded-2xl overflow-hidden grid grid-cols-2 lg:grid-cols-4 gap-px shadow-[0_12px_32px_-24px_rgba(11,18,48,0.18)]">
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  setTab("requests");
+                }}
+                className="p-3.5 sm:p-5 bg-white hover:bg-[#F9FBFF] text-left cursor-pointer transition-colors"
+              >
+                <span className="text-[11px] sm:text-xs font-bold text-[#475569] block">
                   Incoming Requests
                 </span>
-                <p className="font-display text-3xl font-extrabold text-[#0A2EB8] mt-1 tabular-nums">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2EB8] mt-0.5 sm:mt-1 tabular-nums">
                   {metrics.incomingTotal}
                 </p>
-                <p className="text-xs text-[#475569] mt-1">
-                  Awaiting response
+                <p className="text-[11px] sm:text-xs text-[#475569] mt-0.5 truncate">
+                  {metrics.activeRoster.length} confirmed upcoming
                 </p>
-              </div>
+              </button>
 
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#475569] block">
-                  Open Availability Slots
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  setTab("availability");
+                }}
+                className="p-3.5 sm:p-5 bg-white hover:bg-[#F9FBFF] text-left cursor-pointer transition-colors"
+              >
+                <span className="text-[11px] sm:text-xs font-bold text-[#475569] block">
+                  Open Time Slots
                 </span>
-                <p className="font-display text-3xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0B1230] mt-0.5 sm:mt-1 tabular-nums">
                   {metrics.openSlotsCount}
                 </p>
-                <p className="text-xs text-[#475569] mt-1">
-                  Upcoming bookable windows
+                <p className="text-[11px] sm:text-xs text-[#475569] mt-0.5 truncate">
+                  Tap to manage schedule
                 </p>
-              </div>
+              </button>
 
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#475569] block">
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  setTab("earnings");
+                }}
+                className="p-3.5 sm:p-5 bg-white hover:bg-[#F9FBFF] text-left cursor-pointer transition-colors"
+              >
+                <span className="text-[11px] sm:text-xs font-bold text-[#475569] block">
                   Settled Earnings
                 </span>
-                <p className="font-display text-3xl font-extrabold text-[#19C37D] mt-1 tabular-nums">
+                <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#19C37D] mt-0.5 sm:mt-1 tabular-nums">
                   ₹{metrics.earnedInr.toLocaleString("en-IN")}
                 </p>
-                <p className="text-xs text-[#475569] mt-1 tabular-nums">
+                <p className="text-[11px] sm:text-xs text-[#475569] mt-0.5 tabular-nums truncate">
                   Pipeline: ₹{metrics.projectedInr.toLocaleString("en-IN")}
                 </p>
-              </div>
+              </button>
 
-              <div className="p-5 bg-white">
-                <span className="text-xs font-bold text-[#475569] block">
-                  Verification &amp; Rating
+              <button
+                type="button"
+                onClick={() => {
+                  audio.playClick();
+                  setTab("profile");
+                }}
+                className="p-3.5 sm:p-5 bg-white hover:bg-[#F9FBFF] text-left cursor-pointer transition-colors"
+              >
+                <span className="text-[11px] sm:text-xs font-bold text-[#475569] block">
+                  Rating &amp; KYC
                 </span>
-                <p className="font-display text-2xl font-extrabold text-[#0B1230] mt-1 tabular-nums">
+                <p className="font-display text-xl sm:text-2xl font-extrabold text-[#0B1230] mt-0.5 sm:mt-1 tabular-nums truncate">
                   ★ {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"} ·{" "}
-                  <span className="text-sm uppercase">
+                  <span className="text-xs sm:text-sm uppercase">
                     {verificationLabel}
                   </span>
                 </p>
-                <p className="text-xs text-[#475569] mt-1">
+                <p className="text-[11px] sm:text-xs text-[#475569] mt-0.5 truncate">
                   {(partnerProfile?.gender || userProfile?.gender) === "female"
-                    ? "Eligible for Women-Only & Open"
-                    : "Open Cohort Hangout Partner"}
+                    ? "Women-Only & Open Host"
+                    : "Open Cohort Host"}
                 </p>
-              </div>
+              </button>
             </div>
 
-            {/* Tabs */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#0A2EB8]/15">
+            {/* Secondary Quick Jump Bar on Mobile (Schedule / Earnings / Host Studio) */}
+            <div className="flex md:hidden items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {[
+                { id: "schedule", label: `Check-In Passes (${metrics.activeRoster.length})` },
+                { id: "earnings", label: `Earnings & Reviews` },
+                { id: "profile", label: "Onboarding Studio & KYC" },
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setTab(pill.id as PartnerPortalTab);
+                  }}
+                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                    tab === pill.id
+                      ? "bg-[#011C92] text-white border-[#011C92]"
+                      : "bg-white text-[#0B1230] border-[#0A2EB8]/15"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Desktop Horizontal Tabs */}
+            <div className="hidden md:flex items-center gap-2 overflow-x-auto pb-1 border-b border-[#0A2EB8]/15">
               {(() => {
                 const urgentGuardiansCount = guardianDispatches.filter(
                   (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
@@ -838,7 +923,7 @@ export default function PartnerPortal({
                     label: `Availability Calendar (${metrics.openSlotsCount})`,
                   },
                   { id: "earnings", label: "Earnings & Payouts" },
-                  { id: "profile", label: "Application, Profile & KYC" },
+                  { id: "profile", label: "Host Studio & Synced KYC" },
                 ];
               })().map((t) => (
                 <button
@@ -1175,9 +1260,36 @@ export default function PartnerPortal({
               />
             )}
 
-            {/* TAB 4: EARNINGS, VERIFIED PAYOUTS & SEEKER REVIEWS */}
+            {/* TAB 4: RATE OPTIMIZER, EARNINGS, VERIFIED PAYOUTS & SEEKER REVIEWS */}
             {tab === "earnings" && (
               <div className="space-y-6">
+                <RateOptimizerCard
+                  partnerProfile={partnerProfile}
+                  city={partnerProfile?.city || userProfile?.city || "Gurugram"}
+                  hubs={
+                    partnerProfile?.hubs?.length
+                      ? partnerProfile.hubs
+                      : [userProfile?.preferredHub || "Sector 29 Courts"]
+                  }
+                  categoryIds={
+                    partnerProfile?.categoryIds?.length
+                      ? partnerProfile.categoryIds
+                      : ["rackets"]
+                  }
+                  currentRates={{
+                    p30: partnerProfile?.pricing30mInr ?? 199,
+                    p60: partnerProfile?.pricing1hInr ?? 349,
+                    p120: partnerProfile?.pricing2hInr ?? 649,
+                    p180:
+                      partnerProfile?.pricing3hInr ??
+                      (partnerProfile ? partnerProfile.pricing2hInr + Math.round((partnerProfile.pricing1hInr || 349) * 0.75) : 899),
+                  }}
+                  myRequests={bookingRequests}
+                  myBookings={bookings}
+                  allowDirectSave
+                  onOpenStudio={() => setTab("profile")}
+                />
+
                 <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
@@ -1199,93 +1311,167 @@ export default function PartnerPortal({
                   </div>
 
                   {partnerPayments.length > 0 ? (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs tabular-nums">
-                        <thead>
-                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
-                            <th className="py-3 px-4">Booking ID</th>
-                            <th className="py-3 px-4">Gateway Ref</th>
-                            <th className="py-3 px-4">Payment Status</th>
-                            <th className="py-3 px-4">Your Net Payout</th>
-                            <th className="py-3 px-4">UPI Settlement</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {partnerPayments.map((p) => (
-                            <tr key={p.paymentId}>
-                              <td className="py-3 px-4 font-mono text-[11px]">{p.bookingId}</td>
-                              <td className="py-3 px-4 font-mono text-[11px] text-[#475569]">
+                    <>
+                      <div className="md:hidden space-y-2.5">
+                        {partnerPayments.map((p) => (
+                          <div
+                            key={p.paymentId}
+                            className="p-3.5 rounded-2xl bg-[#F9FBFF] border border-[#0A2EB8]/12 space-y-1.5 text-xs tabular-nums"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-mono text-[11px] font-bold text-[#0B1230] truncate">
+                                {p.bookingId}
+                              </span>
+                              <span className="font-display text-sm font-extrabold text-[#19C37D] shrink-0">
+                                +₹{p.partnerPayoutInr}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="font-mono text-[#475569] truncate">
                                 {p.gatewayPaymentId || p.gatewayOrderId}
-                              </td>
-                              <td className="py-3 px-4 font-bold uppercase text-[11px]">
-                                {p.status}
-                              </td>
-                              <td className="py-3 px-4 font-bold text-[#19C37D]">
-                                ₹{p.partnerPayoutInr}
-                              </td>
-                              <td className="py-3 px-4 font-bold uppercase text-[11px] text-[#0A2EB8]">
-                                {p.payoutStatus}
-                              </td>
+                              </span>
+                              <span className="font-extrabold uppercase text-[#0A2EB8] shrink-0">
+                                {p.status} · {p.payoutStatus}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="hidden md:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs tabular-nums">
+                          <thead>
+                            <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                              <th className="py-3 px-4">Booking ID</th>
+                              <th className="py-3 px-4">Gateway Ref</th>
+                              <th className="py-3 px-4">Payment Status</th>
+                              <th className="py-3 px-4">Your Net Payout</th>
+                              <th className="py-3 px-4">UPI Settlement</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {partnerPayments.map((p) => (
+                              <tr key={p.paymentId}>
+                                <td className="py-3 px-4 font-mono text-[11px]">{p.bookingId}</td>
+                                <td className="py-3 px-4 font-mono text-[11px] text-[#475569]">
+                                  {p.gatewayPaymentId || p.gatewayOrderId}
+                                </td>
+                                <td className="py-3 px-4 font-bold uppercase text-[11px]">
+                                  {p.status}
+                                </td>
+                                <td className="py-3 px-4 font-bold text-[#19C37D]">
+                                  ₹{p.partnerPayoutInr}
+                                </td>
+                                <td className="py-3 px-4 font-bold uppercase text-[11px] text-[#0A2EB8]">
+                                  {p.payoutStatus}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   ) : metrics.completed.length === 0 ? (
                     <div className="p-6 rounded-xl bg-[#F3F7FF] text-xs text-[#475569] text-center">
                       No completed sessions or payment records logged yet. Completed hangouts appear here with verified payout records.
                     </div>
                   ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs tabular-nums">
-                        <thead>
-                          <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
-                            <th className="py-3 px-4">Session</th>
-                            <th className="py-3 px-4">Seeker</th>
-                            <th className="py-3 px-4">Duration</th>
-                            <th className="py-3 px-4">Your Payout</th>
-                            <th className="py-3 px-4">Blue Light Feedback</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {metrics.completed.map((b) => {
-                            const fb = submittedFeedbacks.find(
-                              (f) => f.bookingId === b.bookingId
-                            );
-                            return (
-                              <tr key={b.bookingId}>
-                                <td className="py-3 px-4 font-bold">{b.experienceTitle}</td>
-                                <td className="py-3 px-4">{b.seekerName}</td>
-                                <td className="py-3 px-4">{b.durationLabel}</td>
-                                <td className="py-3 px-4 font-bold text-[#19C37D]">
-                                  ₹{b.partnerPayoutInr}
-                                </td>
-                                <td className="py-3 px-4">
-                                  {fb ? (
-                                    <BlueLightOrbs
-                                      rating={fb.blueLights}
-                                      size="xs"
-                                      showLabel
-                                    />
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        audio.playClick();
-                                        setReviewBooking(b);
-                                      }}
-                                      className="px-3 py-1.5 rounded-lg bg-[#0A2EB8] hover:bg-[#011C92] text-white font-bold text-[11px] cursor-pointer"
-                                    >
-                                      Give 1–5 Blue Lights
-                                    </button>
-                                  )}
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
+                    <>
+                      <div className="md:hidden space-y-2.5">
+                        {metrics.completed.map((b) => {
+                          const fb = submittedFeedbacks.find(
+                            (f) => f.bookingId === b.bookingId
+                          );
+                          return (
+                            <div
+                              key={b.bookingId}
+                              className="p-3.5 rounded-2xl bg-[#F9FBFF] border border-[#0A2EB8]/12 space-y-2 text-xs"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="font-bold text-[#0B1230] truncate">
+                                    {b.experienceTitle}
+                                  </p>
+                                  <p className="text-[11px] text-[#475569]">
+                                    {b.seekerName} · {b.durationLabel}
+                                  </p>
+                                </div>
+                                <span className="font-display text-sm font-extrabold text-[#19C37D] tabular-nums shrink-0">
+                                  +₹{b.partnerPayoutInr}
+                                </span>
+                              </div>
+                              <div>
+                                {fb ? (
+                                  <BlueLightOrbs rating={fb.blueLights} size="xs" showLabel />
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      audio.playClick();
+                                      setReviewBooking(b);
+                                    }}
+                                    className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[#0A2EB8] hover:bg-[#011C92] text-white font-bold text-xs cursor-pointer"
+                                  >
+                                    Give 1–5 Blue Lights Feedback
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="hidden md:block overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs tabular-nums">
+                          <thead>
+                            <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
+                              <th className="py-3 px-4">Session</th>
+                              <th className="py-3 px-4">Seeker</th>
+                              <th className="py-3 px-4">Duration</th>
+                              <th className="py-3 px-4">Your Payout</th>
+                              <th className="py-3 px-4">Blue Light Feedback</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {metrics.completed.map((b) => {
+                              const fb = submittedFeedbacks.find(
+                                (f) => f.bookingId === b.bookingId
+                              );
+                              return (
+                                <tr key={b.bookingId}>
+                                  <td className="py-3 px-4 font-bold">{b.experienceTitle}</td>
+                                  <td className="py-3 px-4">{b.seekerName}</td>
+                                  <td className="py-3 px-4">{b.durationLabel}</td>
+                                  <td className="py-3 px-4 font-bold text-[#19C37D]">
+                                    ₹{b.partnerPayoutInr}
+                                  </td>
+                                  <td className="py-3 px-4">
+                                    {fb ? (
+                                      <BlueLightOrbs
+                                        rating={fb.blueLights}
+                                        size="xs"
+                                        showLabel
+                                      />
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          audio.playClick();
+                                          setReviewBooking(b);
+                                        }}
+                                        className="px-3 py-1.5 rounded-lg bg-[#0A2EB8] hover:bg-[#011C92] text-white font-bold text-[11px] cursor-pointer"
+                                      >
+                                        Give 1–5 Blue Lights
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
                   )}
                 </div>
 
@@ -1344,9 +1530,100 @@ export default function PartnerPortal({
               <PartnerOnboardingTab
                 partnerProfile={partnerProfile}
                 privateDetails={privateDetails}
+                availabilitySlots={availabilitySlots}
+                myRequests={bookingRequests}
+                myBookings={bookings}
+                onOpenAvailabilityTab={() => setTab("availability")}
               />
             )}
           </div>
+        )}
+
+        {/* Mobile Bottom Navigation Bar (Native Thumb Ergonomics) */}
+        {firebaseUser && (
+          <nav
+            aria-label="Partner Mobile Navigation"
+            className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1230] text-white border-t border-white/10 h-[58px]"
+          >
+            <div className="grid grid-cols-5 h-full">
+              {[
+                {
+                  id: "requests" as PartnerPortalTab,
+                  label: "Requests",
+                  icon: Bell,
+                  badge: metrics.incomingTotal,
+                },
+                {
+                  id: "messages" as PartnerPortalTab,
+                  label: "Chat",
+                  icon: MessageCircle,
+                  badge: partnerMessageThreads.length,
+                },
+                {
+                  id: "guardians" as PartnerPortalTab,
+                  label: "Guardians",
+                  icon: ShieldAlert,
+                  badge: guardianDispatches.filter(
+                    (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
+                  ).length,
+                  urgent: true,
+                },
+                {
+                  id: "availability" as PartnerPortalTab,
+                  label: "Slots",
+                  icon: Calendar,
+                  badge: 0,
+                },
+                {
+                  id: "profile" as PartnerPortalTab,
+                  label: "Host Hub",
+                  icon: Sparkles,
+                  badge: 0,
+                },
+              ].map((item) => {
+                const IconComp = item.icon;
+                const active =
+                  tab === item.id ||
+                  (item.id === "profile" &&
+                    (tab === "earnings" || tab === "schedule"));
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      audio.playClick();
+                      setTab(item.id);
+                    }}
+                    className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                      active
+                        ? item.urgent && item.badge > 0
+                          ? "text-rose-400 shadow-[inset_0_-3px_0_#FB7185]"
+                          : "text-white shadow-[inset_0_-3px_0_#FFC83D]"
+                        : "text-white/65"
+                    }`}
+                  >
+                    <IconComp
+                      className={`w-4 h-4 ${
+                        item.urgent && item.badge > 0 ? "text-rose-400" : ""
+                      }`}
+                    />
+                    <span className="truncate max-w-full px-0.5">{item.label}</span>
+                    {item.badge > 0 && (
+                      <span
+                        className={`absolute top-1 right-2.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-extrabold flex items-center justify-center tabular-nums ${
+                          item.urgent
+                            ? "bg-rose-500 text-white"
+                            : "bg-[#FFC83D] text-[#0B1230]"
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
         )}
       </div>
 

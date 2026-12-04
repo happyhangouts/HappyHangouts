@@ -894,7 +894,7 @@ export default function AuthBookingGateModal({
                         role === "seeker" ? "text-white/80" : "text-[#475569]"
                       }`}
                     >
-                      Join curated hangouts from ₹99
+                      Starting from ₹199 / 30 min min · Tap +30m to upgrade
                     </span>
                   </button>
 

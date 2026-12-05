@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   AlertCircle,
@@ -125,6 +125,7 @@ interface PartnerOnboardingTabProps {
   availabilitySlots?: PartnerAvailabilitySlotRecord[];
   myRequests?: BookingRequestRecord[];
   myBookings?: BookingRecord[];
+  requestedWizardStep?: { step: WizardStep; nonce: number } | null;
   onOpenAvailabilityTab?: () => void;
   onSaved?: (res: { partnerId: string; verificationStatus: string }) => void;
 }
@@ -135,14 +136,24 @@ export default function PartnerOnboardingTab({
   availabilitySlots = [],
   myRequests,
   myBookings,
+  requestedWizardStep = null,
   onOpenAvailabilityTab,
   onSaved,
 }: PartnerOnboardingTabProps) {
   const { firebaseUser, userProfile } = useAuth();
   const [categories, setCategories] = useState<ActivityCategoryRecord[]>([]);
-  const [step, setStep] = useState<WizardStep>(1);
+  const [step, setStep] = useState<WizardStep>(requestedWizardStep?.step || 1);
   const [stepDirection, setStepDirection] = useState<1 | -1>(1);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
+  const wizardHeaderRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!requestedWizardStep) return;
+    setErrorMsg(null);
+    setStepDirection(requestedWizardStep.step >= step ? 1 : -1);
+    setStep(requestedWizardStep.step);
+    wizardHeaderRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [requestedWizardStep]);
 
   // Public Profile Fields
   const [displayName, setDisplayName] = useState("");
@@ -778,7 +789,10 @@ export default function PartnerOnboardingTab({
       )}
 
       {/* Smooth Step Progress Studio Bar */}
-      <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-4 sm:p-5 space-y-4 shadow-2xs">
+      <div
+        ref={wizardHeaderRef}
+        className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-4 sm:p-5 space-y-4 shadow-2xs"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#0A2EB8] block">

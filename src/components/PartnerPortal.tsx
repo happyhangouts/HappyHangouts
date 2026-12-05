@@ -1,13 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  AlertTriangle,
   Award,
   Bell,
   Calendar,
   CalendarCheck,
   Check,
-  CheckCircle2,
   IndianRupee,
   LayoutDashboard,
   MapPin,
@@ -37,6 +35,7 @@ import {
   subscribePartnerPrivateDetails,
 } from "../lib/partners";
 import PartnerOnboardingTab from "./PartnerOnboardingTab";
+import PartnerOnboardingChecklist from "./PartnerOnboardingChecklist";
 import PartnerAvailabilityTab from "./PartnerAvailabilityTab";
 import PartnerBookingRequestsPanel from "./PartnerBookingRequestsPanel";
 import RateOptimizerCard from "./RateOptimizerCard";
@@ -123,6 +122,10 @@ export default function PartnerPortal({
   const [reviewBooking, setReviewBooking] = useState<BookingRecord | null>(null);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
   const [profileLoaded, setProfileLoaded] = useState(false);
+  const [wizardStepNav, setWizardStepNav] = useState<{
+    step: 1 | 2 | 3 | 4;
+    nonce: number;
+  } | null>(null);
 
   // Blue Light & Two-Way Meeting Verification state
   const [hangoutSessions, setHangoutSessions] = useState<HangoutSessionRecord[]>(
@@ -508,7 +511,6 @@ export default function PartnerPortal({
     ? partnerProfile.verificationStatus.toUpperCase()
     : legacyPartnerDoc?.kycStatus?.toUpperCase() || "NOT APPLIED";
 
-  const hasUploadedDocs = (privateDetails?.verificationDocPaths?.length || 0) > 0;
   const effectiveUpi =
     privateDetails?.upiId || legacyPartnerDoc?.upiHandleMasked || "";
 
@@ -611,71 +613,19 @@ export default function PartnerPortal({
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-4 sm:p-8 pb-[84px] md:pb-8 space-y-5 sm:space-y-6 max-w-6xl w-full mx-auto">
-            {/* Onboarding Banner when user hasn't created Partner Profile yet */}
-            {profileLoaded && !partnerProfile && (
-              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-1">
-                  <p className="text-sm font-extrabold text-[#0B1230]">
-                    Complete Your Hangout Partner Application
-                  </p>
-                  <p className="text-xs text-[#475569] leading-relaxed">
-                    Submit your public hubs, activities, skills, pricing, and private KYC verification documents below. Your profile activates in the marketplace immediately after Admin KYC approval.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setTab("profile")}
-                  className="px-4 py-2 rounded-full bg-[#0A2EB8] text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0"
-                >
-                  Complete Application →
-                </button>
-              </div>
-            )}
-
-            {/* Pending Admin Review Checklist */}
-            {partnerProfile && partnerProfile.verificationStatus === "pending" && (
-              <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-extrabold text-[#0B1230]">
-                      Application Pending Admin Verification
-                    </p>
-                    <p className="text-xs text-[#475569] mt-0.5">
-                      Every Hangout Partner application undergoes Admin KYC verification before going live automatically in Search &amp; Marketplace. Questions? WhatsApp +91 72178 13236 or happyhangouts.life@gmail.com.
-                    </p>
-                  </div>
-                  <span className="text-xs font-bold text-amber-900 whitespace-nowrap self-start sm:self-auto">
-                    KYC: Pending Approval
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap gap-3 text-xs pt-1">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1230]">
-                    <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
-                    Partner profile &amp; rates saved
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1230]">
-                    {hasUploadedDocs ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
-                    ) : (
-                      <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    )}
-                    {hasUploadedDocs
-                      ? `${privateDetails?.verificationDocPaths.length} KYC doc(s) uploaded`
-                      : "Upload KYC verification document in Profile tab"}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1230]">
-                    {metrics.openSlotsCount > 0 ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
-                    ) : (
-                      <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    )}
-                    {metrics.openSlotsCount > 0
-                      ? `${metrics.openSlotsCount} availability slot(s) added`
-                      : "Add open time slots in Availability tab"}
-                  </span>
-                </div>
-              </div>
+            {/* Guided Partner Onboarding & Launch Checklist (KYC · Availability · Publish Experience) */}
+            {profileLoaded && (
+              <PartnerOnboardingChecklist
+                partnerProfile={partnerProfile}
+                privateDetails={privateDetails}
+                userProfile={userProfile}
+                availabilitySlots={availabilitySlots}
+                onNavigateWizardStep={(targetStep) => {
+                  setWizardStepNav({ step: targetStep, nonce: Date.now() });
+                  setTab("profile");
+                }}
+                onOpenAvailabilityTab={() => setTab("availability")}
+              />
             )}
 
             {/* Rejected or Suspended Notice */}
@@ -1566,6 +1516,7 @@ export default function PartnerPortal({
                 availabilitySlots={availabilitySlots}
                 myRequests={bookingRequests}
                 myBookings={bookings}
+                requestedWizardStep={wizardStepNav}
                 onOpenAvailabilityTab={() => setTab("availability")}
               />
             )}

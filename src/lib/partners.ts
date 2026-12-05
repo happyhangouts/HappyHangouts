@@ -877,6 +877,35 @@ export async function updatePartnerPricing(input: {
   }
 }
 
+export async function setPartnerExperienceVisibility(input: {
+  partnerId: string;
+  isActive: boolean;
+}): Promise<void> {
+  const cleanId = normalizeDocId(input.partnerId);
+  const path = `partner_profiles/${cleanId}`;
+  try {
+    await updateDoc(doc(db, "partner_profiles", cleanId), {
+      isActive: Boolean(input.isActive),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+
+  try {
+    const legacyRef = doc(db, "partners", cleanId);
+    const legacySnap = await getDoc(legacyRef);
+    if (legacySnap.exists()) {
+      await updateDoc(legacyRef, {
+        active: Boolean(input.isActive),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Non-blocking sync to legacy partners collection
+  }
+}
+
 function parseMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
   return h * 60 + m;

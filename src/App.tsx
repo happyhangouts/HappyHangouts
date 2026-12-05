@@ -132,6 +132,10 @@ import interestBoardgamesChaiImg from "./assets/images/interest_boardgames_chai_
 import interestChessCafeImg from "./assets/images/interest_chess_cafe_1794650755399.jpg";
 import interestRunningTrackImg from "./assets/images/interest_running_track_1794643865023.jpg";
 import interestLodhiJogImg from "./assets/images/interest_lodhi_jog_1794650754028.jpg";
+import interestGalaPlusOneImg from "./assets/images/interest_gala_plusone_1796377434470.jpg";
+import interestFounderBrainstormImg from "./assets/images/interest_founder_brainstorm_1796377433961.jpg";
+import interestAcousticGuitarImg from "./assets/images/interest_acoustic_guitar_1794643864040.jpg";
+import cyberhubTerraceCoffeeImg from "./assets/images/cyberhub_terrace_coffee_1794643257959.jpg";
 import partnerUjjwalImg from "./assets/images/partner_ujjwal_1794643864904.jpg";
 import partnerSonikaImg from "./assets/images/partner_sonika_1794643865588.jpg";
 import partnerJyotiImg from "./assets/images/partner_jyoti_1794643866173.jpg";
@@ -143,7 +147,14 @@ import partnerAnanyaImg from "./assets/images/partner_ananya_1794643868202.jpg";
 import partnerRohanImg from "./assets/images/partner_rohan_1794643868750.jpg";
 import partnerDevImg from "./assets/images/partner_dev_1794643869685.jpg";
 
-export type FoundingActivityId = "running" | "rackets" | "hike" | "games_cafe" | "photowalk";
+export type FoundingActivityId =
+  | "running"
+  | "rackets"
+  | "hike"
+  | "games_cafe"
+  | "photowalk"
+  | "events_plusone"
+  | "founder_jam";
 export type FoundingSlotKey = "weekday_mornings" | "weekday_evenings" | "saturday_morning" | "saturday_evening" | "sunday_morning";
 
 export interface CompanionProfile {
@@ -175,6 +186,56 @@ export interface CompanionProfile {
 export type HangoutDurationKey = DurationKey;
 
 export const COMPANIONS: CompanionProfile[] = [
+  {
+    id: "p-gala-1",
+    name: "Raghavendra Singh",
+    womenCaptainName: "Shruti Aggarwal",
+    experienceTitle: "Shaadi, Sangeet & Reception Plus-One",
+    experienceDuration: "90 min",
+    emoji: "🎊",
+    act: "events_plusone",
+    categoryLabel: "Festive & gala plus-one",
+    slotKey: "saturday_evening",
+    slotLabel: "Saturday evening",
+    rating: 4.9,
+    city: "Delhi",
+    location: "Khan Market & South Delhi Venues, Delhi",
+    vibeText: "Polished, warm wedding & reception plus-one — sharp conversation at family tables and festive sangeet energy.",
+    goals: "Show up to weddings, receptions & cultural galas with genuine, stress-free company.",
+    hobbies: ["Wedding & sangeet plus-one", "Festive etiquette", "Event banter"],
+    interestPhoto: interestGalaPlusOneImg,
+    interestPhotoAlt: "Golden fairy lights, marigold garlands, brass lanterns and courtyard reception table",
+    partnerPhoto: partnerAaravImg,
+    partnerPhotoAlt: "Verified Hangout Partner Raghavendra Singh at a sunny courtyard venue",
+    bgColor: "#ffd6a5",
+    badge: "Events & Galas",
+    rates: { pricing30mInr: 449, pricing1hInr: 799, pricing2hInr: 1449, pricing3hInr: 1999 }
+  },
+  {
+    id: "p-founder-1",
+    name: "Aaryan Gupta",
+    womenCaptainName: "Nandini Sharma",
+    experienceTitle: "Venture Jam & Pitch Soundboard",
+    experienceDuration: "60 min",
+    emoji: "💡",
+    act: "founder_jam",
+    categoryLabel: "Venture jam & idea lab",
+    slotKey: "weekday_evenings",
+    slotLabel: "Weekday evenings",
+    rating: 5.0,
+    city: "Gurugram",
+    location: "DLF CyberHub & 32nd Avenue, Gurugram",
+    vibeText: "Live notebook whiteboarding, honest product critique & GTM strategy over specialty coffee.",
+    goals: "Stress-test early startup concepts, pitch narratives, and weekend builds without investor stiffness.",
+    hobbies: ["Pitch deck critique", "GTM & user loops", "Whiteboard ideation"],
+    interestPhoto: interestFounderBrainstormImg,
+    interestPhotoAlt: "Sunlit courtyard cafe table with two iced coffees and an open product wireframe notebook",
+    partnerPhoto: partnerKabirImg,
+    partnerPhotoAlt: "Verified Hangout Partner Aaryan Gupta outdoors in afternoon sunlight",
+    bgColor: "#c7d2fe",
+    badge: "Idea Lab",
+    rates: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 }
+  },
   {
     id: "p-7",
     name: "Dev Malhotra",
@@ -424,6 +485,56 @@ export const COMPANIONS: CompanionProfile[] = [
     bgColor: "#ffc933",
     badge: "Sunday AM",
     rates: { pricing30mInr: 249, pricing1hInr: 429, pricing2hInr: 779, pricing3hInr: 1079 }
+  },
+  {
+    id: "p-gala-2",
+    name: "Shruti Aggarwal",
+    womenCaptainName: "Shruti Aggarwal",
+    experienceTitle: "Live Concert, Art Gala & Soirée Plus-One",
+    experienceDuration: "90 min",
+    emoji: "🎟️",
+    act: "events_plusone",
+    categoryLabel: "Festive & gala plus-one",
+    slotKey: "saturday_evening",
+    slotLabel: "Saturday evening",
+    rating: 4.9,
+    city: "Gurugram",
+    location: "32nd Avenue & DLF CyberHub, Gurugram",
+    vibeText: "Upbeat plus-one for live indie concerts, comedy nights, brand soirées & gallery previews.",
+    goals: "Never miss a concert, art opening, or social evening just because friends cancelled.",
+    hobbies: ["Live concerts & gigs", "Art gala openings", "Social host etiquette"],
+    interestPhoto: interestAcousticGuitarImg,
+    interestPhotoAlt: "Warm acoustic concert instruments and evening stage ambience",
+    partnerPhoto: partnerSonikaImg,
+    partnerPhotoAlt: "Verified Hangout Partner Shruti Aggarwal in warm evening light",
+    bgColor: "#fbcfe8",
+    badge: "Saturday PM",
+    rates: { pricing30mInr: 399, pricing1hInr: 699, pricing2hInr: 1299, pricing3hInr: 1799 }
+  },
+  {
+    id: "p-founder-2",
+    name: "Vikram Sen",
+    womenCaptainName: "Kavya Nair",
+    experienceTitle: "Product Brainstorm & Creator Coffee",
+    experienceDuration: "60 min",
+    emoji: "☕",
+    act: "founder_jam",
+    categoryLabel: "Venture jam & idea lab",
+    slotKey: "weekday_mornings",
+    slotLabel: "Weekday mornings",
+    rating: 4.9,
+    city: "Delhi",
+    location: "Khan Market Cafés & Connaught Place, Delhi",
+    vibeText: "Zero-fluff MVP scoping, tech idea validation & creative founder sparring over cold brew.",
+    goals: "Turn scattered startup or side-project notes into a sharp weekend launch roadmap.",
+    hobbies: ["MVP & product critique", "Creator strategy", "Zero-fluff sparring"],
+    interestPhoto: cyberhubTerraceCoffeeImg,
+    interestPhotoAlt: "Specialty coffee cups on an outdoor sunlit urban cafe terrace",
+    partnerPhoto: partnerMeeraImg,
+    partnerPhotoAlt: "Verified Hangout Partner Vikram Sen outdoors by a cafe courtyard",
+    bgColor: "#dbeafe",
+    badge: "Weekday AM",
+    rates: { pricing30mInr: 279, pricing1hInr: 499, pricing2hInr: 899, pricing3hInr: 1249 }
   }
 ];
 
@@ -432,7 +543,9 @@ export const FORM_INTERESTS_OPTIONS = [
   { id: "rackets", label: "Pickleball or badminton", desc: "Weekday evenings · Court rallies" },
   { id: "hike", label: "Weekend hike", desc: "Saturday morning · Aravalli & trails" },
   { id: "games_cafe", label: "Chess or board games at a café", desc: "Saturday evening · Courtyard banter" },
-  { id: "photowalk", label: "Photo walk", desc: "Sunday morning · Heritage & street frames" }
+  { id: "photowalk", label: "Photo walk", desc: "Sunday morning · Heritage & street frames" },
+  { id: "events_plusone", label: "Festive & gala plus-one", desc: "Evenings · Weddings, galas & concerts" },
+  { id: "founder_jam", label: "Venture jam & idea lab", desc: "Cafés · Startup pitches & brainstorming" }
 ];
 
 export const QUICK_HUBS = {
@@ -1733,55 +1846,67 @@ function MarketplaceHome() {
       </div>
     ) : null;
 
-  if (activeMode === "gateway") {
-    return (
-      <>
-        {guardianSosBanner}
-        <RoleGatewayScreen
-          isSignedIn={Boolean(firebaseUser)}
-          isAdmin={isAdmin}
-          userProfile={userProfile}
-          onSelectSeeker={() => switchMode("seeker")}
-          onSelectPartner={() => switchMode("partner")}
-          onOpenSignIn={() => {
-            setPendingBookingCompanion(null);
-            setPendingBookingPartner(null);
-            setAuthInitialMode("signin");
-            setAuthModalOpen(true);
-          }}
-          onOpenAdmin={() => setAdminOpen(true)}
-        />
-        {sharedOverlays}
-      </>
-    );
-  }
-
-  if (activeMode === "partner") {
-    return (
-      <>
-        <PartnerPortal
-          isOpen={true}
-          embedded={true}
-          backLabel="Switch Role"
-          onClose={() => switchMode("gateway")}
-          onOpenAdmin={isAdmin ? () => setAdminOpen(true) : undefined}
-          onOpenAuth={() => {
-            setPendingBookingCompanion(null);
-            setPendingBookingPartner(null);
-            setAuthInitialMode("signup");
-            setAuthDefaultRole("partner");
-            setAuthModalOpen(true);
-          }}
-        />
-        {sharedOverlays}
-      </>
-    );
-  }
-
   return (
-    <div className="min-h-screen flex flex-col font-body bg-[#F9FBFF] text-[#0B1230] selection:bg-[#3DAAFC]/25 selection:text-[#011C92] overflow-x-hidden pb-[74px] md:pb-0">
-      {/* 1. CLEAN MOBILE-FIRST APP TOP BAR + 3-ZONE DESKTOP NAVIGATION */}
-      <header id="top" className="sticky top-0 z-40 bg-[#011C92] text-white border-b border-white/10">
+    <>
+      <AnimatePresence mode="wait">
+        {activeMode === "gateway" ? (
+          <motion.div
+            key="app-mode-gateway"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {guardianSosBanner}
+            <RoleGatewayScreen
+              isSignedIn={Boolean(firebaseUser)}
+              isAdmin={isAdmin}
+              userProfile={userProfile}
+              onSelectSeeker={() => switchMode("seeker")}
+              onSelectPartner={() => switchMode("partner")}
+              onOpenSignIn={() => {
+                setPendingBookingCompanion(null);
+                setPendingBookingPartner(null);
+                setAuthInitialMode("signin");
+                setAuthModalOpen(true);
+              }}
+              onOpenAdmin={() => setAdminOpen(true)}
+            />
+          </motion.div>
+        ) : activeMode === "partner" ? (
+          <motion.div
+            key="app-mode-partner"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <PartnerPortal
+              isOpen={true}
+              embedded={true}
+              backLabel="Switch Role"
+              onClose={() => switchMode("gateway")}
+              onOpenAdmin={isAdmin ? () => setAdminOpen(true) : undefined}
+              onOpenAuth={() => {
+                setPendingBookingCompanion(null);
+                setPendingBookingPartner(null);
+                setAuthInitialMode("signup");
+                setAuthDefaultRole("partner");
+                setAuthModalOpen(true);
+              }}
+            />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="app-mode-seeker"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="min-h-screen flex flex-col font-body bg-[#F9FBFF] text-[#0B1230] selection:bg-[#3DAAFC]/25 selection:text-[#011C92] overflow-x-hidden pb-[74px] md:pb-0"
+          >
+            {/* 1. CLEAN MOBILE-FIRST APP TOP BAR + 3-ZONE DESKTOP NAVIGATION */}
+            <header id="top" className="sticky top-0 z-40 bg-[#011C92] text-white border-b border-white/10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4">
           <button
             type="button"
@@ -1805,21 +1930,26 @@ function MarketplaceHome() {
             <button
               type="button"
               onClick={() => switchSeekerTab("home")}
-              className={`inline-flex items-center gap-1.5 py-1.5 cursor-pointer transition-colors ${
-                activeTab === "home" ? "text-white border-b-2 border-[#FFC83D]" : "hover:text-white"
+              className={`relative inline-flex items-center gap-1.5 py-2 cursor-pointer transition-colors ${
+                activeTab === "home" ? "text-white" : "hover:text-white"
               }`}
             >
               <Home className="w-3.5 h-3.5" />
               <span>Home</span>
+              {activeTab === "home" && (
+                <motion.span
+                  layoutId="seekerDesktopTabIndicator"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FFC83D]"
+                />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => switchSeekerTab("bookings")}
-              className={`inline-flex items-center gap-1.5 py-1.5 cursor-pointer transition-colors ${
-                activeTab === "bookings"
-                  ? "text-white border-b-2 border-[#FFC83D]"
-                  : "hover:text-white"
+              className={`relative inline-flex items-center gap-1.5 py-2 cursor-pointer transition-colors ${
+                activeTab === "bookings" ? "text-white" : "hover:text-white"
               }`}
             >
               <CalendarCheck className="w-3.5 h-3.5" />
@@ -1829,21 +1959,33 @@ function MarketplaceHome() {
                   {activeBookingsAndReqsCount}
                 </span>
               )}
+              {activeTab === "bookings" && (
+                <motion.span
+                  layoutId="seekerDesktopTabIndicator"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FFC83D]"
+                />
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => switchSeekerTab("bluelight")}
-              className={`inline-flex items-center gap-1.5 py-1.5 cursor-pointer transition-colors ${
-                activeTab === "bluelight"
-                  ? "text-[#3DAAFC] border-b-2 border-[#3DAAFC]"
-                  : "hover:text-white"
+              className={`relative inline-flex items-center gap-1.5 py-2 cursor-pointer transition-colors ${
+                activeTab === "bluelight" ? "text-[#3DAAFC]" : "hover:text-white"
               }`}
             >
               <Radio className="w-3.5 h-3.5 text-[#3DAAFC]" />
               <span>Blue Light</span>
               {liveSessions.length > 0 && (
                 <span className="w-2 h-2 rounded-full bg-[#3DAAFC] animate-pulse" />
+              )}
+              {activeTab === "bluelight" && (
+                <motion.span
+                  layoutId="seekerDesktopTabIndicator"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#3DAAFC]"
+                />
               )}
             </button>
 
@@ -1853,7 +1995,7 @@ function MarketplaceHome() {
                 audio.playClick();
                 setMessagesDrawerOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 py-1.5 cursor-pointer transition-colors hover:text-white"
+              className="inline-flex items-center gap-1.5 py-2 cursor-pointer transition-colors hover:text-white"
             >
               <MessageCircle className="w-3.5 h-3.5 text-[#19C37D]" />
               <span>Messages</span>
@@ -1867,23 +2009,29 @@ function MarketplaceHome() {
             <button
               type="button"
               onClick={() => switchSeekerTab("profile")}
-              className={`inline-flex items-center gap-1.5 py-1.5 cursor-pointer transition-colors ${
-                activeTab === "profile"
-                  ? "text-white border-b-2 border-[#FFC83D]"
-                  : "hover:text-white"
+              className={`relative inline-flex items-center gap-1.5 py-2 cursor-pointer transition-colors ${
+                activeTab === "profile" ? "text-white" : "hover:text-white"
               }`}
             >
               <UserIcon className="w-3.5 h-3.5" />
               <span>Profile</span>
+              {activeTab === "profile" && (
+                <motion.span
+                  layoutId="seekerDesktopTabIndicator"
+                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FFC83D]"
+                />
+              )}
             </button>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={() => switchMode("gateway")}
               className="px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/20 text-white transition-colors cursor-pointer"
             >
               Switch Role
-            </button>
+            </motion.button>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -1942,69 +2090,77 @@ function MarketplaceHome() {
                 </span>
               </button>
 
-              {accountMenuOpen && firebaseUser && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-[#0B1230]/12 rounded-2xl shadow-xl p-1.5 z-50 text-xs text-[#0B1230]">
-                  <div className="px-3 py-2 border-b border-[#0B1230]/8">
-                    <p className="font-bold truncate">{userProfile?.name || firebaseUser.email}</p>
-                    <p className="text-[11px] text-[#475569] truncate">
-                      {isAdmin
-                        ? "Platform Admin"
-                        : userProfile?.role === "partner"
-                        ? "Hangout Partner"
-                        : "Hangout Seeker"}{" "}
-                      · {userProfile?.bluePoints || 0} Blue Points
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAccountMenuOpen(false);
-                      switchSeekerTab("profile");
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2 mt-1 cursor-pointer"
+              <AnimatePresence>
+                {accountMenuOpen && firebaseUser && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                    transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                    className="absolute right-0 mt-2 w-56 bg-white border border-[#0B1230]/12 rounded-2xl shadow-xl p-1.5 z-50 text-xs text-[#0B1230]"
                   >
-                    <UserIcon className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                    <span>My Profile &amp; KYC</span>
-                  </button>
-                  <Link
-                    to="/seeker"
-                    onClick={() => setAccountMenuOpen(false)}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2"
-                  >
-                    <Calendar className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                    <span>Seeker Workspace</span>
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => switchMode("gateway")}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2 cursor-pointer"
-                  >
-                    <Briefcase className="w-3.5 h-3.5 text-[#0A2EB8]" />
-                    <span>Switch Role (Seeker / Partner)</span>
-                  </button>
-                  {isAdmin && (
-                    <Link
-                      to="/admin"
-                      onClick={() => setAccountMenuOpen(false)}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-semibold text-[#0A2EB8] flex items-center gap-2"
+                    <div className="px-3 py-2 border-b border-[#0B1230]/8">
+                      <p className="font-bold truncate">{userProfile?.name || firebaseUser.email}</p>
+                      <p className="text-[11px] text-[#475569] truncate">
+                        {isAdmin
+                          ? "Platform Admin"
+                          : userProfile?.role === "partner"
+                          ? "Hangout Partner"
+                          : "Hangout Seeker"}{" "}
+                        · {userProfile?.bluePoints || 0} Blue Points
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        switchSeekerTab("profile");
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2 mt-1 cursor-pointer"
                     >
-                      <LayoutDashboard className="w-3.5 h-3.5" />
-                      <span>Admin Console</span>
+                      <UserIcon className="w-3.5 h-3.5 text-[#0A2EB8]" />
+                      <span>My Profile &amp; KYC</span>
+                    </button>
+                    <Link
+                      to="/seeker"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2"
+                    >
+                      <Calendar className="w-3.5 h-3.5 text-[#0A2EB8]" />
+                      <span>Seeker Workspace</span>
                     </Link>
-                  )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setAccountMenuOpen(false);
-                      await logout();
-                    }}
-                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-700 font-medium flex items-center gap-2 cursor-pointer border-t border-[#0B1230]/8 mt-1"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
-              )}
+                    <button
+                      type="button"
+                      onClick={() => switchMode("gateway")}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-medium flex items-center gap-2 cursor-pointer"
+                    >
+                      <Briefcase className="w-3.5 h-3.5 text-[#0A2EB8]" />
+                      <span>Switch Role (Seeker / Partner)</span>
+                    </button>
+                    {isAdmin && (
+                      <Link
+                        to="/admin"
+                        onClick={() => setAccountMenuOpen(false)}
+                        className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-semibold text-[#0A2EB8] flex items-center gap-2"
+                      >
+                        <LayoutDashboard className="w-3.5 h-3.5" />
+                        <span>Admin Console</span>
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setAccountMenuOpen(false);
+                        await logout();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50 text-rose-700 font-medium flex items-center gap-2 cursor-pointer border-t border-[#0B1230]/8 mt-1"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Sign Out</span>
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
         </div>
@@ -2054,7 +2210,15 @@ function MarketplaceHome() {
 
       {/* 2. 4-TAB HANGOUT SEEKER CONTENT */}
       <main className="flex-1">
+        <AnimatePresence mode="wait">
         {activeTab === "home" && (
+          <motion.div
+            key="seeker-tab-home"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
           <SeekerHomeTab
             userProfile={userProfile}
             isSignedIn={Boolean(firebaseUser)}
@@ -2097,9 +2261,17 @@ function MarketplaceHome() {
               setAuthModalOpen(true);
             }}
           />
+          </motion.div>
         )}
 
         {activeTab === "bookings" && (
+          <motion.div
+            key="seeker-tab-bookings"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
           <SeekerBookingsTab
             isSignedIn={Boolean(firebaseUser)}
             bookings={seekerBookings}
@@ -2129,9 +2301,17 @@ function MarketplaceHome() {
             onAutoAcceptBooking={handleAutoAcceptBooking}
             onAutoAcceptRequest={handleAutoAcceptRequest}
           />
+          </motion.div>
         )}
 
         {activeTab === "bluelight" && (
+          <motion.div
+            key="seeker-tab-bluelight"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+          >
           <SeekerBlueLightTab
             isSignedIn={Boolean(firebaseUser)}
             currentUid={firebaseUser?.uid || ""}
@@ -2156,10 +2336,18 @@ function MarketplaceHome() {
               setAuthModalOpen(true);
             }}
           />
+          </motion.div>
         )}
 
         {activeTab === "profile" && (
-          <div className="space-y-6 pb-12">
+          <motion.div
+            key="seeker-tab-profile"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-6 pb-12"
+          >
             <SeekerProfileTab
               payments={seekerPayments}
               notifications={seekerNotifications}
@@ -2190,8 +2378,9 @@ function MarketplaceHome() {
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </main>
 
       {/* 3. QUIET FOOTER (DESKTOP) */}
@@ -2243,29 +2432,32 @@ function MarketplaceHome() {
       {/* 4. MOBILE BOTTOM TAB BAR (4 HANGOUT SEEKER TABS) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1230] text-white border-t border-white/10 h-[60px]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1230]/95 backdrop-blur-md text-white border-t border-white/10 h-[60px]"
       >
         <div className="grid grid-cols-4 h-full">
           <button
             type="button"
             onClick={() => switchSeekerTab("home")}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer ${
-              activeTab === "home"
-                ? "text-white shadow-[inset_0_-3px_0_#FFC83D]"
-                : "text-white/65"
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer ${
+              activeTab === "home" ? "text-white" : "text-white/65"
             }`}
           >
             <Home className="w-4 h-4" />
             <span>Home</span>
+            {activeTab === "home" && (
+              <motion.span
+                layoutId="seekerMobileTabBar"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#FFC83D]"
+              />
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => switchSeekerTab("bookings")}
             className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer ${
-              activeTab === "bookings"
-                ? "text-white shadow-[inset_0_-3px_0_#FFC83D]"
-                : "text-white/65"
+              activeTab === "bookings" ? "text-white" : "text-white/65"
             }`}
           >
             <CalendarCheck className="w-4 h-4" />
@@ -2275,15 +2467,20 @@ function MarketplaceHome() {
                 {activeBookingsAndReqsCount}
               </span>
             )}
+            {activeTab === "bookings" && (
+              <motion.span
+                layoutId="seekerMobileTabBar"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#FFC83D]"
+              />
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => switchSeekerTab("bluelight")}
             className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer ${
-              activeTab === "bluelight"
-                ? "text-[#3DAAFC] shadow-[inset_0_-3px_0_#3DAAFC]"
-                : "text-white/65"
+              activeTab === "bluelight" ? "text-[#3DAAFC]" : "text-white/65"
             }`}
           >
             <Radio className="w-4 h-4 text-[#3DAAFC]" />
@@ -2291,19 +2488,31 @@ function MarketplaceHome() {
             {liveSessions.length > 0 && (
               <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-[#3DAAFC] animate-pulse" />
             )}
+            {activeTab === "bluelight" && (
+              <motion.span
+                layoutId="seekerMobileTabBar"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#3DAAFC]"
+              />
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => switchSeekerTab("profile")}
-            className={`min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer ${
-              activeTab === "profile"
-                ? "text-white shadow-[inset_0_-3px_0_#FFC83D]"
-                : "text-white/65"
+            className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold cursor-pointer ${
+              activeTab === "profile" ? "text-white" : "text-white/65"
             }`}
           >
             <UserIcon className="w-4 h-4" />
             <span>Profile</span>
+            {activeTab === "profile" && (
+              <motion.span
+                layoutId="seekerMobileTabBar"
+                transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#FFC83D]"
+              />
+            )}
           </button>
         </div>
       </nav>
@@ -2605,8 +2814,6 @@ function MarketplaceHome() {
         )}
       </AnimatePresence>
 
-      {sharedOverlays}
-
       <PartnerPortal
         isOpen={partnerPortalOpen}
         onClose={() => setPartnerPortalOpen(false)}
@@ -2793,7 +3000,11 @@ function MarketplaceHome() {
           setReviewBooking(bk);
         }}
       />
-    </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {sharedOverlays}
+    </>
   );
 }
 

@@ -44,7 +44,14 @@ export type EffectiveRole = "guest" | "seeker" | "partner" | "admin";
 export type PartnerApprovalStatus = "none" | "pending" | "verified" | "suspended";
 export type UserGender = "female" | "male" | "other";
 export type GovtIdType = "Aadhaar" | "PAN" | "Passport" | "Driving License";
-export type ActivityCategoryId = "running" | "rackets" | "hike" | "games_cafe" | "photowalk";
+export type ActivityCategoryId =
+  | "running"
+  | "rackets"
+  | "hike"
+  | "games_cafe"
+  | "photowalk"
+  | "events_plusone"
+  | "founder_jam";
 
 export type KycWorkflowStatus = "not_started" | "pending" | "verified" | "rejected";
 

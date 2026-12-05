@@ -77,8 +77,10 @@ export const DEFAULT_CATEGORY_RATES: Record<string, CategoryRateTier> = {
   running: { pricing30mInr: 199, pricing1hInr: 349, pricing2hInr: 649, pricing3hInr: 899 },
   games_cafe: { pricing30mInr: 229, pricing1hInr: 399, pricing2hInr: 729, pricing3hInr: 999 },
   photowalk: { pricing30mInr: 249, pricing1hInr: 449, pricing2hInr: 829, pricing3hInr: 1149 },
+  founder_jam: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 },
   rackets: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 },
   hike: { pricing30mInr: 349, pricing1hInr: 599, pricing2hInr: 1099, pricing3hInr: 1499 },
+  events_plusone: { pricing30mInr: 399, pricing1hInr: 699, pricing2hInr: 1299, pricing3hInr: 1799 },
 };
 
 export const CATEGORY_SHORT_LABELS: Record<string, string> = {
@@ -87,6 +89,8 @@ export const CATEGORY_SHORT_LABELS: Record<string, string> = {
   hike: "Weekend Hike",
   games_cafe: "Chess & Café",
   photowalk: "Photo Walk",
+  events_plusone: "Festive & Gala Plus-One",
+  founder_jam: "Venture Jam & Ideas",
 };
 
 const CATEGORY_ALIAS_MAP: Record<string, string> = {
@@ -94,8 +98,13 @@ const CATEGORY_ALIAS_MAP: Record<string, string> = {
   coffee: "games_cafe",
   food: "games_cafe",
   gaming: "games_cafe",
-  business: "games_cafe",
-  music: "games_cafe",
+  business: "founder_jam",
+  startup: "founder_jam",
+  ideas: "founder_jam",
+  music: "events_plusone",
+  events: "events_plusone",
+  wedding: "events_plusone",
+  festive: "events_plusone",
   art: "photowalk",
   travel: "hike",
   walks: "hike",
@@ -116,6 +125,38 @@ export function resolveCategoryFromText(
   const lower = (text || "").toLowerCase();
   if (!lower) return candidateCategories?.[0];
   const rules: { id: string; keywords: string[] }[] = [
+    {
+      id: "events_plusone",
+      keywords: [
+        "wedding",
+        "shaadi",
+        "sangeet",
+        "reception",
+        "gala",
+        "plus-one",
+        "plus one",
+        "soirée",
+        "soiree",
+        "concert",
+        "festive",
+        "event companion",
+      ],
+    },
+    {
+      id: "founder_jam",
+      keywords: [
+        "startup",
+        "venture",
+        "pitch",
+        "founder",
+        "brainstorm",
+        "soundboard",
+        "idea lab",
+        "product",
+        "gtm",
+        "tech critique",
+      ],
+    },
     { id: "rackets", keywords: ["badminton", "pickleball", "racket", "tennis", "squash", "court", "doubles", "rally"] },
     { id: "running", keywords: ["run", "5k", "10k", "jog", "track", "marathon", "pacing"] },
     { id: "hike", keywords: ["hike", "trail", "ridge", "aravalli", "sanjay van", "trek", "forest"] },
@@ -357,6 +398,8 @@ function mapLegacyActivityCategory(categoryIds: string[]): ActivityCategoryId {
     "hike",
     "games_cafe",
     "photowalk",
+    "events_plusone",
+    "founder_jam",
   ];
   const matched = categoryIds.find((c) => allowed.includes(c as ActivityCategoryId));
   return (matched as ActivityCategoryId) || "rackets";

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -60,6 +61,8 @@ const SKILL_SUGGESTIONS = [
   "Weekend Trail Navigation",
   "Over-the-Board Chess",
   "Portrait & Street Framing",
+  "Event & Gala Plus-One Etiquette",
+  "Founder Pitch & Product Strategy",
   "First-Aid & Warmups",
   "Bilingual (English / Hindi)",
 ];
@@ -138,6 +141,7 @@ export default function PartnerOnboardingTab({
   const { firebaseUser, userProfile } = useAuth();
   const [categories, setCategories] = useState<ActivityCategoryRecord[]>([]);
   const [step, setStep] = useState<WizardStep>(1);
+  const [stepDirection, setStepDirection] = useState<1 | -1>(1);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
 
   // Public Profile Fields
@@ -544,12 +548,14 @@ export default function PartnerOnboardingTab({
       }
     }
     audio.playClick();
+    setStepDirection(nextStep >= step ? 1 : -1);
     setStep(nextStep);
   };
 
   const submitPartnerApplication = async () => {
     if (!firebaseUser) return;
     if (pricingIssues.hasBlockingIssue) {
+      setStepDirection(3 >= step ? 1 : -1);
       setStep(3);
       setErrorMsg(
         pricingIssues.tooLow1h
@@ -801,11 +807,13 @@ export default function PartnerOnboardingTab({
           </div>
         </div>
 
-        {/* Continuous Progress Track */}
+        {/* Continuous GPU Progress Track */}
         <div className="w-full h-2 rounded-full bg-[#F3F7FF] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-[#0A2EB8] via-[#3DAAFC] to-[#19C37D] transition-all duration-300"
-            style={{ width: `${Math.max(20, completionChecks.percent)}%` }}
+          <motion.div
+            animate={{ scaleX: Math.max(0.2, completionChecks.percent / 100) }}
+            transition={{ type: "spring", stiffness: 320, damping: 30 }}
+            style={{ transformOrigin: "left" }}
+            className="h-full w-full rounded-full bg-gradient-to-r from-[#0A2EB8] via-[#3DAAFC] to-[#19C37D]"
           />
         </div>
 
@@ -822,18 +830,26 @@ export default function PartnerOnboardingTab({
                 ? completionChecks.step3Done
                 : completionChecks.step4Done;
             return (
-              <button
+              <motion.button
                 key={item.id}
                 type="button"
+                whileTap={{ scale: 0.96 }}
                 onClick={() => validateAndAdvance(item.id)}
-                className={`min-h-[48px] p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                className={`relative min-h-[48px] p-2.5 rounded-2xl border text-left transition-colors cursor-pointer flex items-center gap-2 overflow-hidden ${
                   active
-                    ? "bg-[#011C92] text-white border-[#011C92] shadow-sm"
+                    ? "text-white border-[#011C92] shadow-sm"
                     : "bg-[#F9FBFF] hover:bg-[#F3F7FF] text-[#0B1230] border-[#0A2EB8]/15"
                 }`}
               >
+                {active && (
+                  <motion.span
+                    layoutId="partnerWizardStepHalo"
+                    transition={{ type: "spring", stiffness: 400, damping: 30 }}
+                    className="absolute inset-0 bg-[#011C92] -z-0"
+                  />
+                )}
                 <span
-                  className={`w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
+                  className={`relative z-10 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
                     active
                       ? "bg-[#FFC83D] text-[#0B1230]"
                       : done
@@ -843,7 +859,7 @@ export default function PartnerOnboardingTab({
                 >
                   {done && !active ? "✓" : item.id}
                 </span>
-                <div className="min-w-0">
+                <div className="relative z-10 min-w-0">
                   <span className="block text-xs font-extrabold truncate">
                     {item.shortTitle}
                   </span>
@@ -855,21 +871,41 @@ export default function PartnerOnboardingTab({
                     {item.subtitle}
                   </span>
                 </div>
-              </button>
+              </motion.button>
             );
           })}
         </div>
       </div>
 
       {/* Collapsible Mobile Live Card Preview */}
-      {showMobilePreview && <div className="lg:hidden">{previewCard}</div>}
+      <AnimatePresence>
+        {showMobilePreview && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="lg:hidden"
+          >
+            {previewCard}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Main Step Canvas */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-5">
+          <AnimatePresence mode="wait" initial={false}>
           {/* STEP 1: VIBE, PHOTO & HOST BIO */}
           {step === 1 && (
-            <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-5 sm:p-6 space-y-5">
+            <motion.div
+              key="wizard-step-1"
+              initial={{ opacity: 0, x: stepDirection * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: stepDirection * -24 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-5 sm:p-6 space-y-5"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#0B1230]/8 pb-4">
                 <div>
                   <h4 className="font-display text-lg sm:text-xl font-extrabold text-[#0B1230]">
@@ -1000,12 +1036,19 @@ export default function PartnerOnboardingTab({
                   </div>
                 </div>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* STEP 2: CITY, HUBS, CATEGORIES & SKILLS */}
           {step === 2 && (
-            <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-5 sm:p-6 space-y-6">
+            <motion.div
+              key="wizard-step-2"
+              initial={{ opacity: 0, x: stepDirection * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: stepDirection * -24 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-5 sm:p-6 space-y-6"
+            >
               <div className="border-b border-[#0B1230]/8 pb-3">
                 <h4 className="font-display text-lg sm:text-xl font-extrabold text-[#0B1230]">
                   Where &amp; What You Love Hosting
@@ -1096,6 +1139,8 @@ export default function PartnerOnboardingTab({
                         { categoryId: "hike", name: "Trails & Hikes", emoji: "🥾" },
                         { categoryId: "games_cafe", name: "Board Games & Coffee", emoji: "♟️" },
                         { categoryId: "photowalk", name: "Photowalks & Art", emoji: "📸" },
+                        { categoryId: "events_plusone", name: "Festive & Gala Plus-One", emoji: "🎊" },
+                        { categoryId: "founder_jam", name: "Venture Jam & Ideas", emoji: "💡" },
                       ]
                   ).map((cat) => {
                     const active = categoryIds.includes(cat.categoryId);
@@ -1210,12 +1255,19 @@ export default function PartnerOnboardingTab({
                   </button>
                 </div>
               </div>
-            </div>
+            </motion.div>
           )}
 
           {/* STEP 3: COMPANION RATES, SMART RATE OPTIMIZER & EARNINGS SIMULATOR */}
           {step === 3 && (
-            <div className="space-y-5">
+            <motion.div
+              key="wizard-step-3"
+              initial={{ opacity: 0, x: stepDirection * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: stepDirection * -24 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-5"
+            >
               <RateOptimizerCard
                 partnerProfile={partnerProfile}
                 city={city}
@@ -1604,9 +1656,18 @@ export default function PartnerOnboardingTab({
                     </p>
                   </div>
                   <div className="text-left sm:text-right tabular-nums shrink-0">
-                    <span className="font-display text-2xl sm:text-3xl font-extrabold text-[#19C37D] block leading-none">
-                      ₹{earningsSummary.monthlyNet.toLocaleString("en-IN")}/mo
-                    </span>
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.span
+                        key={earningsSummary.monthlyNet}
+                        initial={{ opacity: 0, y: -6, scale: 0.94 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        exit={{ opacity: 0, y: 6, scale: 0.94 }}
+                        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        className="font-display text-2xl sm:text-3xl font-extrabold text-[#19C37D] block leading-none"
+                      >
+                        ₹{earningsSummary.monthlyNet.toLocaleString("en-IN")}/mo
+                      </motion.span>
+                    </AnimatePresence>
                     <span className="text-xs font-semibold text-white/85 block mt-1">
                       ~₹{earningsSummary.weeklyNet.toLocaleString("en-IN")}/week · ₹{earningsSummary.netPerHangout.toLocaleString("en-IN")} avg/hangout
                     </span>
@@ -1687,12 +1748,19 @@ export default function PartnerOnboardingTab({
                 </div>
               </div>
             </div>
-            </div>
+            </motion.div>
           )}
 
           {/* STEP 4: INTERNALLY SYNCED KYC & SUBMIT */}
           {step === 4 && (
-            <div className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-5 sm:p-6 space-y-5">
+            <motion.div
+              key="wizard-step-4"
+              initial={{ opacity: 0, x: stepDirection * 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: stepDirection * -24 }}
+              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              className="bg-white border border-[#0A2EB8]/15 rounded-3xl p-5 sm:p-6 space-y-5"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#0B1230]/8 pb-3">
                 <div>
                   <h4 className="font-display text-lg sm:text-xl font-extrabold text-[#0B1230] flex items-center gap-2">
@@ -1842,8 +1910,9 @@ export default function PartnerOnboardingTab({
                   </p>
                 )}
               </div>
-            </div>
+            </motion.div>
           )}
+          </AnimatePresence>
 
           {/* Smooth Wizard Step Footer Navigation */}
           <div className="flex items-center justify-between gap-3 pt-1">

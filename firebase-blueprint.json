@@ -631,7 +631,7 @@
         "gender": { "type": "string", "enum": ["female", "male", "other"] },
         "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
         "hub": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "activityCategory": { "type": "string", "enum": ["running", "rackets", "hike", "games_cafe", "photowalk"] },
+        "activityCategory": { "type": "string", "enum": ["running", "rackets", "hike", "games_cafe", "photowalk", "events_plusone", "founder_jam"] },
         "experienceTitle": { "type": "string", "minLength": 4, "maxLength": 140 },
         "bio": { "type": "string", "maxLength": 300 },
         "rating": { "type": "number" },

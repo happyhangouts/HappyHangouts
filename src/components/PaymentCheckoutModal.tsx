@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import {
   AlertCircle,
-  CheckCircle2,
   CreditCard,
   Key,
   Lock,
@@ -208,8 +208,19 @@ export default function PaymentCheckoutModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white border border-[#0B1230]/15 rounded-3xl max-w-md w-full shadow-[0_28px_70px_-24px_rgba(1,28,146,0.5)] overflow-hidden text-[#0B1230] my-auto">
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94, y: 16, filter: "blur(6px)" }}
+        animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
+        transition={{ type: "spring", stiffness: 360, damping: 28 }}
+        className="hh-holo-beam bg-white rounded-3xl max-w-md w-full shadow-[0_28px_80px_-20px_rgba(1,28,146,0.55)] overflow-hidden text-[#0B1230] my-auto"
+      >
         <div className="hh-dark-grid text-white px-5 py-4 flex items-center justify-between border-b border-white/10">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#FFC83D] block">
@@ -219,20 +230,49 @@ export default function PaymentCheckoutModal({
               Confirm &amp; Pay for Hangout
             </h3>
           </div>
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.06 }}
+            whileTap={{ scale: 0.92 }}
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
           >
             <X className="w-4 h-4" />
-          </button>
+          </motion.button>
         </div>
 
         <div className="p-5 space-y-4">
           {confirmedResult ? (
-            <div className="space-y-4 text-center py-2">
-              <div className="w-12 h-12 rounded-2xl bg-[#19C37D]/20 text-[#19C37D] flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-7 h-7" />
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.28 }}
+              className="space-y-4 text-center py-2"
+            >
+              <div className="relative w-12 h-12 rounded-2xl bg-[#19C37D]/20 text-[#19C37D] flex items-center justify-center mx-auto">
+                <motion.span
+                  initial={{ scale: 0.8, opacity: 0.8 }}
+                  animate={{ scale: 1.75, opacity: 0 }}
+                  transition={{ duration: 0.9, ease: "easeOut" }}
+                  className="absolute inset-0 rounded-2xl border-2 border-[#19C37D]/60 pointer-events-none"
+                />
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="w-6 h-6"
+                  aria-hidden="true"
+                >
+                  <motion.path
+                    d="M5 13l4 4L19 7"
+                    initial={{ pathLength: 0, opacity: 0 }}
+                    animate={{ pathLength: 1, opacity: 1 }}
+                    transition={{ duration: 0.45, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                </svg>
               </div>
               <div className="space-y-1">
                 <h4 className="font-display text-xl font-bold text-[#0B1230]">
@@ -255,14 +295,16 @@ export default function PaymentCheckoutModal({
                   Share this PIN only when you meet at {finalLocation}.
                 </p>
               </div>
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ scale: 1.015 }}
+                whileTap={{ scale: 0.97 }}
                 onClick={onClose}
                 className="btn w-full text-xs"
               >
                 Done · View Confirmed Booking
-              </button>
-            </div>
+              </motion.button>
+            </motion.div>
           ) : (
             <form onSubmit={handlePayNow} className="space-y-4">
               <div className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-4 space-y-2 text-xs">
@@ -352,10 +394,12 @@ export default function PaymentCheckoutModal({
                 </span>
               </div>
 
-              <button
+              <motion.button
                 type="submit"
+                whileHover={!processing ? { scale: 1.015 } : undefined}
+                whileTap={!processing ? { scale: 0.97 } : undefined}
                 disabled={processing}
-                className="w-full py-3.5 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] disabled:opacity-60 text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full py-3.5 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] disabled:opacity-60 text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-[0_12px_26px_-10px_rgba(255,200,61,0.55)]"
               >
                 <Lock className="w-4 h-4" />
                 <span>
@@ -363,11 +407,11 @@ export default function PaymentCheckoutModal({
                     ? "Verifying Payment & Locking Slot..."
                     : `Pay ₹${finalPrice} & Confirm Booking`}
                 </span>
-              </button>
+              </motion.button>
             </form>
           )}
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

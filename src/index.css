@@ -490,6 +490,111 @@
   opacity: 0.78;
 }
 
+/* Premium GPU-only Hover Sheen, Holographic Beams & Orbital Radar */
+@property --hh-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes hh-beam-spin {
+  to {
+    --hh-beam-angle: 360deg;
+  }
+}
+
+@keyframes hh-ambient-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) scale(1.03);
+  }
+}
+
+@keyframes hh-orbital-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hh-ambient-float {
+  animation: hh-ambient-float 8s ease-in-out infinite;
+}
+
+.hh-orbital-spin {
+  animation: hh-orbital-rotate 12s linear infinite;
+}
+
+.hh-orbital-spin-reverse {
+  animation: hh-orbital-rotate 16s linear infinite reverse;
+}
+
+.hh-holo-beam {
+  position: relative;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+.hh-holo-beam::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--hh-beam-angle),
+    rgba(61, 170, 252, 0.12) 0deg,
+    rgba(61, 170, 252, 0.95) 55deg,
+    rgba(255, 200, 61, 0.9) 95deg,
+    rgba(61, 170, 252, 0.14) 150deg,
+    rgba(61, 170, 252, 0.12) 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: hh-beam-spin 5.5s linear infinite;
+}
+
+.hh-radar-sweep {
+  background: conic-gradient(
+    from 0deg,
+    rgba(61, 170, 252, 0.42) 0deg,
+    rgba(61, 170, 252, 0.08) 65deg,
+    transparent 120deg,
+    transparent 360deg
+  );
+  animation: hh-orbital-rotate 3.2s linear infinite;
+}
+
+.hh-card-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.hh-card-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.24) 50%,
+    transparent 70%
+  );
+  transform: translate3d(-130%, 0, 0);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.hh-card-sheen:hover::after {
+  transform: translate3d(130%, 0, 0);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

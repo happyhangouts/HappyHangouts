@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import {
   AlertTriangle,
   Award,
@@ -872,23 +873,34 @@ export default function PartnerPortal({
                 { id: "schedule", label: `Check-In Passes (${metrics.activeRoster.length})` },
                 { id: "earnings", label: `Earnings & Reviews` },
                 { id: "profile", label: "Onboarding Studio & KYC" },
-              ].map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => {
-                    audio.playClick();
-                    setTab(pill.id as PartnerPortalTab);
-                  }}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
-                    tab === pill.id
-                      ? "bg-[#011C92] text-white border-[#011C92]"
-                      : "bg-white text-[#0B1230] border-[#0A2EB8]/15"
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
+              ].map((pill) => {
+                const isActive = tab === pill.id;
+                return (
+                  <motion.button
+                    key={pill.id}
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => {
+                      audio.playClick();
+                      setTab(pill.id as PartnerPortalTab);
+                    }}
+                    className={`relative min-h-[38px] px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                      isActive
+                        ? "text-white border-[#011C92]"
+                        : "bg-white text-[#0B1230] border-[#0A2EB8]/15"
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="partnerMobileSecondaryPill"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-full bg-[#011C92] -z-0"
+                      />
+                    )}
+                    <span className="relative z-10">{pill.label}</span>
+                  </motion.button>
+                );
+              })}
             </div>
 
             {/* Desktop Horizontal Tabs */}
@@ -925,30 +937,51 @@ export default function PartnerPortal({
                   { id: "earnings", label: "Earnings & Payouts" },
                   { id: "profile", label: "Host Studio & Synced KYC" },
                 ];
-              })().map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    audio.playClick();
-                    setTab(t.id as PartnerPortalTab);
-                  }}
-                  className={`px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
-                    tab === t.id
-                      ? t.urgent
-                        ? "border-rose-600 text-rose-700 bg-rose-50"
-                        : "border-[#0A2EB8] text-[#0A2EB8] bg-white"
-                      : t.urgent
-                      ? "border-transparent text-rose-600 hover:text-rose-700 bg-rose-50/60"
-                      : "border-transparent text-[#475569] hover:text-[#0B1230]"
-                  }`}
-                >
-                  {t.urgent && <ShieldAlert className="w-3.5 h-3.5 animate-pulse" />}
-                  <span>{t.label}</span>
-                </button>
-              ))}
+              })().map((t) => {
+                const isActive = tab === t.id;
+                return (
+                  <motion.button
+                    key={t.id}
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      audio.playClick();
+                      setTab(t.id as PartnerPortalTab);
+                    }}
+                    className={`relative px-4 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl whitespace-nowrap cursor-pointer transition-colors inline-flex items-center gap-1.5 ${
+                      isActive
+                        ? t.urgent
+                          ? "text-rose-700 bg-rose-50"
+                          : "text-[#0A2EB8] bg-white"
+                        : t.urgent
+                        ? "text-rose-600 hover:text-rose-700 bg-rose-50/60"
+                        : "text-[#475569] hover:text-[#0B1230]"
+                    }`}
+                  >
+                    {t.urgent && <ShieldAlert className="w-3.5 h-3.5 animate-pulse" />}
+                    <span>{t.label}</span>
+                    {isActive && (
+                      <motion.span
+                        layoutId="partnerDesktopTabBar"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        className={`absolute left-2 right-2 bottom-0 h-[2.5px] rounded-full ${
+                          t.urgent ? "bg-rose-600" : "bg-[#0A2EB8]"
+                        }`}
+                      />
+                    )}
+                  </motion.button>
+                );
+              })}
             </div>
 
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={tab}
+                initial={{ opacity: 0, y: 10, filter: "blur(3px)" }}
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                exit={{ opacity: 0, y: -8, filter: "blur(3px)" }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              >
             {/* TAB 1: INCOMING REQUESTS & AUTOMATED PIPELINE */}
             {tab === "requests" && (
               <div className="space-y-5">
@@ -1536,6 +1569,8 @@ export default function PartnerPortal({
                 onOpenAvailabilityTab={() => setTab("availability")}
               />
             )}
+              </motion.div>
+            </AnimatePresence>
           </div>
         )}
 
@@ -1543,7 +1578,7 @@ export default function PartnerPortal({
         {firebaseUser && (
           <nav
             aria-label="Partner Mobile Navigation"
-            className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1230] text-white border-t border-white/10 h-[58px]"
+            className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0B1230]/95 backdrop-blur-md text-white border-t border-white/10 h-[58px]"
           >
             <div className="grid grid-cols-5 h-full">
               {[
@@ -1587,21 +1622,33 @@ export default function PartnerPortal({
                   (item.id === "profile" &&
                     (tab === "earnings" || tab === "schedule"));
                 return (
-                  <button
+                  <motion.button
                     key={item.id}
                     type="button"
+                    whileTap={{ scale: 0.92 }}
                     onClick={() => {
                       audio.playClick();
                       setTab(item.id);
                     }}
-                    className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                    className={`relative min-h-[44px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer transition-colors ${
                       active
                         ? item.urgent && item.badge > 0
-                          ? "text-rose-400 shadow-[inset_0_-3px_0_#FB7185]"
-                          : "text-white shadow-[inset_0_-3px_0_#FFC83D]"
+                          ? "text-rose-400"
+                          : "text-white"
                         : "text-white/65"
                     }`}
                   >
+                    {active && (
+                      <motion.span
+                        layoutId="partnerMobileNavBar"
+                        transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                        className={`absolute left-2 right-2 bottom-0 h-[3px] rounded-full ${
+                          item.urgent && item.badge > 0
+                            ? "bg-rose-400"
+                            : "bg-[#FFC83D]"
+                        }`}
+                      />
+                    )}
                     <IconComp
                       className={`w-4 h-4 ${
                         item.urgent && item.badge > 0 ? "text-rose-400" : ""
@@ -1619,7 +1666,7 @@ export default function PartnerPortal({
                         {item.badge}
                       </span>
                     )}
-                  </button>
+                  </motion.button>
                 );
               })}
             </div>

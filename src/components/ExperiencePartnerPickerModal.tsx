@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowLeft,
   Calendar,
@@ -386,11 +387,23 @@ export default function ExperiencePartnerPickerModal({
     };
   }, [rankedLivePartners, rankedCuratedPartners, sourceLivePartner, experience, chosenDurationMinutes]);
 
-  if (!experience) return null;
-
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-      <div className="bg-white border border-[#0B1230]/10 rounded-3xl max-w-3xl w-full shadow-[0_32px_80px_-24px_rgba(1,28,146,0.45)] overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]">
+    <AnimatePresence>
+      {experience && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ type: "spring", stiffness: 360, damping: 30 }}
+            className="bg-white border border-[#0B1230]/10 rounded-3xl max-w-3xl w-full shadow-[0_32px_80px_-24px_rgba(1,28,146,0.45)] overflow-hidden max-h-[92vh] flex flex-col my-auto text-[#0B1230]"
+          >
         {/* Header */}
         <div className="hh-dark-grid text-white px-6 sm:px-8 py-5 sm:py-6 flex items-center justify-between gap-4 shrink-0 border-b border-white/10">
           <div className="flex items-center gap-4 min-w-0">
@@ -431,9 +444,17 @@ export default function ExperiencePartnerPickerModal({
           </button>
         </div>
 
+        <AnimatePresence mode="wait">
         {previewCurated ? (
           /* Spacious Unboxed Partner Profile + Click-to-Reveal Reviews */
-          <div className="p-6 sm:p-9 overflow-y-auto space-y-7">
+          <motion.div
+            key={`curated-detail-${previewCurated.id}`}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -16 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="p-6 sm:p-9 overflow-y-auto space-y-7"
+          >
             <button
               type="button"
               onClick={() => {
@@ -547,25 +568,33 @@ export default function ExperiencePartnerPickerModal({
                 </span>
               </button>
 
-              {showPreviewReviews && (
-                <div className="px-5 pb-5 pt-2 border-t border-[#0B1230]/8 divide-y divide-[#0B1230]/8">
-                  {getCuratedPartnerReviews(previewCurated.id).map((rev) => (
-                    <div key={rev.reviewId} className="py-3.5 first:pt-2 last:pb-0 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-[#0B1230]">
-                          {rev.seekerName}{" "}
-                          <span className="font-normal text-[#64748B]">· {rev.dateLabel}</span>
-                        </span>
-                        <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8] shrink-0 tabular-nums">
-                          <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
-                          {rev.rating.toFixed(1)}
-                        </span>
+              <AnimatePresence>
+                {showPreviewReviews && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="px-5 pb-5 pt-2 border-t border-[#0B1230]/8 divide-y divide-[#0B1230]/8"
+                  >
+                    {getCuratedPartnerReviews(previewCurated.id).map((rev) => (
+                      <div key={rev.reviewId} className="py-3.5 first:pt-2 last:pb-0 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#0B1230]">
+                            {rev.seekerName}{" "}
+                            <span className="font-normal text-[#64748B]">· {rev.dateLabel}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[#0A2EB8] shrink-0 tabular-nums">
+                            <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
+                            {rev.rating.toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="text-[#475569] leading-relaxed text-[13px]">{rev.comment}</p>
                       </div>
-                      <p className="text-[#475569] leading-relaxed text-[13px]">{rev.comment}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ))}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Spacious Hire Footer with 30-Min Minimum + 30-Min Upgrade Stepper */}
@@ -591,8 +620,10 @@ export default function ExperiencePartnerPickerModal({
                     </span>
                   </p>
                 </div>
-                <button
+                <motion.button
                   type="button"
+                  whileHover={{ y: -1 }}
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => {
                     audio.playClick();
                     onSelectCuratedPartnerBook(previewCurated, womenOnlyFilter, {
@@ -608,13 +639,20 @@ export default function ExperiencePartnerPickerModal({
                     ? previewCurated.womenCaptainName
                     : previewCurated.name}{" "}
                   · ₹{previewCuratedPrice} →
-                </button>
+                </motion.button>
               </div>
             </div>
-          </div>
+          </motion.div>
         ) : (
           /* Partner Discovery Filter + Ranked List */
-          <div className="p-6 sm:p-7 overflow-y-auto space-y-6">
+          <motion.div
+            key="partner-list-view"
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 16 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="p-6 sm:p-7 overflow-y-auto space-y-6"
+          >
             {/* Sleek Mobile-First Filter Bar: Horizontal Scrollable Chips + Collapsible Advanced Drawer */}
             <div className="space-y-3 pb-4 border-b border-[#0B1230]/8">
               <div className="flex items-center justify-between gap-2">
@@ -726,8 +764,15 @@ export default function ExperiencePartnerPickerModal({
                 </button>
               </div>
 
-              {showFilters && (
-                <div className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <AnimatePresence>
+                {showFilters && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.98 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="bg-[#F3F7FF] border border-[#0A2EB8]/15 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"
+                  >
                   <label className="block">
                     <span className="text-[11px] font-bold text-[#475569] block mb-1">
                       Meetup Hub
@@ -809,8 +854,9 @@ export default function ExperiencePartnerPickerModal({
                       <option value="price_asc">Lowest price</option>
                     </select>
                   </label>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Live Verified Partners Section */}
@@ -828,9 +874,11 @@ export default function ExperiencePartnerPickerModal({
                       const cardKey = `live:${partner.partnerId}`;
                       const showCardRev = Boolean(expandedCardReviews[cardKey]);
                       return (
-                        <div
+                        <motion.div
                           key={partner.partnerId}
-                          className="bg-white border border-[#0B1230]/10 hover:border-[#0A2EB8]/45 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all hover:shadow-sm"
+                          whileHover={{ y: -3 }}
+                          whileTap={{ scale: 0.99 }}
+                          className="hh-card-sheen bg-white border border-[#0B1230]/10 hover:border-[#0A2EB8]/45 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors hover:shadow-md"
                         >
                           <div className="space-y-3">
                             <div className="flex items-center gap-3.5">
@@ -924,8 +972,9 @@ export default function ExperiencePartnerPickerModal({
                                 Partner-set {experience.categoryLabel.split("&")[0].trim()} rate · venue separate
                               </span>
                             </div>
-                            <button
+                            <motion.button
                               type="button"
+                              whileTap={{ scale: 0.94 }}
                               onClick={() => {
                                 audio.playClick();
                                 onSelectLivePartner(partner, {
@@ -937,9 +986,9 @@ export default function ExperiencePartnerPickerModal({
                               className="py-2 px-4 rounded-full bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-bold cursor-pointer transition-colors"
                             >
                               View Profile &amp; Hire →
-                            </button>
+                            </motion.button>
                           </div>
-                        </div>
+                        </motion.div>
                       );
                     }
                   )}
@@ -968,9 +1017,11 @@ export default function ExperiencePartnerPickerModal({
                     const cardKey = `curated:${companion.id}`;
                     const showCardRev = Boolean(expandedCardReviews[cardKey]);
                     return (
-                      <div
+                      <motion.div
                         key={companion.id}
-                        className="bg-white border border-[#0B1230]/10 hover:border-[#0A2EB8]/45 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all hover:shadow-sm"
+                        whileHover={{ y: -3 }}
+                        whileTap={{ scale: 0.99 }}
+                        className="hh-card-sheen bg-white border border-[#0B1230]/10 hover:border-[#0A2EB8]/45 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-colors hover:shadow-md"
                       >
                         <div className="space-y-3">
                           <div className="flex items-center gap-3.5">
@@ -1051,8 +1102,9 @@ export default function ExperiencePartnerPickerModal({
                               {companion.categoryLabel} · court/venue separate
                             </span>
                           </div>
-                          <button
+                          <motion.button
                             type="button"
+                            whileTap={{ scale: 0.94 }}
                             onClick={() => {
                               audio.playClick();
                               setShowPreviewReviews(false);
@@ -1061,9 +1113,9 @@ export default function ExperiencePartnerPickerModal({
                             className="py-2 px-4 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-bold cursor-pointer transition-colors"
                           >
                             View Profile →
-                          </button>
+                          </motion.button>
                         </div>
-                      </div>
+                      </motion.div>
                     );
                   })}
                 </div>
@@ -1096,9 +1148,12 @@ export default function ExperiencePartnerPickerModal({
                   </button>
                 </div>
               )}
-          </div>
-        )}
-      </div>
-    </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

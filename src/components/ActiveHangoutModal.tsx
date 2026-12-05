@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import { X } from "lucide-react";
 import { BookingRecord } from "../lib/bookings";
 import {
@@ -47,25 +48,38 @@ export default function ActiveHangoutModal({
     });
   }, [isOpen, booking?.bookingId]);
 
-  if (!isOpen || !booking || !session) return null;
-
-  const isCompleted = session.status === "COMPLETED";
+  const showModal = Boolean(isOpen && booking && session);
+  const isCompleted = session?.status === "COMPLETED";
   const isCancelled =
-    session.status === "CANCELLED" || session.status === "EXPIRED";
-  const isDisputed = session.status === "DISPUTED";
-  const isEndRequested = session.status === "END_REQUESTED";
+    session?.status === "CANCELLED" || session?.status === "EXPIRED";
+  const isDisputed = session?.status === "DISPUTED";
+  const isEndRequested = session?.status === "END_REQUESTED";
 
   const beaconState = isCompleted
     ? "completed"
     : isCancelled
     ? "stopped"
-    : session.blueLightActive
+    : session?.blueLightActive
     ? "active"
     : "pending";
 
   return (
-    <div className="fixed inset-0 z-[65] bg-[#011C92]/75 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 overflow-y-auto">
-      <div className="bg-[#F5F8FF] border border-[#0A2EB8]/20 rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden text-[#0B1230] max-h-[94vh] flex flex-col">
+    <AnimatePresence>
+      {showModal && booking && session && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2 }}
+          className="fixed inset-0 z-[65] bg-[#011C92]/75 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4 overflow-y-auto"
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 28, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.96 }}
+            transition={{ type: "spring", stiffness: 360, damping: 30 }}
+            className="bg-[#F5F8FF] border border-[#0A2EB8]/20 rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden text-[#0B1230] max-h-[94vh] flex flex-col"
+          >
         <div className="bg-gradient-to-br from-[#011C92] via-[#0A2EB8] to-[#011C92] text-white px-5 py-4 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <img
@@ -113,7 +127,9 @@ export default function ActiveHangoutModal({
             onOpenChat={onOpenChat}
           />
         </div>
-      </div>
-    </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

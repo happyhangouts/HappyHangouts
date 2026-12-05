@@ -49,6 +49,8 @@ const ACTIVITIES_LIST: { id: ActivityCategoryId; label: string; slot: string }[]
   { id: "hike", label: "Weekend hike", slot: "Saturday morning" },
   { id: "games_cafe", label: "Chess or board games at a café", slot: "Saturday evening" },
   { id: "photowalk", label: "Photo walk", slot: "Sunday morning" },
+  { id: "events_plusone", label: "Festive & gala plus-one", slot: "Saturday evening" },
+  { id: "founder_jam", label: "Venture jam & idea lab", slot: "Weekday evenings" },
 ];
 
 const HUB_CHOICES: Record<"Gurugram" | "Delhi", string[]> = {

@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import {
   ArrowRight,
   Bell,
@@ -194,12 +195,22 @@ export default function SeekerHomeTab({
   return (
     <div className="space-y-9 sm:space-y-14 pb-12">
       {/* 1. AIRY MINIMALIST HERO */}
-      <section className="hh-hero-curve text-white px-4 sm:px-8 pt-4 pb-6 sm:pt-8 sm:pb-11">
-        <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6">
-          <div className="flex items-center justify-between gap-3">
+      <section className="hh-hero-curve text-white px-4 sm:px-8 pt-4 pb-6 sm:pt-8 sm:pb-11 relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 right-6 w-48 h-48 rounded-full bg-[#3DAAFC]/22 blur-3xl hh-ambient-float"
+        />
+        <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6 relative z-10">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            className="flex items-center justify-between gap-3"
+          >
             <div className="flex items-center gap-3 min-w-0">
-              <button
+              <motion.button
                 type="button"
+                whileTap={{ scale: 0.92 }}
                 onClick={() => {
                   audio.playClick();
                   if (isSignedIn) onGoToProfile();
@@ -220,7 +231,7 @@ export default function SeekerHomeTab({
                     {isSignedIn ? firstName[0] : "HH"}
                   </span>
                 )}
-              </button>
+              </motion.button>
               <div className="min-w-0">
                 <p className="text-[11px] font-semibold text-white/75 truncate">
                   Experience · Location · Time Slot · Review &amp; Hire
@@ -231,8 +242,9 @@ export default function SeekerHomeTab({
               </div>
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.9 }}
               onClick={() => {
                 audio.playClick();
                 setShowNotifs((v) => !v);
@@ -244,11 +256,16 @@ export default function SeekerHomeTab({
               {unreadCount > 0 && (
                 <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#FFC83D]" />
               )}
-            </button>
-          </div>
+            </motion.button>
+          </motion.div>
 
           {/* Sleek Mobile-First Floating Search Bar */}
-          <div className="space-y-3">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.38, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-3"
+          >
             <div className="group flex items-center gap-1.5 sm:gap-2 w-full min-h-[52px] sm:min-h-[56px] p-1.5 pl-2 rounded-full bg-white/95 backdrop-blur-md border border-white shadow-[0_16px_38px_-14px_rgba(1,14,72,0.55)] focus-within:ring-4 focus-within:ring-[#3DAAFC]/45 transition-all">
               <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#F3F7FF] text-[#0A2EB8] group-focus-within:bg-[#0A2EB8] group-focus-within:text-white flex items-center justify-center shrink-0 transition-colors">
                 <Search className="w-4 h-4" />
@@ -341,102 +358,119 @@ export default function SeekerHomeTab({
             </div>
 
             {/* Collapsible Mobile-Friendly Filter Drawer */}
-            {filtersOpen && (
-              <div className="bg-white/97 text-[#0B1230] rounded-2xl p-4 sm:p-5 shadow-2xl border border-white space-y-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-[#0A2EB8]">
-                    Refine Location &amp; Time Slot
-                  </span>
-                  {activeFilterCount > 0 && (
-                    <button
+            <AnimatePresence>
+              {filtersOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: -10, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.98 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="bg-white/97 text-[#0B1230] rounded-2xl p-4 sm:p-5 shadow-2xl border border-white space-y-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#0A2EB8]">
+                      Refine Location &amp; Time Slot
+                    </span>
+                    {activeFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audio.playClick();
+                          onCityChange("all");
+                          onHubChange("all");
+                          onTimeSlotChange("all");
+                        }}
+                        className="text-xs font-bold text-[#0A2EB8] hover:underline cursor-pointer"
+                      >
+                        Reset all
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-[#475569] flex items-center gap-1 mb-1">
+                        <MapPin className="w-3 h-3 text-[#0A2EB8]" />
+                        <span>Meetup Hub / Public Spot</span>
+                      </span>
+                      <select
+                        aria-label="Choose meetup spot"
+                        value={selectedHub}
+                        onChange={(e) => {
+                          audio.playClick();
+                          onHubChange(e.target.value);
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-xs font-semibold text-[#0B1230]"
+                      >
+                        <option value="all">Any public spot</option>
+                        {hubOptions.map((h) => (
+                          <option key={h} value={h}>
+                            {h}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="block">
+                      <span className="text-[11px] font-bold text-[#475569] flex items-center gap-1 mb-1">
+                        <Calendar className="w-3 h-3 text-[#0A2EB8]" />
+                        <span>Preferred Time Slot</span>
+                      </span>
+                      <select
+                        aria-label="Choose time slot"
+                        value={selectedTimeSlot}
+                        onChange={(e) => {
+                          audio.playClick();
+                          onTimeSlotChange(e.target.value as SeekerTimeSlotFilter);
+                        }}
+                        className="w-full min-h-[44px] px-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-xs font-semibold text-[#0B1230]"
+                      >
+                        {SEEKER_TIME_SLOTS.map((slot) => (
+                          <option key={slot.id} value={slot.id}>
+                            {slot.id === "all" ? "Any time slot" : slot.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <p className="text-[11px] text-[#475569]">
+                      Rates cover <strong>companion time only</strong> (court/venue charges separate).
+                    </p>
+                    <motion.button
                       type="button"
-                      onClick={() => {
-                        audio.playClick();
-                        onCityChange("all");
-                        onHubChange("all");
-                        onTimeSlotChange("all");
-                      }}
-                      className="text-xs font-bold text-[#0A2EB8] hover:underline cursor-pointer"
+                      whileTap={{ scale: 0.94 }}
+                      onClick={() => setFiltersOpen(false)}
+                      className="min-h-[40px] px-5 rounded-full bg-[#0A2EB8] text-white text-xs font-extrabold cursor-pointer shrink-0"
                     >
-                      Reset all
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="block">
-                    <span className="text-[11px] font-bold text-[#475569] flex items-center gap-1 mb-1">
-                      <MapPin className="w-3 h-3 text-[#0A2EB8]" />
-                      <span>Meetup Hub / Public Spot</span>
-                    </span>
-                    <select
-                      aria-label="Choose meetup spot"
-                      value={selectedHub}
-                      onChange={(e) => {
-                        audio.playClick();
-                        onHubChange(e.target.value);
-                      }}
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-xs font-semibold text-[#0B1230]"
-                    >
-                      <option value="all">Any public spot</option>
-                      {hubOptions.map((h) => (
-                        <option key={h} value={h}>
-                          {h}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="block">
-                    <span className="text-[11px] font-bold text-[#475569] flex items-center gap-1 mb-1">
-                      <Calendar className="w-3 h-3 text-[#0A2EB8]" />
-                      <span>Preferred Time Slot</span>
-                    </span>
-                    <select
-                      aria-label="Choose time slot"
-                      value={selectedTimeSlot}
-                      onChange={(e) => {
-                        audio.playClick();
-                        onTimeSlotChange(e.target.value as SeekerTimeSlotFilter);
-                      }}
-                      className="w-full min-h-[44px] px-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-xs font-semibold text-[#0B1230]"
-                    >
-                      {SEEKER_TIME_SLOTS.map((slot) => (
-                        <option key={slot.id} value={slot.id}>
-                          {slot.id === "all" ? "Any time slot" : slot.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <p className="text-[11px] text-[#475569]">
-                    Rates cover <strong>companion time only</strong> (court/venue charges separate).
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setFiltersOpen(false)}
-                    className="min-h-[40px] px-5 rounded-full bg-[#0A2EB8] text-white text-xs font-extrabold cursor-pointer shrink-0"
-                  >
-                    Apply
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
+                      Apply
+                    </motion.button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
         </div>
       </section>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-8 space-y-9 sm:space-y-14">
-        {showNotifs && (
-          <section aria-label="Notifications">
-            <NotificationsCenter
-              notifications={notifications}
-              title="Notifications"
-            />
-          </section>
-        )}
+        <AnimatePresence>
+          {showNotifs && (
+            <motion.section
+              initial={{ opacity: 0, y: -12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -10, scale: 0.98 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+              aria-label="Notifications"
+            >
+              <NotificationsCenter
+                notifications={notifications}
+                title="Notifications"
+              />
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         {/* 2. UPCOMING BOOKING (SHOWN ONLY WHEN ONE EXISTS) */}
         {(upcomingBooking || pendingRequest) && (
@@ -595,23 +629,33 @@ export default function SeekerHomeTab({
             {POPULAR_HANGOUT_CATEGORIES.map((cat) => {
               const active = discoveryCategory === cat.id;
               return (
-                <button
+                <motion.button
                   key={cat.id}
                   type="button"
+                  whileTap={{ scale: 0.94 }}
                   onClick={() => {
                     audio.playClick();
                     onDiscoveryCategoryChange(cat.id);
                   }}
                   aria-pressed={active}
-                  className={`min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                  className={`relative min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors overflow-hidden ${
                     active
-                      ? "bg-[#0B1230] text-white"
+                      ? "text-white"
                       : "bg-white text-[#475569] border border-[#0B1230]/10 hover:text-[#0B1230]"
                   }`}
                 >
-                  <span aria-hidden="true">{cat.emoji}</span>
-                  <span>{cat.shortLabel}</span>
-                </button>
+                  {active && (
+                    <motion.span
+                      layoutId="seekerCatActivePill"
+                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 bg-[#0B1230] rounded-full"
+                    />
+                  )}
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    <span aria-hidden="true">{cat.emoji}</span>
+                    <span>{cat.shortLabel}</span>
+                  </span>
+                </motion.button>
               );
             })}
           </div>
@@ -631,29 +675,35 @@ export default function SeekerHomeTab({
               </span>
               {recommendedPartners.length > 1 && (
                 <div className="hidden sm:inline-flex items-center gap-1.5">
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.9 }}
                     onClick={() => scrollExperiences("left")}
                     aria-label="Scroll matching experiences left"
                     className="w-8 h-8 rounded-full bg-white border border-[#0A2EB8]/15 hover:border-[#0A2EB8] text-[#0A2EB8] flex items-center justify-center cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <button
+                  </motion.button>
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.9 }}
                     onClick={() => scrollExperiences("right")}
                     aria-label="Scroll matching experiences right"
                     className="w-8 h-8 rounded-full bg-white border border-[#0A2EB8]/15 hover:border-[#0A2EB8] text-[#0A2EB8] flex items-center justify-center cursor-pointer"
                   >
                     <ChevronRight className="w-4 h-4" />
-                  </button>
+                  </motion.button>
                 </div>
               )}
             </div>
           </div>
 
           {recommendedPartners.length === 0 ? (
-            <div className="bg-white border border-[#0B1230]/10 rounded-3xl p-10 text-center space-y-3">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-white border border-[#0B1230]/10 rounded-3xl p-10 text-center space-y-3"
+            >
               <Sparkles className="w-6 h-6 text-[#0A2EB8] mx-auto" />
               <p className="font-display text-base font-bold text-[#0B1230]">
                 No experiences match &ldquo;{searchQuery || activeCategoryObj.label}&rdquo; with those location/slot filters.
@@ -671,18 +721,27 @@ export default function SeekerHomeTab({
               >
                 Reset filters
               </button>
-            </div>
+            </motion.div>
           ) : (
             <div
               ref={experiencesRailRef}
               className="flex flex-nowrap gap-3.5 sm:gap-5 overflow-x-auto snap-x snap-mandatory pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-none touch-pan-x"
             >
-              {recommendedPartners.map((p) => {
+              {recommendedPartners.map((p, idx) => {
                 const imgBroken = failedImgs[p.key];
                 return (
-                  <div
+                  <motion.div
                     key={p.key}
-                    className="group w-[268px] sm:w-[304px] shrink-0 snap-start bg-white border border-[#0B1230]/8 rounded-3xl overflow-hidden hover:border-[#0A2EB8]/35 hover:shadow-md transition-all flex flex-col"
+                    initial={{ opacity: 0, x: 16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{
+                      duration: 0.3,
+                      delay: Math.min(idx * 0.04, 0.24),
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    whileHover={{ y: -6, scale: 1.015 }}
+                    whileTap={{ scale: 0.985 }}
+                    className="hh-card-sheen group w-[268px] sm:w-[304px] shrink-0 snap-start bg-white border border-[#0B1230]/8 rounded-3xl overflow-hidden hover:border-[#3DAAFC]/60 hover:shadow-[0_22px_44px_-16px_rgba(10,46,184,0.28)] transition-colors flex flex-col"
                   >
                     {/* Pure Experience Photo (Zero overlays / pills) */}
                     <button
@@ -719,12 +778,21 @@ export default function SeekerHomeTab({
                           <span className="font-semibold text-[#0A2EB8] truncate">
                             {p.subtitle} · {p.city}
                           </span>
-                          <span className="font-display text-xs sm:text-sm font-extrabold text-[#0B1230] tabular-nums shrink-0 whitespace-nowrap">
-                            Starts from ₹{p.priceInr}{" "}
-                            <span className="text-[11px] font-semibold text-[#64748B]">
-                              / {selectedDurationMinutes === 30 ? "30 min" : activeDurationCompactLabel}
-                            </span>
-                          </span>
+                          <AnimatePresence mode="popLayout" initial={false}>
+                            <motion.span
+                              key={p.priceInr}
+                              initial={{ opacity: 0, y: -4, scale: 0.95 }}
+                              animate={{ opacity: 1, y: 0, scale: 1 }}
+                              exit={{ opacity: 0, y: 4, scale: 0.95 }}
+                              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                              className="font-display text-xs sm:text-sm font-extrabold text-[#0B1230] tabular-nums shrink-0 whitespace-nowrap"
+                            >
+                              Starts from ₹{p.priceInr}{" "}
+                              <span className="text-[11px] font-semibold text-[#64748B]">
+                                / {selectedDurationMinutes === 30 ? "30 min" : activeDurationCompactLabel}
+                              </span>
+                            </motion.span>
+                          </AnimatePresence>
                         </div>
 
                         <button
@@ -755,7 +823,7 @@ export default function SeekerHomeTab({
                           className="text-xs font-extrabold text-[#0A2EB8] hover:text-[#011C92] inline-flex items-center gap-1 cursor-pointer min-h-[36px]"
                         >
                           <span>Profiles &amp; reviews</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                         </button>
 
                         <div className="flex items-center gap-2 text-xs text-[#475569] tabular-nums">
@@ -781,16 +849,22 @@ export default function SeekerHomeTab({
                         </div>
                       </div>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
           )}
         </section>
 
-        {/* 4. QUIET BLUE LIGHT SPOTLIGHT */}
-        <section className="rounded-3xl bg-[#011C92] text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-          <div className="flex items-center gap-4">
+        {/* 4. FUTURISTIC BLUE LIGHT SPOTLIGHT */}
+        <motion.section
+          initial={{ opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.35 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="hh-holo-beam rounded-3xl bg-gradient-to-br from-[#011C92] via-[#0421A3] to-[#01146B] text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6 shadow-[0_20px_48px_-18px_rgba(1,28,146,0.55)] relative overflow-hidden"
+        >
+          <div className="flex items-center gap-4 relative z-10">
             <BlueLightBeacon state="active" size="md" />
             <div className="space-y-1">
               <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
@@ -802,18 +876,20 @@ export default function SeekerHomeTab({
             </div>
           </div>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.95 }}
             onClick={() => {
               audio.playClick();
               onGoToBlueLight();
             }}
-            className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+            className="relative z-10 min-h-[44px] px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-[0_6px_20px_-6px_rgba(255,200,61,0.65)]"
           >
             <Radio className="w-4 h-4" />
             <span>Blue Light</span>
-          </button>
-        </section>
+          </motion.button>
+        </motion.section>
 
         {/* 5. NEARBY SPOTS & MAP */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
@@ -830,9 +906,11 @@ export default function SeekerHomeTab({
 
             <div className="divide-y divide-[#0B1230]/6">
               {nearbyExperiences.map((exp) => (
-                <button
+                <motion.button
                   key={exp.key}
                   type="button"
+                  whileHover={{ x: 3 }}
+                  whileTap={{ scale: 0.99 }}
                   onClick={() => {
                     audio.playClick();
                     onSelectPartner(exp);
@@ -850,7 +928,7 @@ export default function SeekerHomeTab({
                   <span className="text-xs font-bold text-[#0A2EB8] tabular-nums shrink-0">
                     Starts from ₹{exp.priceInr}/{selectedDurationMinutes === 30 ? "30 min" : activeDurationCompactLabel} →
                   </span>
-                </button>
+                </motion.button>
               ))}
             </div>
 

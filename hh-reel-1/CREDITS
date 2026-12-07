@@ -1,0 +1,19 @@
+Happy Hangouts · Reel 1 — "One street, one Sunday" (Isometric People Scene)
+
+IMAGES, FOOTAGE, MODELS
+- None. The street, café, court, hub, people and every mark are drawn in code (engine.js, kit.js, film.js).
+  No photographs, no AI-generated images, no 3D models.
+- engine.js and kit.js are adapted from the Lemo-Opuscar library's Isometric People Scene style
+  (github.com/lemomo-ai/lemo-opuscar). Check that library's licence before commercial use.
+
+FONTS
+- Newsreader (Production Type), SIL Open Font License 1.1 — fonts/OFL-Newsreader.txt (files from the @fontsource-variable/newsreader package).
+
+VOICE
+- vo_scratch.wav: a TTS guide track supplied by the founder. To be replaced by the founder's own recording.
+
+MUSIC & SOUND
+- Score composed for this film and rendered with sampled instruments:
+  Piano: "Salamander Grand Piano V3" by Alexander Holm, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+  Samples (CC0): VS Chamber Orchestra: Community Edition (Versilian Studios), Versilian Community Sample Library (Versilian Studios)
+- Foley synthesised in code (audio.py).

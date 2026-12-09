@@ -42,6 +42,7 @@ import {
   handleFirestoreError,
 } from "../lib/firebase";
 import { UserProfile, useAuth } from "../contexts/AuthContext";
+import SocialStudioPanel from "./SocialStudioPanel";
 import {
   BookingRecord,
   BookingStatus,
@@ -117,6 +118,7 @@ type AdminTab =
   | "moderation"
   | "categories"
   | "notifications"
+  | "social"
   | "logs";
 
 export default function AdminPortal({
@@ -1069,6 +1071,7 @@ export default function AdminPortal({
                 },
                 { id: "categories", label: `Categories (${categories.length})` },
                 { id: "notifications", label: "Broadcasts" },
+                { id: "social", label: "Social Studio" },
                 { id: "logs", label: `Logs (${adminLogs.length})` },
               ].map((t) => (
                 <button
@@ -2625,6 +2628,8 @@ export default function AdminPortal({
             )}
 
             {/* TAB 8: IMMUTABLE ADMIN LOGS & POLICY RULES */}
+            {tab === "social" && <SocialStudioPanel />}
+
             {tab === "logs" && (
               <div className="space-y-6">
                 <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">

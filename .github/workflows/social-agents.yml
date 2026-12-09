@@ -1,0 +1,50 @@
+name: Social media agents
+
+on:
+  schedule:
+    # Sundays 09:47 IST: drafts for the coming week are waiting in Admin > Social Studio.
+    - cron: "17 4 * * 0"
+  workflow_dispatch:
+    inputs:
+      brief:
+        description: "Optional request for this run (e.g. 'Push partner sign-ups for photographers')"
+        required: false
+        default: ""
+      ig:
+        description: "Instagram posts to plan"
+        required: false
+        default: "4"
+      shorts:
+        description: "YouTube Shorts to plan"
+        required: false
+        default: "3"
+
+concurrency:
+  group: social-agents
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Run agents
+        run: npx tsx social-agents/run.ts --ig "$IG_COUNT" --shorts "$SHORTS_COUNT"
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          SOCIAL_TEXT_MODEL: ${{ vars.SOCIAL_TEXT_MODEL }}
+          SOCIAL_IMAGE_MODEL: ${{ vars.SOCIAL_IMAGE_MODEL }}
+          SOCIAL_BRIEF: ${{ github.event.inputs.brief }}
+          IG_COUNT: ${{ github.event.inputs.ig || vars.SOCIAL_IG_PER_WEEK || '4' }}
+          SHORTS_COUNT: ${{ github.event.inputs.shorts || vars.SOCIAL_SHORTS_PER_WEEK || '3' }}

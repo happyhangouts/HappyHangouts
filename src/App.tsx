@@ -46,6 +46,7 @@ import AdminPortal from "./components/AdminPortal";
 import { SafeCheckInPage } from "./pages/SafeCheckInPage";
 import { ActivityDetailPage, PartnerPublicProfilePage } from "./pages/PublicSharePages";
 import { FEATURED_PROFILES } from "./data/featuredProfiles";
+import { getExperiencePhoto, getExperiencePhotoAlt } from "./utils/experiencePhotos";
 import PartnerPortal from "./components/PartnerPortal";
 import SeekerBookingsModal from "./components/SeekerBookingsModal";
 import ReportExperienceModal from "./components/ReportExperienceModal";
@@ -119,6 +120,7 @@ import {
   getPartnerRateRange,
   getPartnerRatesForCategory,
   getTierPriceForMinutes,
+  resolveCategoryFromText,
 } from "./lib/partners";
 import AuthPage from "./pages/AuthPage";
 import SeekerWorkspacePage from "./pages/SeekerWorkspacePage";
@@ -704,29 +706,45 @@ function MarketplaceHome() {
     return map;
   }, [publishedReviews]);
 
-  // Unified experience list: Live Approved Partner experiences + Curated NCR experiences
-  // Leads strictly with Experience, Goals & Hobbies — NEVER partner profile photos before acceptance.
-  const unifiedPartners: UnifiedPartnerCardItem[] = useMemo(() => {
-    const discoveryCoreCats = getDiscoveryCoreCategories(discoveryCategory);
-
+  const mergedApprovedPartners = useMemo(() => {
     const liveIds = new Set(approvedPartners.map((p) => p.partnerId));
-    const mergedPartners: PartnerProfileRecord[] = [
+    return [
       ...approvedPartners,
       ...FEATURED_PROFILES.filter((fp) => !liveIds.has(fp.partnerId)),
     ];
+  }, [approvedPartners]);
 
-    const liveItems: UnifiedPartnerCardItem[] = mergedPartners
-      .filter((p) => {
-        if (selectedCity !== "all" && p.city !== selectedCity) return false;
-        if (womenOnlyFilter && !p.womenOnlyEligible) return false;
-        return true;
-      })
-      .map((p) => {
+  // Unified experience list: Live Approved Partner experiences (one card per distinct experience,
+  // each with its own unique photograph) — NEVER partner profile photos before acceptance.
+  const unifiedPartners: UnifiedPartnerCardItem[] = useMemo(() => {
+    const discoveryCoreCats = getDiscoveryCoreCategories(discoveryCategory);
+    const usedPhotos = new Set<string>();
+
+    const liveItems: UnifiedPartnerCardItem[] = [];
+    for (const p of mergedApprovedPartners) {
+      if (selectedCity !== "all" && p.city !== selectedCity) continue;
+      if (womenOnlyFilter && !p.womenOnlyEligible) continue;
+
+      const partnerSlots = slotsByPartnerMap[p.partnerId] || [];
+      const openCount = partnerSlots.length;
+      const matchingSlotKeys: SeekerTimeSlotFilter[] = Array.from(
+        new Set<SeekerTimeSlotFilter>(
+          partnerSlots.flatMap((s) => inferSlotKeysFromTime(s.startTime, s.dayOfWeek))
+        )
+      );
+      const rateRange = getPartnerRateRange(p);
+      const activitiesList =
+        p.activities.length > 0 ? p.activities : ["Hangout Session"];
+
+      for (let idx = 0; idx < activitiesList.length; idx += 1) {
+        const activityTitle = activitiesList[idx];
+        const inferredCat = resolveCategoryFromText(activityTitle, p.categoryIds);
         const matchedDiscoveryCat =
           discoveryCoreCats.length > 0
-            ? discoveryCoreCats.find((c) => p.categoryIds?.includes(c))
+            ? discoveryCoreCats.find((c) => c === inferredCat || p.categoryIds?.includes(c))
             : undefined;
         const matchedAct = (
+          inferredCat ||
           matchedDiscoveryCat ||
           p.categoryIds?.[0] ||
           "running"
@@ -736,44 +754,24 @@ function MarketplaceHome() {
           COMPANIONS.find((c) => c.act === matchedAct && c.city === p.city) ||
           COMPANIONS.find((c) => c.act === matchedAct) ||
           COMPANIONS[0];
-        const partnerSlots = slotsByPartnerMap[p.partnerId] || [];
-        const openCount = partnerSlots.length;
-        const matchingSlotKeys: SeekerTimeSlotFilter[] = Array.from(
-          new Set<SeekerTimeSlotFilter>(
-            partnerSlots.flatMap((s) => inferSlotKeysFromTime(s.startTime, s.dayOfWeek))
-          )
-        );
-        const expTitle =
-          p.activities.length > 0
-            ? p.activities.slice(0, 2).join(" & ")
-            : templateExp?.experienceTitle || fallbackMeta.title;
 
-        const rateRange = getPartnerRateRange(p);
-        const specificRates = matchedDiscoveryCat
-          ? getPartnerRatesForCategory(p, matchedDiscoveryCat)
-          : rateRange.hasVaryingInterestRates
-          ? {
-              pricing30mInr: rateRange.min30m,
-              pricing1hInr: rateRange.min1h,
-              pricing2hInr: rateRange.min2h,
-              pricing3hInr: rateRange.min3h,
-            }
-          : getPartnerRatesForCategory(p, matchedAct);
-
+        const specificRates = getPartnerRatesForCategory(p, matchedAct);
         const displayPrice = getTierPriceForMinutes(
           specificRates,
           durationKeyToMinutes(selectedDuration)
         );
+        const slugPart = activityTitle
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "") || String(idx);
+        const uniquePhoto = getExperiencePhoto(activityTitle, matchedAct, usedPhotos);
 
-        return {
+        liveItems.push({
           kind: "live" as const,
-          key: `live:${p.partnerId}`,
+          key: `live:${p.partnerId}:${slugPart}`,
           name: p.displayName,
-          experienceTitle: expTitle,
-          subtitle:
-            templateExp?.categoryLabel ||
-            p.activities[0] ||
-            fallbackMeta.categoryLabel,
+          experienceTitle: activityTitle,
+          subtitle: fallbackMeta.categoryLabel || activityTitle,
           city: p.city,
           hub: p.hubs[0] || p.city,
           hubs: p.hubs,
@@ -796,15 +794,16 @@ function MarketplaceHome() {
             label: entry.label,
             hourlyInr: entry.rates.pricing1hInr,
           })),
-          experiencePhotoUrl: templateExp?.interestPhoto || fallbackMeta.photo,
+          experiencePhotoUrl: uniquePhoto,
           womenOnlyEligible: p.womenOnlyEligible,
           act: matchedAct,
           partnerRecord: p,
-        };
-      });
+        });
+      }
+    }
 
     const livePartnerNames = new Set(
-      approvedPartners.map((p) => p.displayName.trim().toLowerCase())
+      mergedApprovedPartners.map((p) => p.displayName.trim().toLowerCase())
     );
 
     const curatedItems: UnifiedPartnerCardItem[] = COMPANIONS.filter((c) => {
@@ -854,7 +853,7 @@ function MarketplaceHome() {
 
     return [...liveItems, ...curatedItems];
   }, [
-    approvedPartners,
+    mergedApprovedPartners,
     slotsByPartnerMap,
     reviewsCountByPartner,
     selectedCity,
@@ -922,7 +921,7 @@ function MarketplaceHome() {
         COMPANIONS.find((c) => c.act === matchedAct) ||
         COMPANIONS[0];
       setPickerExperience({
-        id: `live_exp_${item.partnerRecord.partnerId}`,
+        id: `live_exp_${item.key}`,
         name: item.name,
         womenCaptainName: item.name,
         experienceTitle: item.experienceTitle,
@@ -938,8 +937,8 @@ function MarketplaceHome() {
         vibeText: item.bio,
         goals: item.goals,
         hobbies: item.skills.length > 0 ? item.skills : templateExp?.hobbies || [],
-        interestPhoto: item.experiencePhotoUrl || fallbackMeta.photo,
-        interestPhotoAlt: templateExp?.interestPhotoAlt || fallbackMeta.photoAlt,
+        interestPhoto: item.experiencePhotoUrl || getExperiencePhoto(item.experienceTitle, matchedAct),
+        interestPhotoAlt: getExperiencePhotoAlt(item.experienceTitle),
         partnerPhoto: "",
         partnerPhotoAlt: item.name,
         bgColor: templateExp?.bgColor || fallbackMeta.bgColor,
@@ -2501,7 +2500,7 @@ function MarketplaceHome() {
       <ExperiencePartnerPickerModal
         experience={pickerExperience}
         allExperiences={COMPANIONS}
-        approvedPartners={approvedPartners}
+        approvedPartners={mergedApprovedPartners}
         openSlots={openAvailabilitySlots}
         publishedReviews={publishedReviews}
         selectedDuration={selectedDuration}

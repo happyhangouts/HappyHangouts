@@ -161,7 +161,8 @@ export default function SeekerHomeTab({
     });
   }, [partners, discoveryCategory, selectedHub, selectedTimeSlot, searchQuery]);
 
-  const recommendedPartners = filteredPartners.slice(0, 12);
+  const recommendedPartners =
+    discoveryCategory === "all" ? filteredPartners : filteredPartners.slice(0, 12);
   const nearbyExperiences = filteredPartners.slice(0, 3);
 
   const selectedDurationMinutes = durationKeyToMinutes(selectedDuration);
@@ -637,6 +638,13 @@ export default function SeekerHomeTab({
                   onClick={() => {
                     audio.playClick();
                     onDiscoveryCategoryChange(cat.id);
+                    if (cat.id === "all") {
+                      onSearchQueryChange("");
+                      onCityChange("all");
+                      onHubChange("all");
+                      onTimeSlotChange("all");
+                      if (womenOnlyFilter) onWomenOnlyToggle();
+                    }
                   }}
                   aria-pressed={active}
                   className={`relative min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors overflow-hidden ${
@@ -667,7 +675,7 @@ export default function SeekerHomeTab({
                 Matching Experiences
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                One rate per 30 min · Total shown before booking · GST inclusion: [TO CONFIRM]
+                {recommendedPartners.length > 0 ? `${recommendedPartners.length} experience${recommendedPartners.length === 1 ? "" : "s"} · ` : ""}One rate per 30 min · Total shown before booking · GST inclusion: [TO CONFIRM]
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">

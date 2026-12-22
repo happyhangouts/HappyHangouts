@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Link2, Loader2, MapPin, ShieldCheck, Sparkles } from "lucide-react";
-import { doc, getDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { db } from "../lib/firebase";
 import { PartnerProfileRecord } from "../lib/partners";
-import { findFeaturedProfileById } from "../data/featuredProfiles";
+import { FEATURED_PROFILES, findFeaturedProfileById } from "../data/featuredProfiles";
+import { getExperiencePhoto, getExperiencePhotoAlt } from "../utils/experiencePhotos";
 import { SiteFooter } from "../components/SiteFooter";
 import { WaitlistModal } from "../components/WaitlistModal";
 
@@ -91,6 +92,7 @@ function useCopyCurrentUrl() {
 export const ActivityDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const [waitlistOpen, setWaitlistOpen] = useState(false);
+  const [matchingPartners, setMatchingPartners] = useState<PartnerProfileRecord[]>([]);
   const { copied, copy } = useCopyCurrentUrl();
   const activity = PUBLIC_ACTIVITIES.find((a) => a.slug === slug);
 
@@ -99,6 +101,43 @@ export const ActivityDetailPage: React.FC = () => {
       document.title = `${activity.label} in Gurugram and Delhi — Happy Hangouts`;
     }
   }, [activity]);
+
+  useEffect(() => {
+    let active = true;
+    if (!slug) {
+      setMatchingPartners([]);
+      return;
+    }
+    const fallbackMatches = FEATURED_PROFILES.filter(
+      (p) => p.isActive && p.verificationStatus === "approved" && p.categoryIds.includes(slug)
+    );
+    setMatchingPartners(fallbackMatches);
+
+    const q = query(
+      collection(db, "partner_profiles"),
+      where("verificationStatus", "==", "approved"),
+      where("isActive", "==", true)
+    );
+    getDocs(q)
+      .then((snap) => {
+        if (!active) return;
+        const liveMatches = snap.docs
+          .map((d) => ({ ...(d.data() as PartnerProfileRecord), partnerId: d.id }))
+          .filter((p) => Array.isArray(p.categoryIds) && p.categoryIds.includes(slug));
+        const liveIds = new Set(liveMatches.map((p) => p.partnerId));
+        setMatchingPartners([
+          ...liveMatches,
+          ...fallbackMatches.filter((fp) => !liveIds.has(fp.partnerId)),
+        ]);
+      })
+      .catch(() => {
+        // Keep featured fallback matches
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [slug]);
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-slate-900">
@@ -164,6 +203,14 @@ export const ActivityDetailPage: React.FC = () => {
               </p>
             </div>
 
+            <div className="rounded-3xl overflow-hidden border border-slate-200 aspect-[16/9] sm:aspect-[21/9] bg-slate-100">
+              <img
+                src={getExperiencePhoto(activity.label, activity.slug)}
+                alt={getExperiencePhotoAlt(activity.label)}
+                className="w-full h-full object-cover"
+              />
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-5 space-y-2">
                 <p className="text-xs font-extrabold uppercase tracking-wider text-[#0021A5]">
@@ -194,6 +241,45 @@ export const ActivityDetailPage: React.FC = () => {
                 </ul>
               </div>
             </div>
+
+            {matchingPartners.length > 0 && (
+              <section className="space-y-3">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-[#0021A5]">
+                  Available Hangout Partners
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {matchingPartners.map((partner) => (
+                    <Link
+                      key={partner.partnerId}
+                      to={`/partners/${encodeURIComponent(partner.partnerId)}`}
+                      className="rounded-2xl border border-[#0021A5]/15 bg-white hover:border-[#0021A5] p-5 space-y-2.5 transition-colors block"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h2 className="font-display text-lg font-extrabold text-[#0021A5]">
+                            {partner.displayName}
+                          </h2>
+                          <p className="text-xs text-slate-600">
+                            {partner.city} · {partner.hubs.slice(0, 2).join(", ")}
+                          </p>
+                        </div>
+                        <span className="font-display text-sm font-extrabold text-slate-900 tabular-nums shrink-0">
+                          ₹{partner.pricing30mInr} / 30 min
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#0021A5] shrink-0" />
+                        <span>Photo hidden until accepted</span>
+                      </p>
+                      <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#0021A5]">
+                        <span>View profile</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
 
             <div className="rounded-3xl bg-[#0021A5] text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">

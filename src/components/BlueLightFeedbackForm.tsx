@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, RefreshCw, Sparkles } from "lucide-react";
 import { BookingRecord } from "../lib/bookings";
 import {
   submitBookingReview,
@@ -9,6 +9,7 @@ import { audio } from "../utils/audio";
 import {
   BLUE_LIGHT_TIERS,
   BlueLightOrbs,
+  buildStoryExamples,
   getBlueLightTier,
 } from "./BlueLightRatingScale";
 
@@ -37,6 +38,7 @@ export default function BlueLightFeedbackForm({
   const [hoveredLight, setHoveredLight] = useState<1 | 2 | 3 | 4 | 5 | null>(null);
   const [selectedVibes, setSelectedVibes] = useState<string[]>([]);
   const [comment, setComment] = useState("");
+  const [exampleVariant, setExampleVariant] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [done, setDone] = useState(alreadySubmitted);
@@ -52,6 +54,19 @@ export default function BlueLightFeedbackForm({
   const vibeOptions = isPartner
     ? committedTier.partnerVibes
     : committedTier.seekerVibes;
+
+  const storyExamples = useMemo(
+    () =>
+      buildStoryExamples({
+        level: blueLights,
+        selectedVibes,
+        peerName: peerDisplayName,
+        experienceTitle: booking.experienceTitle,
+        role: isPartner ? "partner" : "seeker",
+        variant: exampleVariant,
+      }),
+    [blueLights, selectedVibes, peerDisplayName, booking.experienceTitle, isPartner, exampleVariant]
+  );
 
   const handleSelectLight = (level: 1 | 2 | 3 | 4 | 5) => {
     audio.playClick();
@@ -272,27 +287,76 @@ export default function BlueLightFeedbackForm({
         </div>
       </div>
 
-      {/* Expressive Comment Box */}
-      <label className="block space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-[#0B1230]">
-            Your Story / Comment *
-          </span>
-          <span className="text-[11px] text-[#64748B] tabular-nums">
-            {comment.length}/500
-          </span>
+      {/* Expressive Comment Box + Smart Tap-to-Use Examples */}
+      <div className="space-y-2.5">
+        <label className="block space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-[#0B1230]">
+              Your Story / Comment *
+            </span>
+            <span className="text-[11px] text-[#64748B] tabular-nums">
+              {comment.length}/500
+            </span>
+          </div>
+          <textarea
+            required={selectedVibes.length === 0}
+            minLength={selectedVibes.length > 0 ? 0 : 3}
+            maxLength={500}
+            rows={compact ? 2 : 3}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder={storyExamples[0] || committedTier.placeholder}
+            className="w-full text-xs rounded-2xl border border-[#0A2EB8]/20 bg-[#F9FBFF] px-3.5 py-2.5 focus:outline-none focus:border-[#0A2EB8]"
+          />
+        </label>
+
+        <div className="rounded-2xl bg-[#F3F7FF] border border-[#0A2EB8]/12 p-3 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-[#0021A5] inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#3BACFD]" />
+              <span>
+                {selectedVibes.length > 0
+                  ? "Examples matching your vibe (tap to use):"
+                  : "Not sure what to write? Tap an example:"}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                audio.playClick();
+                setExampleVariant((v) => v + 1);
+              }}
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0A2EB8] hover:text-[#0021A5] cursor-pointer shrink-0"
+              aria-label="Show another wording"
+            >
+              <RefreshCw className="w-3 h-3" />
+              <span>Shuffle</span>
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {storyExamples.map((sample, idx) => {
+              const isSelected = comment.trim() === sample.trim();
+              return (
+                <button
+                  key={`${blueLights}-${selectedVibes.join("|")}-${idx}-${exampleVariant}`}
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setComment(sample.slice(0, 500));
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-[11px] leading-relaxed border transition-all cursor-pointer ${
+                    isSelected
+                      ? "bg-[#0021A5] text-white border-[#0021A5] font-semibold"
+                      : "bg-white text-slate-700 border-[#0A2EB8]/12 hover:border-[#3BACFD] hover:text-[#0021A5]"
+                  }`}
+                >
+                  &ldquo;{sample}&rdquo;
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <textarea
-          required={selectedVibes.length === 0}
-          minLength={selectedVibes.length > 0 ? 0 : 3}
-          maxLength={500}
-          rows={compact ? 2 : 3}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          placeholder={committedTier.placeholder}
-          className="w-full text-xs rounded-2xl border border-[#0A2EB8]/20 bg-[#F9FBFF] px-3.5 py-2.5 focus:outline-none focus:border-[#0A2EB8]"
-        />
-      </label>
+      </div>
 
       {errorMsg && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 flex items-center gap-2">

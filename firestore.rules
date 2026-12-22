@@ -1784,6 +1784,24 @@ service cloud.firestore {
             && existing().status in ['AWAITING_CODES', 'PARTIAL_VERIFICATION', 'ACTIVE_BLUE_LIGHT', 'END_REQUESTED']
             && isValidHangoutLegIntegrity(request.auth.uid)
             && isValidHangoutBlueLightGate()
+          ) ||
+          (
+            (existing().seekerUid == request.auth.uid || existing().partnerUid == request.auth.uid)
+            && existing().status in ['AWAITING_CODES', 'PARTIAL_VERIFICATION', 'ACTIVE_BLUE_LIGHT', 'END_REQUESTED']
+            && incoming().status == 'COMPLETED'
+            && incoming().blueLightActive == false
+            && incoming().seekerConfirmedEnd == true
+            && incoming().partnerConfirmedEnd == true
+            && 'endedAtMs' in incoming()
+            && incoming().seekerVerified == existing().seekerVerified
+            && incoming().partnerVerified == existing().partnerVerified
+            && incoming().seekerLocationShared == existing().seekerLocationShared
+            && incoming().partnerLocationShared == existing().partnerLocationShared
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'blueLightActive', 'seekerConfirmedEnd', 'partnerConfirmedEnd',
+              'seekerEndProof', 'partnerEndProof', 'endedAtMs', 'endRequestedBy',
+              'bluePointsAwarded', 'updatedAt'
+            ])
           )
         );
 

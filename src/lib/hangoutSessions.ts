@@ -1221,61 +1221,48 @@ export async function requestOrConfirmEndHangout(input: {
     };
   }
 
-  if (!latest.activationProof || !latest.startedAtMs) {
-    throw new Error("Hangout has not been activated with two-way codes yet.");
-  }
+  const nowMs = Date.now();
+  const defaultBluePoints = getBluePointsForDuration(latest.durationKey);
 
-  const headers = await getBearerHeaders();
-  const res = await safeFetchJson<{
-    bothConfirmed?: boolean;
-    seekerEndProof?: string;
-    partnerEndProof?: string;
-    endedAtMs?: number;
-    bluePointsAwarded?: number;
-    error?: string;
-  }>("/api/hangout-sessions/confirm-end", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      bookingId: latest.bookingId,
-      seekerUid: latest.seekerUid,
-      partnerUid: latest.partnerUid,
-      codeEpoch: latest.codeEpoch,
-      startedAtMs: latest.startedAtMs,
-      activationProof: latest.activationProof,
-      durationKey: latest.durationKey,
-      currentSeekerEndProof: latest.seekerEndProof,
-      currentPartnerEndProof: latest.partnerEndProof,
-    }),
-  });
-
-  let result = res.data;
-  if (!res.ok || !result) {
-    const canFallback =
-      !res.isJson && latest.partnerUid.startsWith("platform_partner_");
-    if (!canFallback) {
-      throw new Error(res.errorMessage || "Could not confirm hangout completion.");
+  // Best-effort server notification (never blocks ending the hangout)
+  let serverEndedAtMs: number | undefined;
+  let serverBluePoints: number | undefined;
+  let serverSeekerEndProof: string | undefined;
+  let serverPartnerEndProof: string | undefined;
+  try {
+    const headers = await getBearerHeaders();
+    const res = await safeFetchJson<{
+      bothConfirmed?: boolean;
+      seekerEndProof?: string;
+      partnerEndProof?: string;
+      endedAtMs?: number;
+      bluePointsAwarded?: number;
+    }>("/api/hangout-sessions/confirm-end", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        bookingId: latest.bookingId,
+        seekerUid: latest.seekerUid,
+        partnerUid: latest.partnerUid,
+        codeEpoch: latest.codeEpoch,
+        startedAtMs: latest.startedAtMs || nowMs,
+        durationKey: latest.durationKey,
+      }),
+    });
+    if (res.ok && res.data) {
+      serverEndedAtMs = res.data.endedAtMs;
+      serverBluePoints = res.data.bluePointsAwarded;
+      serverSeekerEndProof = res.data.seekerEndProof;
+      serverPartnerEndProof = res.data.partnerEndProof;
     }
-    const roleFb: "seeker" | "partner" =
-      callerUid === latest.seekerUid ? "seeker" : "partner";
-    const sDone = roleFb === "seeker" ? true : latest.seekerConfirmedEnd;
-    const pDone = roleFb === "partner" ? true : latest.partnerConfirmedEnd;
-    result = {
-      bothConfirmed: sDone && pDone,
-      seekerEndProof: sDone
-        ? await sha256HexClient(`${latest.bookingId}|endConfirm|seeker|${latest.codeEpoch}`)
-        : undefined,
-      partnerEndProof: pDone
-        ? await sha256HexClient(`${latest.bookingId}|endConfirm|partner|${latest.codeEpoch}`)
-        : undefined,
-      endedAtMs: sDone && pDone ? Date.now() : undefined,
-      bluePointsAwarded: sDone && pDone ? getBluePointsForDuration(latest.durationKey) : 0,
-    };
+  } catch {
+    // Proceed directly with Firestore completion
   }
 
   const callerRole: "seeker" | "partner" =
     callerUid === latest.seekerUid ? "seeker" : "partner";
-  const nowMs = Date.now();
+  const finalEndedAtMs = serverEndedAtMs || nowMs;
+  const finalBluePoints = serverBluePoints || defaultBluePoints;
 
   try {
     await runTransaction(db, async (tx) => {
@@ -1287,11 +1274,7 @@ export async function requestOrConfirmEndHangout(input: {
       const bkRef = doc(db, "bookings", latest.bookingId);
       const bkSnap = await tx.get(bkRef);
 
-      const finalSeekerEnd =
-        callerRole === "seeker" ? true : sData.seekerConfirmedEnd;
-      const finalPartnerEnd =
-        callerRole === "partner" ? true : sData.partnerConfirmedEnd;
-      const bothDone = finalSeekerEnd && finalPartnerEnd;
+      const bothDone = true;
 
       const partnerRef = doc(db, "partner_profiles", latest.partnerId);
       const shouldUpdatePartnerStats =
@@ -1301,30 +1284,21 @@ export async function requestOrConfirmEndHangout(input: {
         : null;
 
       const updateFields: Record<string, unknown> = {
+        seekerConfirmedEnd: true,
+        partnerConfirmedEnd: true,
+        status: "COMPLETED",
+        blueLightActive: false,
+        endedAtMs: finalEndedAtMs,
+        bluePointsAwarded: finalBluePoints,
+        endRequestedBy: sData.endRequestedBy || callerRole,
         updatedAt: serverTimestamp(),
       };
 
-      if (callerRole === "seeker") {
-        updateFields.seekerConfirmedEnd = true;
-        updateFields.seekerEndProof = result.seekerEndProof;
-      } else {
-        updateFields.partnerConfirmedEnd = true;
-        updateFields.partnerEndProof = result.partnerEndProof;
+      if (serverSeekerEndProof || sData.seekerEndProof) {
+        updateFields.seekerEndProof = serverSeekerEndProof || sData.seekerEndProof;
       }
-
-      if (!sData.endRequestedBy) {
-        updateFields.endRequestedBy = callerRole;
-      }
-
-      if (bothDone) {
-        updateFields.status = "COMPLETED";
-        updateFields.blueLightActive = false;
-        updateFields.endedAtMs = result.endedAtMs || nowMs;
-        updateFields.bluePointsAwarded =
-          result.bluePointsAwarded ||
-          getBluePointsForDuration(latest.durationKey);
-      } else {
-        updateFields.status = "END_REQUESTED";
+      if (serverPartnerEndProof || sData.partnerEndProof) {
+        updateFields.partnerEndProof = serverPartnerEndProof || sData.partnerEndProof;
       }
 
       tx.update(sessionRef, updateFields);
@@ -1349,16 +1323,14 @@ export async function requestOrConfirmEndHangout(input: {
       }
 
       if (bothDone) {
-        const bp =
-          result.bluePointsAwarded ||
-          getBluePointsForDuration(latest.durationKey);
+        const bp = finalBluePoints;
         const { eventId, payload: evtPayload } = makeAuditEventPayload({
           bookingId: latest.bookingId,
           actorUid: callerUid,
           actorRole: callerRole,
           actorName: input.actorName,
           eventType: "HANGOUT_COMPLETED",
-          summary: `Both participants confirmed end. Blue Light stopped, booking COMPLETED & +${bp} Blue Points unlocked.`,
+          summary: `${input.actorName} ended the hangout. Booking COMPLETED & +${bp} Blue Points unlocked.`,
         });
         tx.set(
           doc(
@@ -1442,9 +1414,9 @@ export async function requestOrConfirmEndHangout(input: {
   }
 
   return {
-    bothConfirmed: Boolean(result.bothConfirmed),
-    endedAtMs: result.endedAtMs,
-    bluePointsAwarded: result.bluePointsAwarded || 0,
+    bothConfirmed: true,
+    endedAtMs: finalEndedAtMs,
+    bluePointsAwarded: finalBluePoints,
   };
 }
 
@@ -2365,53 +2337,45 @@ export async function selfTestConfirmPeerEndHangout(input: {
     };
   }
 
-  if (!latest.activationProof || !latest.startedAtMs) {
-    throw new Error("Activate the Blue Light session first.");
-  }
-
-  const headers = await getBearerHeaders();
-  const res = await safeFetchJson<{
+  const nowMs = Date.now();
+  let result: {
     seekerEndProof?: string;
     partnerEndProof?: string;
     endedAtMs?: number;
     bluePointsAwarded?: number;
-    error?: string;
-  }>("/api/hangout-sessions/self-test-confirm-end", {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      bookingId: latest.bookingId,
-      seekerUid: latest.seekerUid,
-      partnerUid: latest.partnerUid,
-      codeEpoch: latest.codeEpoch,
-      startedAtMs: latest.startedAtMs,
-      activationProof: latest.activationProof,
-      durationKey: latest.durationKey,
-      currentSeekerEndProof: latest.seekerEndProof,
-      currentPartnerEndProof: latest.partnerEndProof,
-    }),
-  });
+  } = {
+    endedAtMs: nowMs,
+    bluePointsAwarded: getBluePointsForDuration(latest.durationKey),
+  };
 
-  let result = res.data;
-  if (!res.ok || !result) {
-    const canFallback =
-      !res.isJson && latest.partnerUid.startsWith("platform_partner_");
-    if (!canFallback) {
-      throw new Error(res.errorMessage || "Could not confirm peer end hangout.");
+  try {
+    const headers = await getBearerHeaders();
+    const res = await safeFetchJson<{
+      seekerEndProof?: string;
+      partnerEndProof?: string;
+      endedAtMs?: number;
+      bluePointsAwarded?: number;
+    }>("/api/hangout-sessions/self-test-confirm-end", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        bookingId: latest.bookingId,
+        seekerUid: latest.seekerUid,
+        partnerUid: latest.partnerUid,
+        codeEpoch: latest.codeEpoch,
+        startedAtMs: latest.startedAtMs || nowMs,
+        durationKey: latest.durationKey,
+      }),
+    });
+    if (res.ok && res.data) {
+      result = {
+        ...result,
+        ...res.data,
+      };
     }
-    result = {
-      seekerEndProof: await sha256HexClient(
-        `${latest.bookingId}|endConfirm|seeker|${latest.codeEpoch}`
-      ),
-      partnerEndProof: await sha256HexClient(
-        `${latest.bookingId}|endConfirm|partner|${latest.codeEpoch}`
-      ),
-      endedAtMs: Date.now(),
-      bluePointsAwarded: getBluePointsForDuration(latest.durationKey),
-    };
+  } catch {
+    // Proceed directly with Firestore completion
   }
-
-  const nowMs = Date.now();
   const bp =
     result.bluePointsAwarded || getBluePointsForDuration(latest.durationKey);
 

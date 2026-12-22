@@ -1061,10 +1061,7 @@ async function startServer() {
         if (
           typeof bookingId !== "string" ||
           typeof seekerUid !== "string" ||
-          typeof partnerUid !== "string" ||
-          typeof codeEpoch !== "string" ||
-          typeof startedAtMs !== "number" ||
-          typeof activationProof !== "string"
+          typeof partnerUid !== "string"
         ) {
           return res.status(400).json({ error: "Invalid end-hangout payload." });
         }
@@ -1077,94 +1074,66 @@ async function startServer() {
             : null;
         if (!callerRole) {
           return res.status(403).json({
-            error: "Only booking participants can confirm hangout completion.",
+            error: "Only booking participants can end this hangout.",
           });
         }
 
-        const expectedActivationProof = signActivationProof(
-          bookingId,
-          startedAtMs,
-          codeEpoch
-        );
-        if (!constantTimeMatch(activationProof, expectedActivationProof)) {
-          return res.status(403).json({
-            error: "Invalid Blue Light session proof. Verify meeting codes first.",
-          });
-        }
-
+        const safeEpoch =
+          typeof codeEpoch === "string" && codeEpoch.length > 0
+            ? codeEpoch
+            : "end_direct";
         const expectedSeekerEndProof = signEndConfirmProof(
           bookingId,
           "seeker",
-          codeEpoch
+          safeEpoch
         );
         const expectedPartnerEndProof = signEndConfirmProof(
           bookingId,
           "partner",
-          codeEpoch
+          safeEpoch
         );
+
+        const nowMs = Date.now();
+        const safeStartedAtMs =
+          typeof startedAtMs === "number" && startedAtMs > 0
+            ? startedAtMs
+            : nowMs;
 
         const state = serverHangoutSessions.get(bookingId) || {
           bookingId,
           seekerUid,
           partnerUid,
-          codeEpoch,
-          expiresAtMs: Date.now() + 86400000,
+          codeEpoch: safeEpoch,
+          expiresAtMs: nowMs + 86400000,
           seekerVerified: true,
           partnerVerified: true,
-          startedAtMs,
+          startedAtMs: safeStartedAtMs,
           seekerConfirmedEnd: false,
           partnerConfirmedEnd: false,
           cancelled: false,
         };
 
-        if (
-          typeof currentSeekerEndProof === "string" &&
-          constantTimeMatch(currentSeekerEndProof, expectedSeekerEndProof)
-        ) {
-          state.seekerConfirmedEnd = true;
-        }
-        if (
-          typeof currentPartnerEndProof === "string" &&
-          constantTimeMatch(currentPartnerEndProof, expectedPartnerEndProof)
-        ) {
-          state.partnerConfirmedEnd = true;
-        }
-
-        if (callerRole === "seeker") {
-          state.seekerConfirmedEnd = true;
-        } else {
-          state.partnerConfirmedEnd = true;
-        }
-
-        const bothConfirmed = state.seekerConfirmedEnd && state.partnerConfirmedEnd;
-        const endedAtMs = bothConfirmed
-          ? state.endedAtMs || Date.now()
-          : undefined;
-        if (endedAtMs) {
-          state.endedAtMs = endedAtMs;
-        }
+        state.seekerConfirmedEnd = true;
+        state.partnerConfirmedEnd = true;
+        const endedAtMs = state.endedAtMs || nowMs;
+        state.endedAtMs = endedAtMs;
         serverHangoutSessions.set(bookingId, state);
 
-        const elapsedSeconds = endedAtMs
-          ? Math.max(1, Math.round((endedAtMs - startedAtMs) / 1000))
-          : 0;
+        const elapsedSeconds = Math.max(
+          1,
+          Math.round((endedAtMs - (state.startedAtMs || safeStartedAtMs)) / 1000)
+        );
 
         return res.json({
           confirmedBy: callerRole,
-          seekerConfirmedEnd: state.seekerConfirmedEnd,
-          partnerConfirmedEnd: state.partnerConfirmedEnd,
-          seekerEndProof: state.seekerConfirmedEnd
-            ? expectedSeekerEndProof
-            : undefined,
-          partnerEndProof: state.partnerConfirmedEnd
-            ? expectedPartnerEndProof
-            : undefined,
-          bothConfirmed,
+          seekerConfirmedEnd: true,
+          partnerConfirmedEnd: true,
+          seekerEndProof: expectedSeekerEndProof,
+          partnerEndProof: expectedPartnerEndProof,
+          bothConfirmed: true,
           endedAtMs,
           elapsedSeconds,
-          bluePointsAwarded: bothConfirmed
-            ? computeBluePointsForDuration(durationKey)
-            : 0,
+          bluePointsAwarded: computeBluePointsForDuration(durationKey),
         });
       } catch (err) {
         console.error("Error in /api/hangout-sessions/confirm-end:", err);
@@ -1354,10 +1323,7 @@ async function startServer() {
         if (
           typeof bookingId !== "string" ||
           typeof seekerUid !== "string" ||
-          typeof partnerUid !== "string" ||
-          typeof codeEpoch !== "string" ||
-          typeof startedAtMs !== "number" ||
-          typeof activationProof !== "string"
+          typeof partnerUid !== "string"
         ) {
           return res.status(400).json({ error: "Invalid self-test end payload." });
         }
@@ -1380,29 +1346,30 @@ async function startServer() {
           });
         }
 
-        const expectedActivationProof = signActivationProof(
-          bookingId,
-          startedAtMs,
-          codeEpoch
-        );
-        if (!constantTimeMatch(activationProof, expectedActivationProof)) {
-          return res.status(403).json({ error: "Invalid Blue Light session proof." });
-        }
+        const safeEpoch =
+          typeof codeEpoch === "string" && codeEpoch.length > 0
+            ? codeEpoch
+            : "end_direct";
+        const expectedSeekerEndProof = signEndConfirmProof(bookingId, "seeker", safeEpoch);
+        const expectedPartnerEndProof = signEndConfirmProof(bookingId, "partner", safeEpoch);
 
-        const expectedSeekerEndProof = signEndConfirmProof(bookingId, "seeker", codeEpoch);
-        const expectedPartnerEndProof = signEndConfirmProof(bookingId, "partner", codeEpoch);
+        const nowMs = Date.now();
+        const safeStartedAtMs =
+          typeof startedAtMs === "number" && startedAtMs > 0
+            ? startedAtMs
+            : nowMs;
 
         const state = serverHangoutSessions.get(bookingId) || {
           bookingId,
           seekerUid,
           partnerUid,
-          codeEpoch,
-          expiresAtMs: Date.now() + 86400000,
+          codeEpoch: safeEpoch,
+          expiresAtMs: nowMs + 86400000,
           seekerVerified: true,
           partnerVerified: true,
-          startedAtMs,
-          seekerConfirmedEnd: false,
-          partnerConfirmedEnd: false,
+          startedAtMs: safeStartedAtMs,
+          seekerConfirmedEnd: true,
+          partnerConfirmedEnd: true,
           cancelled: false,
         };
 

@@ -186,3 +186,172 @@ export function BlueLightOrbs({
     </span>
   );
 }
+
+const VIBE_PHRASE_MAP: Record<string, string> = {
+  // Tier 1
+  "Late arrival": "they arrived later than planned",
+  "Felt rushed": "the session felt a bit rushed",
+  "Awkward energy": "the energy felt awkward at times",
+  "Spot mismatch": "the meetup spot didn't match what we expected",
+  "Poor communication": "updates could have been clearer beforehand",
+  "Last-min changes": "there were last-minute changes to the plan",
+  "Awkward vibe": "the vibe didn't really click",
+  "Tough coordination": "coordinating before meeting was tricky",
+  // Tier 2
+  "Slightly late": "started a little later than scheduled",
+  "Quiet energy": "the conversation stayed pretty quiet",
+  "Short session": "it felt a bit shorter than expected",
+  "Spot was crowded": "the spot was a bit too crowded",
+  "Shorter than planned": "we wrapped up sooner than planned",
+  "Spot hiccup": "there was a small hiccup finding the spot",
+  // Tier 3
+  "Friendly company": "super friendly company",
+  "Right on time": "right on time",
+  "Chill conversation": "easy, chill conversation",
+  "Smooth meetup": "a really smooth meetup",
+  "Respectful & polite": "respectful and polite throughout",
+  "Easygoing vibe": "an easygoing vibe from the start",
+  // Tier 4
+  "Great energy": "great energy throughout",
+  "Warm & respectful": "warm and respectful company",
+  "Zero awkwardness": "zero awkwardness from minute one",
+  "Time flew by": "time literally flew by",
+  "Would hang out again": "would happily hang out again",
+  "Fun company": "genuinely fun company",
+  "Great conversation": "great conversation the whole time",
+  "Super respectful": "super respectful and easy to host",
+  "Effortless energy": "effortless energy the entire time",
+  "Happy to host again": "would happily host again",
+  // Tier 5
+  "Impressive vibe": "an unforgettable, impressive vibe",
+  "Instant comfort": "instant comfort right from hello",
+  "Never checked the clock": "neither of us checked the clock once",
+  "10/10 company": "easily 10/10 company",
+  "Pure good energy": "pure good energy start to finish",
+  "Impressive energy": "impressive energy from start to finish",
+  "Top-tier Seeker": "an awesome, thoughtful guest to hang out with",
+  "Zero clock-watching": "zero clock-watching — just genuine vibes",
+  "Warm & thoughtful": "warm, thoughtful, and super engaging",
+  "10/10 hangout": "easily a 10/10 hangout",
+};
+
+function joinNatural(items: string[]): string {
+  if (items.length === 0) return "";
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
+}
+
+export function buildStoryExamples(input: {
+  level: 1 | 2 | 3 | 4 | 5;
+  selectedVibes: string[];
+  peerName: string;
+  experienceTitle?: string;
+  role: "seeker" | "partner";
+  variant?: number;
+}): string[] {
+  const firstName = (input.peerName || "").trim().split(/\s+/)[0] || (input.role === "partner" ? "them" : "my partner");
+  const activity = (input.experienceTitle || "").trim() || "this hangout";
+  const actLower = activity.length <= 36 ? activity : "our hangout";
+  const vibes = input.selectedVibes.slice(0, 3);
+  const vibePhrases = vibes.map((v) => VIBE_PHRASE_MAP[v] || v.toLowerCase());
+  const vibeSummary = joinNatural(vibePhrases);
+  const shortTags = joinNatural(vibes.map((v) => v.toLowerCase()));
+  const v = Math.abs(input.variant || 0) % 2;
+
+  if (vibes.length > 0) {
+    if (input.level === 1) {
+      return [
+        v === 0
+          ? `Honestly expected more from ${actLower} with ${firstName} — ${vibeSummary}.`
+          : `Sharing honestly about ${actLower}: ${vibeSummary}. Hope it's smoother next time.`,
+        `Not the best experience today (${shortTags}). Clearer coordination would have helped.`,
+        input.role === "partner"
+          ? `Hosting ${firstName} for ${actLower} was tough today because ${vibeSummary}.`
+          : `My ${actLower} with ${firstName} didn't click — ${vibeSummary}.`,
+      ];
+    }
+    if (input.level === 2) {
+      return [
+        v === 0
+          ? `Okayish ${actLower} with ${firstName}, though ${vibeSummary}.`
+          : `Had a few bumps during ${actLower} — ${vibeSummary}.`,
+        `A mixed experience overall (${shortTags}). A slightly better plan next time would make a big difference.`,
+        input.role === "partner"
+          ? `${firstName} was fine to host for ${actLower}, just felt ${vibeSummary}.`
+          : `Met ${firstName} for ${actLower} — polite enough, just that ${vibeSummary}.`,
+      ];
+    }
+    if (input.level === 3) {
+      return [
+        v === 0
+          ? `Nice, relaxed ${actLower} with ${firstName} — ${vibeSummary}.`
+          : `Good meetup with ${firstName} for ${actLower}! Loved the ${shortTags}.`,
+        `Smooth and comfortable hangout overall. Definitely appreciated the ${shortTags}.`,
+        input.role === "partner"
+          ? `Enjoyed hosting ${firstName} for ${actLower} — ${vibeSummary}.`
+          : `Had a pleasant ${actLower} with ${firstName}. ${vibeSummary[0].toUpperCase() + vibeSummary.slice(1)}!`,
+      ];
+    }
+    if (input.level === 4) {
+      return [
+        v === 0
+          ? `Really loved ${actLower} with ${firstName}! ${vibeSummary[0].toUpperCase() + vibeSummary.slice(1)}.`
+          : `Such a bright hangout with ${firstName} — ${vibeSummary}.`,
+        input.role === "partner"
+          ? `Hosting ${firstName} for ${actLower} was a breeze! ${shortTags[0].toUpperCase() + shortTags.slice(1)} made it super fun.`
+          : `Great time at ${actLower} with ${firstName}. ${shortTags[0].toUpperCase() + shortTags.slice(1)} made it really easy to enjoy.`,
+        `Definitely recommend ${firstName} — ${vibeSummary}.`,
+      ];
+    }
+    return [
+      v === 0
+        ? `10/10 ${actLower} with ${firstName}! ${vibeSummary[0].toUpperCase() + vibeSummary.slice(1)} — hands down one of my best hangouts.`
+        : `Full 5/5 Blue Light hangout with ${firstName}! Loved the ${shortTags}.`,
+      input.role === "partner"
+        ? `Absolutely loved hosting ${firstName} for ${actLower} — ${vibeSummary}. Come back anytime!`
+        : `Best ${actLower} I've had in ages! ${firstName} brought ${vibeSummary}.`,
+      `${firstName} nailed it — ${vibeSummary}. Would book again in a heartbeat!`,
+    ];
+  }
+
+  // Fallback customized by level + activity + peer name when no Quick Vibe tag is picked yet
+  const byLevel: Record<1 | 2 | 3 | 4 | 5, string[]> = {
+    1: [
+      `Honestly, ${actLower} with ${firstName} didn't go as planned. Better timing and clarity would help.`,
+      `Not the experience I hoped for during ${actLower} today.`,
+      `Sharing quick feedback so future ${actLower} sessions run much smoother.`,
+    ],
+    2: [
+      `${actLower} with ${firstName} was okay, though it felt a bit flat in parts.`,
+      `A decent start, with room to make the meetup flow better next time.`,
+      `Met ${firstName} for ${actLower} — polite hangout, just could have been smoother.`,
+    ],
+    3: [
+      `Good, easygoing ${actLower} with ${firstName}. Smooth meetup and friendly company!`,
+      `Had a chill time at ${actLower} with ${firstName}. Everything went right on plan.`,
+      input.role === "partner"
+        ? `Pleasant experience hosting ${firstName} for ${actLower} — smooth and respectful.`
+        : `Simple, relaxed hangout with ${firstName}. Would recommend for a casual ${actLower}.`,
+    ],
+    4: [
+      `Really enjoyed ${actLower} with ${firstName}! Great energy and super easy to talk to.`,
+      `Zero awkwardness and great conversation — ${actLower} with ${firstName} flew by.`,
+      input.role === "partner"
+        ? `Loved hosting ${firstName} for ${actLower}. Fun company and really respectful vibe!`
+        : `Bright, fun ${actLower} with ${firstName}. Would happily hang out again!`,
+    ],
+    5: [
+      `10/10 ${actLower} with ${firstName}! Instant comfort, zero awkwardness, and great energy throughout.`,
+      `Easily one of the best hangouts — ${firstName} made ${actLower} feel effortless from minute one.`,
+      input.role === "partner"
+        ? `Hosting ${firstName} for ${actLower} was an absolute joy! 5/5 Blue Light vibes all the way.`
+        : `Pure good vibes with ${firstName}! Already looking forward to the next ${actLower}.`,
+    ],
+  };
+
+  const base = byLevel[input.level];
+  if (v === 1) return [base[1], base[2], base[0]];
+  return base;
+}
+

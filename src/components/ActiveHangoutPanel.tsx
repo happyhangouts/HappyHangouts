@@ -252,12 +252,10 @@ export default function ActiveHangoutPanel({
       if (res.bothConfirmed) {
         audio.playSuccess();
         setStatusMsg(
-          `Hangout Completed! Safe check-in stopped and +${res.bluePointsAwarded} Blue Points awarded.`
+          `Hangout ended! +${res.bluePointsAwarded} Blue Points awarded.`
         );
       } else {
-        setStatusMsg(
-          "Completion recorded — waiting for the other participant to confirm."
-        );
+        setStatusMsg("Hangout ended.");
       }
     } catch (err: any) {
       setErrorMsg(err?.message || "Could not confirm end of hangout.");
@@ -728,9 +726,7 @@ export default function ActiveHangoutPanel({
               ) : (
                 <CheckCircle2 className="w-4 h-4 text-[#19C37D]" />
               )}
-              <span>
-                {peerConfirmedEnd ? "Confirm Hangout Completed" : "End Hangout"}
-              </span>
+              <span>End Hangout</span>
             </button>
           )}
 

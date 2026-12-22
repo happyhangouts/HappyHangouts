@@ -78,16 +78,6 @@ export const DEFAULT_ACTIVITY_CATEGORIES: Omit<ActivityCategoryRecord, "createdA
     sortOrder: 5,
   },
   {
-    categoryId: "events_plusone",
-    name: "Festive & Gala Plus-One",
-    slug: "events_plusone",
-    description: "Warm, articulate companions for weddings, receptions, sangeets, gallery nights, and concerts.",
-    icon: "🎊",
-    baseMinPriceInr: 399,
-    isActive: true,
-    sortOrder: 6,
-  },
-  {
     categoryId: "founder_jam",
     name: "Venture Jam & Idea Lab",
     slug: "founder_jam",
@@ -95,7 +85,7 @@ export const DEFAULT_ACTIVITY_CATEGORIES: Omit<ActivityCategoryRecord, "createdA
     icon: "💡",
     baseMinPriceInr: 279,
     isActive: true,
-    sortOrder: 7,
+    sortOrder: 6,
   },
 ];
 

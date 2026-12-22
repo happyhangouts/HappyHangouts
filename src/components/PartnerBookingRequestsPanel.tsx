@@ -148,7 +148,7 @@ export default function PartnerBookingRequestsPanel({
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="px-2.5 py-1 rounded-md bg-[#F3F7FF] text-[#0A2EB8] font-bold">
-                      {req.durationMinutes} min · ₹{req.proposedPriceInr} (Companion time)
+                      {req.durationMinutes} min · ₹{req.proposedPriceInr} (Partner&apos;s time)
                     </span>
                     <span className="font-mono text-[11px] text-[#475569]">
                       {req.requestId}
@@ -160,7 +160,7 @@ export default function PartnerBookingRequestsPanel({
                       {req.activityTitle}
                     </h5>
                     <p className="text-[11px] text-[#64748B] mt-0.5">
-                      Companion time fee only (court/entry tickets &amp; venue bills paid separately)
+                      Partner&apos;s time only. Tickets, food and court fees are paid separately.
                     </p>
                     {req.womenOnlyRequested && (
                       <p className="text-xs font-bold text-[#011C92] mt-1">
@@ -230,7 +230,7 @@ export default function PartnerBookingRequestsPanel({
                         </label>
                         <label className="block">
                           <span className="text-[11px] font-semibold block mb-1">
-                            Companion Fee (₹)
+                            Partner Fee (₹)
                           </span>
                           <input
                             type="number"

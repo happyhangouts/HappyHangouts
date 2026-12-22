@@ -6,6 +6,8 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Link2,
+  Loader2,
   MapPin,
   ShieldCheck,
   Sparkles,
@@ -76,6 +78,9 @@ export default function PartnerDetailModal({
 
   const [openSlots, setOpenSlots] = useState<PartnerAvailabilitySlotRecord[]>([]);
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState<boolean>(false);
+  const [loadingReviews, setLoadingReviews] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [selectedSlotId, setSelectedSlotId] = useState<string>("");
   const [customDate, setCustomDate] = useState<string>(getTodayIso());
   const [customTime, setCustomTime] = useState<string>("18:00");
@@ -92,8 +97,36 @@ export default function PartnerDetailModal({
   const [submittedRequestId, setSubmittedRequestId] = useState<string | null>(null);
   const [showReviews, setShowReviews] = useState(false);
 
+  // Close reliably on Escape every time the panel is open
   useEffect(() => {
     if (!partner) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [partner, onClose]);
+
+  // Reset all state immediately whenever partner changes or closes so previous profiles never flash
+  useEffect(() => {
+    setOpenSlots([]);
+    setReviews([]);
+    setSelectedSlotId("");
+    setErrorMsg(null);
+    setSubmittedRequestId(null);
+    setShowReviews(false);
+    setCopiedLink(false);
+    setSubmitting(false);
+
+    if (!partner) {
+      setLoadingSlots(false);
+      setLoadingReviews(false);
+      return;
+    }
+
     const initialAct =
       initialDraft?.selectedActivity || partner.activities[0] || "Curated Experience";
     setSelectedActivity(initialAct);
@@ -118,13 +151,15 @@ export default function PartnerDetailModal({
     setCustomDate(initialDraft?.customDate || getTodayIso());
     setCustomTime(initialDraft?.customTime || "18:00");
     setSeekerNote(initialDraft?.seekerNote || "");
-    setErrorMsg(null);
-    setSubmittedRequestId(null);
-    setShowReviews(false);
     setSelectedSlotId(initialDraft?.selectedSlotId || "");
 
+    setLoadingSlots(true);
+    setLoadingReviews(true);
+    let active = true;
     const unsubSlots = subscribePartnerOpenSlots(partner.partnerId, (slots) => {
+      if (!active) return;
       setOpenSlots(slots);
+      setLoadingSlots(false);
       if (slots.length > 0) {
         setSelectedSlotId((prev) =>
           prev && slots.some((s) => s.slotId === prev) ? prev : slots[0].slotId
@@ -133,13 +168,18 @@ export default function PartnerDetailModal({
     });
     const unsubReviews = subscribePartnerPublishedReviews(
       partner.partnerId,
-      (rows) => setReviews(rows)
+      (rows) => {
+        if (!active) return;
+        setReviews(rows);
+        setLoadingReviews(false);
+      }
     );
     return () => {
+      active = false;
       unsubSlots();
       unsubReviews();
     };
-  }, [partner, initialDraft]);
+  }, [partner?.partnerId, initialDraft]);
 
   const activeSlot = useMemo(
     () => openSlots.find((s) => s.slotId === selectedSlotId) || null,
@@ -165,6 +205,13 @@ export default function PartnerDetailModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (partner.uid.startsWith("featured_")) {
+      setErrorMsg(
+        `${partner.displayName}'s profile is being finalized. Check back shortly to book a slot in Gurugram or Delhi.`
+      );
+      return;
+    }
 
     if (!firebaseUser || !userProfile) {
       onRequireAuth({
@@ -221,8 +268,27 @@ export default function PartnerDetailModal({
     }
   };
 
+  const handleCopyProfileLink = async () => {
+    const shareUrl = `${window.location.origin}/partners/${encodeURIComponent(partner.partnerId)}`;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 2000);
+    } catch {
+      setCopiedLink(false);
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${partner.displayName} profile`}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-[#0B1230]/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-6 overflow-y-auto"
+    >
       <div className="bg-white border border-[#0B1230]/10 rounded-t-3xl sm:rounded-3xl max-w-3xl w-full shadow-[0_32px_80px_-24px_rgba(1,28,146,0.5)] overflow-hidden max-h-[92dvh] flex flex-col sm:my-auto text-[#0B1230]">
         {/* Header */}
         <div className="hh-dark-grid text-white px-5 sm:px-8 py-4 sm:py-6 flex items-center justify-between gap-3 border-b border-white/10 shrink-0">
@@ -238,25 +304,38 @@ export default function PartnerDetailModal({
                 <h3 className="font-display text-lg sm:text-xl font-extrabold truncate">
                   {partner.displayName}
                 </h3>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#19C37D] shrink-0">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Verified
-                </span>
+                {!partner.uid.startsWith("featured_") && partner.verificationStatus === "approved" && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#19C37D] shrink-0">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Verified
+                  </span>
+                )}
               </div>
               <p className="text-xs text-white/75 truncate tabular-nums mt-0.5">
-                {partner.city} · ★ {partner.ratingAvg.toFixed(1)} · {partner.completedCount} hangouts · Photo unlocks on accept
+                {partner.city} · We hide photos so people choose by interest, not looks. You&apos;ll see it once your request is accepted.
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
-            aria-label="Close partner details"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyProfileLink}
+              className="h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              aria-label="Copy shareable partner profile link"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{copiedLink ? "Copied" : "Share"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+              aria-label="Close partner details"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
@@ -272,7 +351,7 @@ export default function PartnerDetailModal({
                 </h4>
                 <p className="text-sm text-[#475569] leading-relaxed">
                   Sent to <strong className="text-[#0B1230]">{partner.displayName}</strong>
-                  {activeSlot ? ` for ${activeSlot.date} · ${activeSlot.startTime}` : ""}. Photo unlocks once accepted.
+                  {activeSlot ? ` for ${activeSlot.date} · ${activeSlot.startTime}` : ""}. We hide photos so people choose by interest, not looks. You&apos;ll see it once your request is accepted.
                 </p>
               </div>
               <button
@@ -293,11 +372,25 @@ export default function PartnerDetailModal({
                   </p>
                 )}
 
-                {partner.skills.length > 0 && (
-                  <p className="text-xs font-semibold text-[#011C92]">
-                    {partner.skills.join(" · ")}
-                  </p>
+                {partner.activities.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {partner.activities.map((item) => (
+                      <span
+                        key={item}
+                        className="px-3 py-1 rounded-full bg-[#3BACFD]/15 text-[#0021A5] text-[11px] font-bold"
+                      >
+                        {item}
+                      </span>
+                    ))}
+                  </div>
                 )}
+
+                {partner.skills.length > 0 &&
+                  partner.skills.join("|") !== partner.activities.join("|") && (
+                    <p className="text-xs font-semibold text-[#011C92]">
+                      {partner.skills.join(" · ")}
+                    </p>
+                  )}
               </div>
 
               {/* Click-to-Reveal Ratings & Seeker Reviews (Hidden by Default) */}
@@ -312,13 +405,21 @@ export default function PartnerDetailModal({
                   className="w-full px-5 py-4 flex items-center justify-between gap-4 text-left cursor-pointer hover:bg-[#F3F7FF] rounded-2xl transition-colors"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Star className="w-4 h-4 fill-[#FFC83D] text-[#FFC83D] shrink-0" />
-                    <span className="font-display text-sm font-bold text-[#0B1230] tabular-nums">
-                      {partner.ratingAvg.toFixed(1)} rating
-                    </span>
-                    <span className="text-xs text-[#475569]">
-                      · {reviews.length} verified review{reviews.length === 1 ? "" : "s"}
-                    </span>
+                    {reviews.length > 0 || partner.reviewCount > 0 ? (
+                      <>
+                        <Star className="w-4 h-4 fill-[#3BACFD] text-[#0021A5] shrink-0" />
+                        <span className="font-display text-sm font-bold text-[#0B1230] tabular-nums">
+                          {partner.ratingAvg.toFixed(1)} rating
+                        </span>
+                        <span className="text-xs text-[#475569]">
+                          · {reviews.length || partner.reviewCount} review{(reviews.length || partner.reviewCount) === 1 ? "" : "s"}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="font-display text-sm font-bold text-[#0B1230]">
+                        No reviews yet
+                      </span>
+                    )}
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0A2EB8] shrink-0">
                     <span>{showReviews ? "Hide reviews" : "View reviews"}</span>
@@ -332,7 +433,12 @@ export default function PartnerDetailModal({
 
                 {showReviews && (
                   <div className="px-5 pb-5 pt-2 border-t border-[#0B1230]/8">
-                    {reviews.length === 0 ? (
+                    {loadingReviews ? (
+                      <p className="text-xs text-[#64748B] py-2 inline-flex items-center gap-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#0A2EB8]" />
+                        Loading reviews...
+                      </p>
+                    ) : reviews.length === 0 ? (
                       <p className="text-xs text-[#64748B] py-2">
                         No written reviews yet ({partner.completedCount} completed hangouts). Reviews unlock after a completed session.
                       </p>
@@ -460,7 +566,7 @@ export default function PartnerDetailModal({
                     Duration &amp; Live Partner Charges
                   </span>
                   <p className="text-[11px] text-[#475569] mb-2">
-                    Starts at 30 min minimum (₹{activeTier.pricing30mInr}) set by {partner.displayName} — court fees, entry tickets &amp; café bills are separate.
+                    One rate of ₹{activeTier.pricing30mInr} per 30 min set by {partner.displayName}. Partner&apos;s time only. Tickets, food and court fees are paid separately. GST inclusion: [TO CONFIRM].
                   </p>
                   <DurationUpgradeStepper
                     variant="card"
@@ -468,19 +574,26 @@ export default function PartnerDetailModal({
                     priceInr={selectedPrice}
                     nextIncrementInr={nextIncrementInr}
                     onChange={setDurationMinutes}
-                    subtitle={`30 min min (₹${activeTier.pricing30mInr}) · Tap +30 min to extend time & update fee`}
+                    subtitle={`₹${activeTier.pricing30mInr} per 30 min · Total: ₹${selectedPrice} · GST [TO CONFIRM]`}
                   />
                 </div>
 
                 {/* Live Availability Slot Selector */}
                 <div className="space-y-2">
                   <span className="text-xs font-bold block">
-                    {openSlots.length > 0
+                    {loadingSlots
+                      ? "Loading available slots..."
+                      : openSlots.length > 0
                       ? `Open Availability Slots (${openSlots.length})`
                       : "Preferred Date & Time (Partner reviews in-app)"}
                   </span>
 
-                  {openSlots.length > 0 ? (
+                  {loadingSlots ? (
+                    <div className="p-4 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 flex items-center gap-2 text-xs font-semibold text-[#0A2EB8]">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Loading live slots for {partner.displayName}...</span>
+                    </div>
+                  ) : openSlots.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
                       {openSlots.map((slot) => {
                         const active = selectedSlotId === slot.slotId;
@@ -559,7 +672,16 @@ export default function PartnerDetailModal({
                 <div className="p-3 rounded-xl bg-[#F3F7FF] border border-[#0A2EB8]/15 text-[11px] text-[#0B1230] flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-[#0A2EB8] shrink-0" />
                   <span>
-                    Protected by <strong>Happy Hangouts Blue Light</strong>: both Seeker &amp; Partner swap secret meeting codes in person before starting.
+                    Protected by <strong>Safe check-in</strong>: both participants swap private codes in person at the public venue before starting.
+                  </span>
+                </div>
+
+                <div className="rounded-xl bg-[#0021A5]/[0.04] border border-[#0021A5]/12 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-700">
+                    Total before booking ({durationMinutes} min · ₹{activeTier.pricing30mInr}/30 min)
+                  </span>
+                  <span className="font-extrabold text-[#0021A5] tabular-nums">
+                    ₹{selectedPrice.toLocaleString("en-IN")} <span className="font-medium text-slate-500">· GST [TO CONFIRM]</span>
                   </span>
                 </div>
 
@@ -567,13 +689,13 @@ export default function PartnerDetailModal({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full py-3.5 px-6 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer shadow-sm disabled:opacity-60"
+                    className="w-full py-3.5 px-6 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-sm cursor-pointer shadow-sm disabled:opacity-60"
                   >
                     {submitting
-                      ? "Sending Hire Request..."
+                      ? "Sending Request..."
                       : firebaseUser && userProfile
-                      ? `Hire ${partner.displayName} · ₹${selectedPrice}`
-                      : `Continue to Hire ${partner.displayName} · ₹${selectedPrice} →`}
+                      ? `Request ${partner.displayName} · Total ₹${selectedPrice}`
+                      : `Continue · Total ₹${selectedPrice} →`}
                   </button>
                   {(!firebaseUser || !userProfile) && (
                     <p className="text-[11px] text-center text-[#475569]">

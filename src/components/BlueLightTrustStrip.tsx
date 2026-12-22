@@ -19,17 +19,17 @@ export default function BlueLightTrustStrip({
 }: BlueLightTrustStripProps) {
   const headline =
     audience === "partner"
-      ? "Blue Light Trust — Built for Hangout Partners Too"
+      ? "Safe check-in — Built for Hangout Partners Too"
       : audience === "seeker"
-      ? "Blue Light Trust — Your In-Person Safety Shield"
-      : "Happy Hangouts Blue Light — Mutual Trust for Seekers & Partners";
+      ? "Safe check-in — Your In-Person Safety Shield"
+      : "Safe check-in — Mutual Trust for Seekers & Partners";
 
   const subline =
     audience === "partner"
-      ? "Every booking uses two-way in-person verification. Neither person can start or fake a meetup alone, protecting your safety, attendance log, and instant UPI payout."
+      ? "Both participants verify each other in person with private check-in codes before a hangout starts."
       : audience === "seeker"
-      ? "When you meet your verified Partner in person, both of you swap 6-character codes to turn on the Blue Light—activating live session time, SOS, and mutual completion."
-      : "When Seeker and Partner meet in person, both swap private 6-character codes to switch on the Blue Light—confirming real arrival, SOS safety, and mutual completion for both sides.";
+      ? "When you meet your Hangout Partner in person, both of you swap 6-character codes to check in together at the public venue."
+      : "When Seeker and Hangout Partner meet in person, both swap private 6-character codes to check in together at the public venue.";
 
   return (
     <div
@@ -79,9 +79,9 @@ export default function BlueLightTrustStrip({
         <div className="flex items-start gap-2">
           <Radio className="w-4 h-4 text-[#3DAAFC] shrink-0 mt-0.5" />
           <div>
-            <p className="font-bold text-[#0B1230]">2. Blue Light Turns On</p>
+            <p className="font-bold text-[#0B1230]">2. Safe check-in Starts</p>
             <p className="text-[11px] text-[#475569]">
-              Both screens light up live with elapsed time &amp; 1-tap SOS.
+              Both screens confirm check-in at the public spot. Live SOS alerts: Coming soon.
             </p>
           </div>
         </div>

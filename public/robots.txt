@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /hh-ops-console
 
-Sitemap: https://happyhangouts.in/sitemap.xml
+Sitemap: https://happyhangouts.life/sitemap.xml

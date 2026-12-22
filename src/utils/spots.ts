@@ -79,9 +79,7 @@ export const getSubcategorySpots = (subcategory: string): string[] => {
       return ["Sunder Nursery Lakefront, Delhi", "Okhla Bird Sanctuary trails, Noida", "Leopard Trail Scenic Route, Gurgaon"];
     case "Hidden Cafés":
       return ["The Book Cover Café, Sector 104 Noida", "Savor Cafe, Khan Market Delhi", "Hamoni Golf Cafe, Gurgaon"];
-    case "Need someone to attend a wedding with":
-      return ["The Lodhi, New Delhi", "Taj Mahal Hotel, Delhi", "The Leela, Gurgaon"];
-    case "Looking for a travel companion":
+    case "Book & Reading Club":
       return ["Oxford Bookstore, CP Delhi", "Kunzum Travel Cafe, CP Delhi", "The Reader's Cafe, Noida Sector 18"];
     case "Festival celebrations":
       return ["CyberHub Central Arena, Gurgaon", "The Lodhi, New Delhi", "Noida Stadium Fest Grounds"];

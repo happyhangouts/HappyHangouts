@@ -35,7 +35,6 @@ import {
 } from "firebase/firestore";
 import {
   ADMIN_EMAIL,
-  ADMIN_EMAILS,
   OperationType,
   db,
   formatGoogleAuthError,
@@ -49,6 +48,7 @@ import {
   updateBookingStatus,
 } from "../lib/bookings";
 import { PartnerAvailabilitySlotRecord, PartnerProfileRecord } from "../lib/partners";
+import { GAURAV_SEHRAWAT_PROFILE } from "../data/featuredProfiles";
 import {
   ContentReportRecord,
   REPORT_REASON_LABELS,
@@ -195,6 +195,29 @@ export default function AdminPortal({
   const [broadcastTitle, setBroadcastTitle] = useState("");
   const [broadcastBody, setBroadcastBody] = useState("");
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
+
+  // Quick Create / Publish Partner Profile State
+  const [publishingPartner, setPublishingPartner] = useState(false);
+  const [newPartnerName, setNewPartnerName] = useState(GAURAV_SEHRAWAT_PROFILE.displayName);
+  const [newPartnerSlug, setNewPartnerSlug] = useState(GAURAV_SEHRAWAT_PROFILE.partnerId);
+  const [newPartnerGender, setNewPartnerGender] = useState<"male" | "female" | "other">(
+    GAURAV_SEHRAWAT_PROFILE.gender === "female"
+      ? "female"
+      : GAURAV_SEHRAWAT_PROFILE.gender === "other"
+      ? "other"
+      : "male"
+  );
+  const [newPartnerCity, setNewPartnerCity] = useState<"Gurugram" | "Delhi">(
+    GAURAV_SEHRAWAT_PROFILE.city
+  );
+  const [newPartnerHubs, setNewPartnerHubs] = useState(GAURAV_SEHRAWAT_PROFILE.hubs.join(", "));
+  const [newPartnerInterests, setNewPartnerInterests] = useState(
+    GAURAV_SEHRAWAT_PROFILE.activities.join(", ")
+  );
+  const [newPartnerBio, setNewPartnerBio] = useState(GAURAV_SEHRAWAT_PROFILE.bio || "");
+  const [newPartnerRate30m, setNewPartnerRate30m] = useState(
+    String(GAURAV_SEHRAWAT_PROFILE.pricing30mInr)
+  );
 
   useEffect(() => {
     if ((!embedded && !isOpen) || !firebaseUser || !isAdmin) return;
@@ -514,6 +537,103 @@ export default function AdminPortal({
     }
   };
 
+  const handlePublishPartnerProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser) return;
+    const cleanId = newPartnerSlug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 64);
+    const cleanName = newPartnerName.trim().slice(0, 100);
+    const hubsList = newPartnerHubs
+      .split(",")
+      .map((s) => s.trim().slice(0, 120))
+      .filter((s) => s.length >= 2)
+      .slice(0, 8);
+    const interestsList = newPartnerInterests
+      .split(",")
+      .map((s) => s.trim().slice(0, 140))
+      .filter((s) => s.length >= 2)
+      .slice(0, 10);
+    const rate30 = Math.max(99, Math.min(50000, Math.round(Number(newPartnerRate30m) || 199)));
+
+    if (!cleanId || cleanName.length < 2 || hubsList.length === 0 || interestsList.length === 0) {
+      setAdminNotice("Enter a valid ID, name, at least one hub, and at least one interest.");
+      return;
+    }
+
+    setPublishingPartner(true);
+    try {
+      const targetRef = doc(db, "partner_profiles", cleanId);
+      const existingSnap = await getDoc(targetRef);
+      const lowerInterests = interestsList.join(" ").toLowerCase();
+      const catSet = new Set<string>();
+      if (lowerInterests.includes("startup") || lowerInterests.includes("founder") || lowerInterests.includes("idea")) {
+        catSet.add("founder_jam");
+      }
+      if (lowerInterests.includes("coffee") || lowerInterests.includes("café") || lowerInterests.includes("cafe") || lowerInterests.includes("chess")) {
+        catSet.add("games_cafe");
+      }
+      if (lowerInterests.includes("walk") || lowerInterests.includes("drive") || lowerInterests.includes("hike") || lowerInterests.includes("trail")) {
+        catSet.add("hike");
+      }
+      if (lowerInterests.includes("run")) catSet.add("running");
+      if (lowerInterests.includes("badminton") || lowerInterests.includes("pickleball")) catSet.add("rackets");
+      if (lowerInterests.includes("photo")) catSet.add("photowalk");
+      if (catSet.size === 0) catSet.add("games_cafe");
+
+      const baseFields = {
+        displayName: cleanName,
+        city: newPartnerCity,
+        hubs: hubsList,
+        bio: newPartnerBio.trim().slice(0, 500),
+        categoryIds: Array.from(catSet).slice(0, 8),
+        activities: interestsList,
+        skills: interestsList.map((s) => s.slice(0, 80)),
+        pricing30mInr: rate30,
+        pricing1hInr: rate30 * 2,
+        pricing2hInr: rate30 * 4,
+        pricing3hInr: rate30 * 6,
+        womenOnlyEligible: newPartnerGender === "female",
+        verificationStatus: "approved" as const,
+        isActive: true,
+        updatedAt: serverTimestamp(),
+      };
+
+      if (existingSnap.exists()) {
+        await updateDoc(targetRef, baseFields);
+      } else {
+        await setDoc(targetRef, {
+          partnerId: cleanId,
+          uid: firebaseUser.uid,
+          gender: newPartnerGender,
+          ratingAvg: 0,
+          reviewCount: 0,
+          completedCount: 0,
+          createdAt: serverTimestamp(),
+          ...baseFields,
+        });
+      }
+
+      await logAdminAction({
+        action: existingSnap.exists() ? "UPDATE_PARTNER_PROFILE" : "CREATE_PARTNER_PROFILE",
+        targetCollection: "partner_profiles",
+        targetId: cleanId,
+        details: `Published ${cleanName} (${interestsList.join(", ")}) at ₹${rate30}/30 min`,
+      });
+      audio.playSuccess();
+      setAdminNotice(
+        `Saved ${cleanName} to Firestore (partner_profiles/${cleanId}). Shareable URL: /partners/${cleanId}`
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, `partner_profiles/${cleanId}`);
+    } finally {
+      setPublishingPartner(false);
+    }
+  };
+
   const handleToggleUserKyc = async (u: UserProfile) => {
     audio.playClick();
     const nextVal = !u.kycVerified;
@@ -727,7 +847,7 @@ export default function AdminPortal({
         {/* Top Command Header */}
         <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#3BACFD] text-[#0021A5] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
@@ -757,7 +877,7 @@ export default function AdminPortal({
                 audio.playClick();
                 onClose();
               }}
-              className="px-3.5 sm:px-4 py-2 rounded-full bg-[#FFC83D] text-[#0B1230] hover:bg-[#f5bc2c] text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors min-h-[40px]"
+              className="px-3.5 sm:px-4 py-2 rounded-full bg-[#3BACFD] text-[#0021A5] hover:bg-[#2998ea] text-[11px] sm:text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors min-h-[40px]"
             >
               <X className="w-4 h-4" />
               <span className="sm:hidden">{embedded ? "Back" : "Close"}</span>
@@ -781,19 +901,11 @@ export default function AdminPortal({
               </div>
 
               <h3 className="font-display text-2xl font-bold text-[#0B1230]">
-                {!firebaseUser
-                  ? "Admin Command Center Sign-In"
-                  : !isEmailVerified
-                  ? "Verify Your Email for Admin"
-                  : "Administrator Verification Required"}
+                Sign In
               </h3>
 
               <p className="text-xs sm:text-sm text-[#0B1230]/75 leading-relaxed">
-                {!firebaseUser
-                  ? `Sign in with an authorized Admin account (${ADMIN_EMAILS.join(" or ")}) to track and trace bookings, KYC, live chats, payments, and Guardians.`
-                  : !isEmailVerified
-                  ? `Signed in as ${firebaseUser.email}, but your email is not verified yet. Verify from your inbox link or sign in with Google.`
-                  : `Signed in as ${firebaseUser.email}. Only authorized Admin accounts (${ADMIN_EMAILS.join(" / ")}) or invited Admins can open platform telemetry & KYC.`}
+                Authorised team members only.
               </p>
 
               {authStatus && (
@@ -829,7 +941,7 @@ export default function AdminPortal({
                         setAuthBusy(false);
                       }
                     }}
-                    className="w-full min-h-[48px] py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] disabled:opacity-60 text-[#0B1230] font-extrabold text-sm cursor-pointer"
+                    className="w-full min-h-[48px] py-3 px-5 rounded-full bg-[#3BACFD] hover:bg-[#ffbe26] disabled:opacity-60 text-[#0B1230] font-extrabold text-sm cursor-pointer"
                   >
                     {authBusy ? "Connecting Google..." : "Continue with Google (Admin)"}
                   </button>
@@ -864,7 +976,7 @@ export default function AdminPortal({
                         setAuthBusy(false);
                       }
                     }}
-                    className="w-full min-h-[48px] py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full min-h-[48px] py-3 px-5 rounded-full bg-[#3BACFD] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <RefreshCw className={`w-4 h-4 ${authBusy ? "animate-spin" : ""}`} />
                     <span>I Verified My Email — Refresh</span>
@@ -951,7 +1063,7 @@ export default function AdminPortal({
                       setAuthError(null);
                       setAuthStatus(null);
                     }}
-                    className="w-full min-h-[46px] py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm cursor-pointer"
+                    className="w-full min-h-[46px] py-3 px-5 rounded-full bg-[#3BACFD] hover:bg-[#ffbe26] text-[#0B1230] font-extrabold text-sm cursor-pointer"
                   >
                     Switch to Admin Google Account
                   </button>
@@ -1081,7 +1193,7 @@ export default function AdminPortal({
                   className={`px-3.5 py-2.5 text-xs sm:text-sm font-bold rounded-t-xl border-b-2 whitespace-nowrap cursor-pointer transition-colors min-h-[44px] ${
                     tab === t.id
                       ? t.id === "trace"
-                        ? "border-[#0A2EB8] text-[#011C92] bg-[#FFC83D]/25"
+                        ? "border-[#0A2EB8] text-[#011C92] bg-[#3BACFD]/25"
                         : "border-[#0A2EB8] text-[#0A2EB8] bg-white"
                       : "border-transparent text-[#0B1230]/65 hover:text-[#0B1230]"
                   }`}
@@ -1147,7 +1259,7 @@ export default function AdminPortal({
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                   <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-4">
                     <span className="text-[11px] font-bold text-[#475569]">
-                      Live Blue Light Active
+                      Live Safe check-in Active
                     </span>
                     <p className="font-display text-2xl font-extrabold text-[#0A2EB8] tabular-nums mt-1">
                       {hangoutSessions.filter((s) => s.blueLightActive).length}
@@ -1272,7 +1384,7 @@ export default function AdminPortal({
                                 )}
                                 {typeof al.guardianCount === "number" && (
                                   <span className="px-2 py-0.5 rounded-full bg-[#011C92] text-white font-bold">
-                                    Shared with {al.guardianCount} nearby Blue Light Guardians
+                                    Shared with {al.guardianCount} nearby Safety responders [TO CONFIRM]
                                   </span>
                                 )}
                               </div>
@@ -1568,21 +1680,21 @@ export default function AdminPortal({
                   )}
                 </div>
 
-                {/* Nearby Blue Light Guardian SOS Dispatches */}
+                {/* Nearby Alert Dispatches (Coming soon) */}
                 <div className="bg-white border border-rose-200 rounded-2xl overflow-hidden">
                   <div className="p-4 sm:p-5 border-b border-rose-100 flex items-center justify-between gap-2 bg-rose-50/40">
                     <div>
                       <h3 className="font-display text-base sm:text-lg font-bold text-[#0B1230]">
-                        Nearby Blue Light Guardian SOS Dispatches ({guardianDispatches.length})
+                        Nearby Alert Dispatches — Coming soon ({guardianDispatches.length})
                       </h3>
                       <p className="text-[11px] text-[#475569]">
-                        Live responder notifications dispatched when a participant hits SOS with GPS &amp; contact telemetry.
+                        Not live yet. Internal placeholder view.
                       </p>
                     </div>
                   </div>
                   {guardianDispatches.length === 0 ? (
                     <div className="p-6 text-center text-xs text-[#475569]">
-                      No Guardian SOS dispatches triggered yet.
+                      No dispatches recorded.
                     </div>
                   ) : (
                     <div className="divide-y divide-slate-100">
@@ -1671,7 +1783,7 @@ export default function AdminPortal({
                       onChange={(e) => setCityFilter(e.target.value as any)}
                       className="text-xs font-semibold"
                     >
-                      <option value="all">All NCR Cities</option>
+                      <option value="all">Gurugram and Delhi</option>
                       <option value="Gurugram">Gurugram</option>
                       <option value="Delhi">Delhi</option>
                     </select>
@@ -1960,7 +2072,7 @@ export default function AdminPortal({
                                     <button
                                       type="button"
                                       onClick={() => resolveRefundByAdmin(p, "refund")}
-                                      className="px-2.5 py-1.5 rounded-lg bg-[#FFC83D] text-[#0B1230] font-extrabold text-[11px] cursor-pointer"
+                                      className="px-2.5 py-1.5 rounded-lg bg-[#3BACFD] text-[#0021A5] font-extrabold text-[11px] cursor-pointer"
                                     >
                                       Approve Refund
                                     </button>
@@ -1986,7 +2098,149 @@ export default function AdminPortal({
 
             {/* TAB 3: HANGOUT PARTNERS & KYC APPROVAL */}
             {tab === "partners" && (
-              <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
+              <div className="space-y-4">
+                <form
+                  onSubmit={handlePublishPartnerProfile}
+                  className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5 space-y-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-sm font-extrabold text-[#0021A5]">
+                        Publish Hangout Partner Profile to Firestore
+                      </h3>
+                      <p className="text-[11px] text-[#0B1230]/65">
+                        Creates or updates <code>partner_profiles/{newPartnerSlug || "..."}</code> with zero fake ratings or reviews.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewPartnerName(GAURAV_SEHRAWAT_PROFILE.displayName);
+                        setNewPartnerSlug(GAURAV_SEHRAWAT_PROFILE.partnerId);
+                        setNewPartnerGender("male");
+                        setNewPartnerCity(GAURAV_SEHRAWAT_PROFILE.city);
+                        setNewPartnerHubs(GAURAV_SEHRAWAT_PROFILE.hubs.join(", "));
+                        setNewPartnerInterests(GAURAV_SEHRAWAT_PROFILE.activities.join(", "));
+                        setNewPartnerBio(GAURAV_SEHRAWAT_PROFILE.bio || "");
+                        setNewPartnerRate30m(String(GAURAV_SEHRAWAT_PROFILE.pricing30mInr));
+                      }}
+                      className="px-3 py-1.5 rounded-full bg-[#3BACFD]/15 hover:bg-[#3BACFD]/25 text-[#0021A5] text-[11px] font-bold cursor-pointer"
+                    >
+                      Pre-fill Gaurav Sehrawat
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">Full Name</span>
+                      <input
+                        type="text"
+                        required
+                        value={newPartnerName}
+                        onChange={(e) => setNewPartnerName(e.target.value)}
+                        className="w-full"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">Profile ID / URL slug</span>
+                      <input
+                        type="text"
+                        required
+                        value={newPartnerSlug}
+                        onChange={(e) => setNewPartnerSlug(e.target.value)}
+                        className="w-full font-mono"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">City</span>
+                      <select
+                        value={newPartnerCity}
+                        onChange={(e) => setNewPartnerCity(e.target.value as "Gurugram" | "Delhi")}
+                        className="w-full"
+                      >
+                        <option value="Gurugram">Gurugram</option>
+                        <option value="Delhi">Delhi</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">Rate / 30 min (₹)</span>
+                      <input
+                        type="number"
+                        min={99}
+                        max={50000}
+                        required
+                        value={newPartnerRate30m}
+                        onChange={(e) => setNewPartnerRate30m(e.target.value)}
+                        className="w-full tabular-nums"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">Interests (comma-separated)</span>
+                      <input
+                        type="text"
+                        required
+                        value={newPartnerInterests}
+                        onChange={(e) => setNewPartnerInterests(e.target.value)}
+                        placeholder="Long Drive, Walk & Talk, Coffee, Startup Discussion"
+                        className="w-full"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">Public Meetup Areas (comma-separated)</span>
+                      <input
+                        type="text"
+                        required
+                        value={newPartnerHubs}
+                        onChange={(e) => setNewPartnerHubs(e.target.value)}
+                        placeholder="CyberHub, Sector 29, Connaught Place"
+                        className="w-full"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr] gap-3 text-xs">
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">Gender</span>
+                      <select
+                        value={newPartnerGender}
+                        onChange={(e) => setNewPartnerGender(e.target.value as "male" | "female" | "other")}
+                        className="w-full"
+                      >
+                        <option value="male">Male</option>
+                        <option value="female">Female</option>
+                        <option value="other">Other</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="font-bold text-[#0B1230]">Short Bio</span>
+                      <input
+                        type="text"
+                        maxLength={500}
+                        value={newPartnerBio}
+                        onChange={(e) => setNewPartnerBio(e.target.value)}
+                        className="w-full"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <span className="text-[11px] text-[#0B1230]/60">
+                      Live profile URL: <code>/partners/{newPartnerSlug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_") || "partner"}</code>
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={publishingPartner}
+                      className="min-h-[38px] px-5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                    >
+                      {publishingPartner ? "Publishing..." : "Publish to Firestore"}
+                    </button>
+                  </div>
+                </form>
+
+                <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
                 {partners.length === 0 && canonicalPartners.length === 0 ? (
                   <div className="p-10 text-center text-sm text-[#0B1230]/65">
                     No Hangout Partner applications in Firestore yet.
@@ -2118,6 +2372,7 @@ export default function AdminPortal({
                     </table>
                   </div>
                 )}
+                </div>
               </div>
             )}
 

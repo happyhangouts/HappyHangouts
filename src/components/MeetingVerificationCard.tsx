@@ -300,10 +300,10 @@ export default function MeetingVerificationCard({
             <BlueLightBeacon state="completed" size="sm" />
             <div>
               <p className="text-xs font-extrabold text-[#0B1230]">
-                Blue Light Completed · +{session.bluePointsAwarded || 100} Blue Points
+                Safe check-in Completed · +{session.bluePointsAwarded || 100} Blue Points
               </p>
               <p className="text-[11px] text-[#475569]">
-                Verified in person · Blue Light stopped cleanly
+                Verified in person · Safe check-in stopped cleanly
               </p>
             </div>
           </div>
@@ -354,7 +354,7 @@ export default function MeetingVerificationCard({
                   ? "Disputed · Admin Support Notified"
                   : session.status === "END_REQUESTED"
                   ? "Completion Requested · Confirm End"
-                  : "Blue Light Active · Hangout Started"}
+                  : "Safe check-in Active · Hangout Started"}
               </span>
               <p className="text-sm font-display font-bold truncate">
                 Your Hangout Has Officially Started!
@@ -367,7 +367,7 @@ export default function MeetingVerificationCard({
           <button
             type="button"
             onClick={() => onOpenActiveHangout(session, false)}
-            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Radio className="w-4 h-4" />
             <span>Open Active Hangout</span>
@@ -583,7 +583,7 @@ export default function MeetingVerificationCard({
                     <span>Self-Test Preview Mode</span>
                   </p>
                   <p className="text-[11px] text-amber-900">
-                    Test the full two-piece Happy Key merge &amp; Blue Light flow on your own device.
+                    Test the full two-piece Happy Key merge &amp; Safe check-in flow on your own device.
                   </p>
                 </div>
 
@@ -592,7 +592,7 @@ export default function MeetingVerificationCard({
                     type="button"
                     disabled={selfTestBusy}
                     onClick={handleSelfTestGetPeerCode}
-                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     {selfTestBusy ? (
                       <>

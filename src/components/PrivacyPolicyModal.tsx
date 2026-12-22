@@ -338,7 +338,7 @@ Contact: Data Protection Office, Happy Hangouts (happyhangouts.life@gmail.com | 
                     <p><strong>Entity:</strong> Happy Hangouts Experience Network</p>
                     <p><strong>Contact Email:</strong> happyhangouts.life@gmail.com</p>
                     <p><strong>Official Phone / WhatsApp:</strong> +91 72178 13236</p>
-                    <p><strong>Operating Region:</strong> Delhi, Noida &amp; Gurgaon (Delhi NCR)</p>
+                    <p><strong>Operating Region:</strong> Gurugram and Delhi</p>
                   </div>
                 </div>
               </div>

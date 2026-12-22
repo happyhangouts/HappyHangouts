@@ -263,7 +263,7 @@
 }
 
 .btn:hover {
-  background: #f5bc2c;
+  background: #2998ea;
   transform: translateY(-1px);
   box-shadow: 0 10px 24px -8px rgba(255, 200, 61, 0.55);
 }
@@ -353,7 +353,7 @@
   }
 }
 
-/* Happy Hangouts Blue Light Signature Beacon */
+/* Safe check-in Signature Beacon */
 @keyframes hh-blue-beacon {
   0%, 100% {
     transform: scale(0.96);

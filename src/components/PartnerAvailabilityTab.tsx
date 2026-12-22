@@ -103,7 +103,7 @@ export default function PartnerAvailabilityTab({
         <button
           type="button"
           onClick={onGoToProfile}
-          className="px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-bold text-xs cursor-pointer"
+          className="px-5 py-2.5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-bold text-xs cursor-pointer"
         >
           Open Partner Profile &amp; KYC →
         </button>
@@ -213,7 +213,7 @@ export default function PartnerAvailabilityTab({
         </div>
       )}
 
-      {/* Visual Clickable Weekly Grid */}
+      {/* Your weekly slots */}
       <WeeklyAvailabilityGrid
         partnerId={partnerProfile.partnerId}
         partnerUid={partnerUid}
@@ -373,7 +373,7 @@ export default function PartnerAvailabilityTab({
           <button
             type="submit"
             disabled={busy}
-            className="w-full py-2.5 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer disabled:opacity-60"
+            className="w-full py-2.5 px-5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs cursor-pointer disabled:opacity-60"
           >
             {busy ? "Generating..." : "Generate Upcoming Weekly Slots"}
           </button>

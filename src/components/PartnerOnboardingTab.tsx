@@ -157,7 +157,7 @@ export default function PartnerOnboardingTab({
 
   // Public Profile Fields
   const [displayName, setDisplayName] = useState("");
-  const [gender, setGender] = useState<UserGender>("female");
+  const [gender, setGender] = useState<UserGender | "">("");
   const [city, setCity] = useState<"Gurugram" | "Delhi">("Gurugram");
   const [hubs, setHubs] = useState<string[]>(["Sector 29 Courts"]);
   const [customHub, setCustomHub] = useState("");
@@ -528,6 +528,10 @@ export default function PartnerOnboardingTab({
           setErrorMsg("Enter a public display name (min 2 characters) to continue.");
           return;
         }
+        if (!gender) {
+          setErrorMsg("Please select your gender before continuing.");
+          return;
+        }
         if (bio.trim().length < 20) {
           setErrorMsg("Write a short intro bio (at least 20 characters) — or tap one of the starter prompts!");
           return;
@@ -546,7 +550,7 @@ export default function PartnerOnboardingTab({
         }
         if (pricing1hInr < 199) {
           setErrorMsg(
-            "1 hour companion time rate must be at least ₹199/hr (30-min minimum starts at ₹199+)."
+            "1 hour Hangout Partner rate must be at least ₹199/hr (30-min minimum starts at ₹199+)."
           );
           return;
         }
@@ -565,12 +569,18 @@ export default function PartnerOnboardingTab({
 
   const submitPartnerApplication = async () => {
     if (!firebaseUser) return;
+    if (!gender) {
+      setStepDirection(1 >= step ? 1 : -1);
+      setStep(1);
+      setErrorMsg("Please select your gender before submitting.");
+      return;
+    }
     if (pricingIssues.hasBlockingIssue) {
       setStepDirection(3 >= step ? 1 : -1);
       setStep(3);
       setErrorMsg(
         pricingIssues.tooLow1h
-          ? "Set your 1 hour companion rate to ₹199+ before saving."
+          ? "Set your 1 hour rate to ₹199+ before saving."
           : "Ensure 2 hours ≥ 1 hour and 3 hours ≥ 2 hours before saving."
       );
       return;
@@ -610,6 +620,11 @@ export default function PartnerOnboardingTab({
         existingUserProfile: userProfile,
       });
 
+      window.gtag?.("event", "partner_application_completed", {
+        event_category: "partner",
+        event_label: city,
+        city,
+      });
       audio.playSuccess();
       setNotice(
         result.verificationStatus === "approved"
@@ -638,7 +653,7 @@ export default function PartnerOnboardingTab({
     if (pricingIssues.hasBlockingIssue) {
       setErrorMsg(
         pricingIssues.tooLow1h
-          ? "Set your 1 hour companion rate to ₹199+ before publishing."
+          ? "Set your 1 hour rate to ₹199+ before publishing."
           : "Ensure 2 hours ≥ 1 hour and 3 hours ≥ 2 hours before publishing."
       );
       return;
@@ -765,7 +780,7 @@ export default function PartnerOnboardingTab({
             </span>
           </span>
           <span className="text-[11px] font-bold text-[#108A54]">
-            Photo unlocks on accept
+            We hide photos so people choose by interest, not looks. You&apos;ll see it once your request is accepted.
           </span>
         </div>
       </div>
@@ -865,7 +880,7 @@ export default function PartnerOnboardingTab({
                 <span
                   className={`relative z-10 w-6 h-6 rounded-full text-[11px] font-extrabold flex items-center justify-center shrink-0 tabular-nums ${
                     active
-                      ? "bg-[#FFC83D] text-[#0B1230]"
+                      ? "bg-[#3BACFD] text-[#0021A5]"
                       : done
                       ? "bg-[#19C37D] text-white"
                       : "bg-white border border-[#0A2EB8]/20 text-[#0A2EB8]"
@@ -998,10 +1013,12 @@ export default function PartnerOnboardingTab({
                     Gender Cohort Eligibility *
                   </label>
                   <select
+                    required
                     value={gender}
-                    onChange={(e) => setGender(e.target.value as UserGender)}
+                    onChange={(e) => setGender(e.target.value as UserGender | "")}
                     className="w-full"
                   >
+                    <option value="">Select gender</option>
                     <option value="female">Female (Open + Women-Only Cohorts)</option>
                     <option value="male">Male (Open Cohort)</option>
                     <option value="other">Other (Open Cohort)</option>
@@ -1153,7 +1170,6 @@ export default function PartnerOnboardingTab({
                         { categoryId: "hike", name: "Trails & Hikes", emoji: "🥾" },
                         { categoryId: "games_cafe", name: "Board Games & Coffee", emoji: "♟️" },
                         { categoryId: "photowalk", name: "Photowalks & Art", emoji: "📸" },
-                        { categoryId: "events_plusone", name: "Festive & Gala Plus-One", emoji: "🎊" },
                         { categoryId: "founder_jam", name: "Venture Jam & Ideas", emoji: "💡" },
                       ]
                   ).map((cat) => {
@@ -1309,10 +1325,10 @@ export default function PartnerOnboardingTab({
                 <div>
                   <h4 className="font-display text-lg sm:text-xl font-extrabold text-[#0B1230] flex items-center gap-2">
                     <IndianRupee className="w-5 h-5 text-[#0A2EB8]" />
-                    <span>Set Your Companion Time Rates</span>
+                    <span>Set Your Rate</span>
                   </h4>
                   <p className="text-xs text-[#475569] mt-0.5">
-                    You earn <strong>90% net payout directly via UPI</strong> for your companion time. Court bookings, venue entry tickets &amp; café bills are paid separately at the spot.
+                    You earn <strong>90% net payout directly via UPI</strong>. Partner&apos;s time only. Tickets, food and court fees are paid separately.
                   </p>
                 </div>
 
@@ -1714,7 +1730,7 @@ export default function PartnerOnboardingTab({
                           }}
                           className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer tabular-nums ${
                             active
-                              ? "bg-[#FFC83D] text-[#0B1230]"
+                              ? "bg-[#3BACFD] text-[#0021A5]"
                               : "text-white/80 hover:text-white hover:bg-white/10"
                           }`}
                         >
@@ -1739,7 +1755,7 @@ export default function PartnerOnboardingTab({
                           }}
                           className={`px-2.5 py-1 rounded-md text-[11px] font-bold tabular-nums cursor-pointer transition-colors ${
                             sessionsPerWeekSim === freq
-                              ? "bg-[#FFC83D] text-[#0B1230]"
+                              ? "bg-[#3BACFD] text-[#0021A5]"
                               : "bg-white/10 text-white/80 hover:bg-white/20"
                           }`}
                         >
@@ -1968,7 +1984,7 @@ export default function PartnerOnboardingTab({
                 <button
                   type="submit"
                   disabled={saving || uploadingKyc || uploadingAvatar}
-                  className="min-h-[48px] px-7 py-3 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs sm:text-sm cursor-pointer shadow-md disabled:opacity-60"
+                  className="min-h-[48px] px-7 py-3 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs sm:text-sm cursor-pointer shadow-md disabled:opacity-60"
                 >
                   {saving
                     ? "Saving Partner Application..."
@@ -1996,11 +2012,11 @@ export default function PartnerOnboardingTab({
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#19C37D] shrink-0 mt-0.5" />
-                <span>Two-way Blue Light code check-in at public venues only.</span>
+                <span>Two-way Safe check-in code check-in at public venues only.</span>
               </li>
               <li className="flex items-start gap-2">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[#19C37D] shrink-0 mt-0.5" />
-                <span>Keep 90% of companion fees directly via UPI payouts.</span>
+                <span>Keep 90% of your hangout fees via UPI payouts.</span>
               </li>
             </ul>
           </div>

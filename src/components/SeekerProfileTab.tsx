@@ -66,7 +66,7 @@ export default function SeekerProfileTab({
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [gender, setGender] = useState<UserGender>("female");
+  const [gender, setGender] = useState<UserGender | "">("");
   const [city, setCity] = useState<"Gurugram" | "Delhi">("Gurugram");
   const [preferredHub, setPreferredHub] = useState("Sector 29 Courts");
   const [savingProfile, setSavingProfile] = useState(false);
@@ -85,7 +85,7 @@ export default function SeekerProfileTab({
     if (!userProfile) return;
     setName(userProfile.name || "");
     setPhone(userProfile.phone || "");
-    setGender(userProfile.gender || "female");
+    setGender(userProfile.gender || "");
     setCity(userProfile.city || "Gurugram");
     setPreferredHub(userProfile.preferredHub || "Sector 29 Courts");
     setGovtIdType(userProfile.govtIdType || "Aadhaar");
@@ -97,6 +97,10 @@ export default function SeekerProfileTab({
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser) return;
+    if (!gender) {
+      setProfileMsg("Please select your gender.");
+      return;
+    }
     setProfileMsg(null);
     setSavingProfile(true);
     audio.playClick();
@@ -205,7 +209,7 @@ export default function SeekerProfileTab({
         {isolatedSeekerMode && onSwitchRole ? (
           <div className="rounded-3xl bg-white border border-[#0A2EB8]/15 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-xs text-[#475569]">
-              Want to host activities instead? Switch role anytime — one KYC covers both modes.
+              Want to host activities instead? Apply to become a Hangout Partner.
             </p>
             <button
               type="button"
@@ -225,13 +229,13 @@ export default function SeekerProfileTab({
                 Become a Verified Hangout Partner
               </h2>
               <p className="text-xs text-white/80">
-                Take home 90% per hangout — starting from ₹179 (30m min) to ₹584+ (2h upgrades) with Blue Light safety protection.
+                Take home 90% per hangout — starting from ₹179 (30m min) to ₹584+ (2h upgrades) with Safe check-in protection.
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenPartnerPortal}
-              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer shrink-0"
+              className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs cursor-pointer shrink-0"
             >
               Open Partner Portal →
             </button>
@@ -293,17 +297,6 @@ export default function SeekerProfileTab({
             >
               <Briefcase className="w-3.5 h-3.5" />
               <span>Partner Portal</span>
-            </button>
-          )}
-
-          {isAdmin && onOpenAdminPortal && (
-            <button
-              type="button"
-              onClick={onOpenAdminPortal}
-              className="min-h-[40px] px-4 py-2 rounded-full bg-[#FFC83D] text-[#0B1230] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <LayoutDashboard className="w-3.5 h-3.5" />
-              <span>Admin</span>
             </button>
           )}
 
@@ -397,10 +390,12 @@ export default function SeekerProfileTab({
               <label className="block">
                 <span className="text-xs font-semibold block mb-1">Gender *</span>
                 <select
+                  required
                   value={gender}
-                  onChange={(e) => setGender(e.target.value as UserGender)}
+                  onChange={(e) => setGender(e.target.value as UserGender | "")}
                   className="w-full"
                 >
+                  <option value="">Select gender</option>
                   <option value="female">Female</option>
                   <option value="male">Male</option>
                   <option value="other">Other</option>
@@ -410,7 +405,7 @@ export default function SeekerProfileTab({
 
             <div className="grid grid-cols-2 gap-2.5">
               <label className="block">
-                <span className="text-xs font-semibold block mb-1">NCR City</span>
+                <span className="text-xs font-semibold block mb-1">City</span>
                 <select
                   value={city}
                   onChange={(e) => {
@@ -467,10 +462,10 @@ export default function SeekerProfileTab({
               </h2>
               <p className="text-xs text-[#475569]">
                 {userProfile?.kycVerified
-                  ? "KYC Synced Internally ✓ (Covers Seeker & Partner)"
+                  ? "ID Verified ✓"
                   : userProfile?.govtIdLast4
-                  ? "Submitted · Syncs across Seeker & Partner once approved"
-                  : "Verify ID once — works for both Seeker & Partner"}
+                  ? "Submitted · Pending review"
+                  : "Submit a government ID for verification"}
               </p>
             </div>
           </div>
@@ -479,7 +474,7 @@ export default function SeekerProfileTab({
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-950 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#19C37D] shrink-0" />
               <span>
-                KYC Synced Internally ✓ — Your verification is valid across both Hangout Seeker and Hangout Partner roles.
+                ID Verified ✓ — Your identity check is complete.
               </span>
             </div>
           )}

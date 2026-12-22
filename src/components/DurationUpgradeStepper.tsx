@@ -94,7 +94,7 @@ export default function DurationUpgradeStepper({
           disabled={!canIncrease}
           onClick={() => handleStep(DURATION_STEP_MINUTES)}
           aria-label="Upgrade hangout duration by 30 minutes"
-          className="h-8 px-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-[11px] font-extrabold inline-flex items-center gap-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="h-8 px-2.5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] text-[11px] font-extrabold inline-flex items-center gap-0.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           <Plus className="w-3 h-3 stroke-[2.75]" />
           <span>30m</span>
@@ -129,7 +129,7 @@ export default function DurationUpgradeStepper({
             )}
           </div>
           <p className="text-[11px] text-[#475569] mt-0.5">
-            {subtitle || "30 min minimum · Tap + 30 min to upgrade time & price"}
+            {subtitle || "One rate per 30 min · Total shown before booking · GST: [TO CONFIRM]"}
           </p>
         </div>
 
@@ -143,11 +143,11 @@ export default function DurationUpgradeStepper({
               transition={{ duration: 0.18, ease: EASE_SNAPPY }}
               className="font-display text-lg sm:text-xl font-extrabold text-[#0B1230] leading-none block"
             >
-              ₹{priceInr.toLocaleString("en-IN")}
+              Total: ₹{priceInr.toLocaleString("en-IN")}
             </motion.span>
           </AnimatePresence>
           <span className="text-[10px] font-semibold text-[#64748B]">
-            {blockCount} × 30m slot{blockCount > 1 ? "s" : ""}
+            {blockCount} × 30 min · GST [TO CONFIRM]
           </span>
         </div>
       </div>
@@ -213,10 +213,10 @@ export default function DurationUpgradeStepper({
           onClick={() => handleStep(DURATION_STEP_MINUTES)}
           className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0A2EB8] hover:bg-[#011C92] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors"
         >
-          <Plus className="w-3.5 h-3.5 stroke-[2.75] text-[#FFC83D]" />
+          <Plus className="w-3.5 h-3.5 stroke-[2.75] text-[#3BACFD]" />
           <span>30 min</span>
           {canIncrease && nextIncrementInr && nextIncrementInr > 0 ? (
-            <span className="text-[#FFC83D] font-bold ml-0.5">+₹{nextIncrementInr}</span>
+            <span className="text-[#3BACFD] font-bold ml-0.5">+₹{nextIncrementInr}</span>
           ) : null}
         </motion.button>
       </div>

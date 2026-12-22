@@ -104,8 +104,31 @@ export default function ExperiencePartnerPickerModal({
   const [showFilters, setShowFilters] = useState(false);
   const [expandedCardReviews, setExpandedCardReviews] = useState<Record<string, boolean>>({});
 
+  const [loadingList, setLoadingList] = useState(false);
+
+  // Close reliably on Escape key every time modal is open
   useEffect(() => {
     if (!experience) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [experience, onClose]);
+
+  useEffect(() => {
+    setPreviewCurated(null);
+    setShowPreviewReviews(false);
+    setExpandedCardReviews({});
+    setShowFilters(false);
+    if (!experience) {
+      setLoadingList(false);
+      return;
+    }
+    setLoadingList(true);
     setLocationScope(
       selectedCityDefault === "Gurugram" || selectedCityDefault === "Delhi"
         ? selectedCityDefault
@@ -120,11 +143,10 @@ export default function ExperiencePartnerPickerModal({
     setMinRatingFilter(0);
     setWomenOnlyFilter(womenOnlyDefault);
     setSortBy("reviews");
-    setPreviewCurated(null);
-    setShowPreviewReviews(false);
-    setExpandedCardReviews({});
+    const t = window.setTimeout(() => setLoadingList(false), 180);
+    return () => window.clearTimeout(t);
   }, [
-    experience,
+    experience?.id,
     selectedDuration,
     womenOnlyDefault,
     selectedCityDefault,
@@ -391,6 +413,12 @@ export default function ExperiencePartnerPickerModal({
     <AnimatePresence>
       {experience && (
         <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label={experience.experienceTitle}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -414,14 +442,14 @@ export default function ExperiencePartnerPickerModal({
               className="w-12 h-12 rounded-2xl object-cover border border-white/20 shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-[#FFC83D] truncate">
+              <p className="text-[11px] font-semibold text-[#3BACFD] truncate">
                 {previewCurated
                   ? `${experience.categoryLabel} · ${previewCurated.city}`
                   : `1. ${experience.categoryLabel} · 2. ${
                       hubFilter !== "all"
                         ? hubFilter
                         : activeCityTarget === "all"
-                        ? "NCR"
+                        ? "Gurugram and Delhi"
                         : activeCityTarget
                     } · 3. ${selectedSlotMeta.shortLabel}`}
               </p>
@@ -486,15 +514,15 @@ export default function ExperiencePartnerPickerModal({
                       ? previewCurated.womenCaptainName
                       : previewCurated.name}
                   </h4>
-                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#108A54]">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0021A5]">
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    Govt-ID Verified
+                    Hangout Partner
                   </span>
                 </div>
 
                 <p className="text-xs text-[#64748B] flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-[#0A2EB8] shrink-0" />
-                  <span>Photo unlocks once partner accepts your hire request</span>
+                  <span>We hide photos so people choose by interest, not looks. You&apos;ll see it once your request is accepted.</span>
                 </p>
               </div>
             </div>
@@ -632,13 +660,13 @@ export default function ExperiencePartnerPickerModal({
                       durationKey: chosenDuration,
                     });
                   }}
-                  className="flex-1 sm:flex-none min-h-[48px] py-3.5 px-8 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer shadow-xs transition-colors"
+                  className="flex-1 sm:flex-none min-h-[48px] py-3.5 px-8 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-sm cursor-pointer shadow-xs transition-colors"
                 >
-                  Hire{" "}
+                  Request{" "}
                   {womenOnlyFilter
                     ? previewCurated.womenCaptainName
                     : previewCurated.name}{" "}
-                  · ₹{previewCuratedPrice} →
+                  · Total ₹{previewCuratedPrice} →
                 </motion.button>
               </div>
             </div>
@@ -660,9 +688,9 @@ export default function ExperiencePartnerPickerModal({
                   {locationScope === "matching_city"
                     ? experience.city
                     : locationScope === "all"
-                    ? "All NCR"
+                    ? "Gurugram and Delhi"
                     : locationScope}{" "}
-                  · {chosenDurationLabel} · Companion time only
+                  · {chosenDurationLabel} · Partner&apos;s time only. Tickets, food and court fees are paid separately. GST: [TO CONFIRM].
                 </p>
                 <button
                   type="button"
@@ -699,8 +727,7 @@ export default function ExperiencePartnerPickerModal({
               <div className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
                 {(
                   [
-                    { id: "matching_city", label: experience.city },
-                    { id: "all", label: "All NCR" },
+                    { id: "all", label: "Gurugram and Delhi" },
                     { id: "Gurugram", label: "Gurugram" },
                     { id: "Delhi", label: "Delhi" },
                   ] as { id: LocationScope; label: string }[]
@@ -1110,7 +1137,7 @@ export default function ExperiencePartnerPickerModal({
                               setShowPreviewReviews(false);
                               setPreviewCurated(companion);
                             }}
-                            className="py-2 px-4 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-bold cursor-pointer transition-colors"
+                            className="py-2 px-4 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] text-xs font-bold cursor-pointer transition-colors"
                           >
                             View Profile →
                           </motion.button>
@@ -1129,7 +1156,9 @@ export default function ExperiencePartnerPickerModal({
                     No matching Hangout Partners for that location or time slot.
                   </p>
                   <p className="text-xs text-[#475569]">
-                    Broaden to All NCR or Any Time Slot to compare every verified partner &amp; review.
+                    {loadingList
+                      ? "Loading matching partners..."
+                      : "Broaden to Gurugram and Delhi or Any Time Slot to check again."}
                   </p>
                   <button
                     type="button"
@@ -1144,7 +1173,7 @@ export default function ExperiencePartnerPickerModal({
                     }}
                     className="px-5 py-2 rounded-full bg-[#0A2EB8] text-white text-xs font-bold cursor-pointer"
                   >
-                    Show All Matching NCR Partners
+                    Show Gurugram and Delhi
                   </button>
                 </div>
               )}

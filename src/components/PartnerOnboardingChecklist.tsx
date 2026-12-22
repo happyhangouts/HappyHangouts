@@ -223,7 +223,7 @@ export default function PartnerOnboardingChecklist({
         subChecks: [
           { label: "Govt ID & encrypted doc", done: hasGovtId && (hasKycDocs || kycApproved) },
           { label: "WhatsApp & 90% UPI handle", done: hasUpiAndPhone },
-          { label: "Admin Blue Light verification", done: kycApproved },
+          { label: "Admin Safe check-in verification", done: kycApproved },
         ],
         actionLabel: kycApproved
           ? "Review KYC Details"
@@ -504,7 +504,7 @@ export default function PartnerOnboardingChecklist({
                   isDone
                     ? "bg-[#19C37D]"
                     : m.state === "action_needed"
-                    ? "bg-[#FFC83D]"
+                    ? "bg-[#3BACFD]"
                     : isReview
                     ? "bg-gradient-to-r from-[#0A2EB8] to-[#3DAAFC]"
                     : "bg-[#CBD5E1]"
@@ -584,7 +584,7 @@ export default function PartnerOnboardingChecklist({
                           : isFocused
                           ? "bg-[#011C92] text-[#FFC83D]"
                           : isActionNeeded
-                          ? "bg-[#FFC83D] text-[#0B1230]"
+                          ? "bg-[#3BACFD] text-[#0021A5]"
                           : "bg-white border border-[#0A2EB8]/20 text-[#0A2EB8]"
                       }`}
                     >
@@ -653,7 +653,7 @@ export default function PartnerOnboardingChecklist({
                     derived.kycApproved &&
                     derived.hasExperienceDraft &&
                     !derived.isLivePublished
-                      ? "bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] shadow-xs"
+                      ? "bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] shadow-xs"
                       : isFocused
                       ? "bg-[#0A2EB8] hover:bg-[#011C92] text-white shadow-xs"
                       : "bg-white hover:bg-[#F3F7FF] text-[#0A2EB8] border border-[#0A2EB8]/20"

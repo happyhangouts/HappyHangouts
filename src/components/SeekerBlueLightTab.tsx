@@ -192,15 +192,21 @@ export default function SeekerBlueLightTab({
 
           <div className="space-y-2.5 max-w-md mx-auto">
             <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-white">
-              Happy Hangouts Blue Light
+              Safe check-in
             </h1>
             <p className="text-xs sm:text-sm text-white/80 leading-relaxed">
-              Swap private 6-character codes in person with your partner to verify the meetup and start the live Blue Light.
+              Swap private 6-character codes in person with your Hangout Partner at a public venue to verify the meetup and start Safe check-in.
             </p>
           </div>
 
-          <p className="text-xs font-semibold text-[#FFC83D] tracking-wide">
-            1. Share codes &nbsp;·&nbsp; 2. High-five reveal &nbsp;·&nbsp; 3. Live safety shield
+          <div className="max-w-lg mx-auto text-left rounded-2xl bg-white/10 border border-white/15 p-4 space-y-2 text-xs text-white/90">
+            <p><strong>What triggers an alert:</strong> [TO CONFIRM]</p>
+            <p><strong>Who receives it:</strong> [TO CONFIRM]</p>
+            <p><strong>What they do:</strong> [TO CONFIRM]</p>
+          </div>
+
+          <p className="text-xs font-semibold text-[#3BACFD] tracking-wide">
+            1. Share codes &nbsp;·&nbsp; 2. Check in together &nbsp;·&nbsp; 3. Safe check-in active
           </p>
 
           <div className="flex flex-wrap justify-center gap-3">
@@ -304,7 +310,7 @@ export default function SeekerBlueLightTab({
                 {activeBooking.experienceTitle}
               </h1>
               <p className="text-xs sm:text-sm text-white/80">
-                Swap codes in person with <strong>{activeBooking.partnerName}</strong> to light up the Blue Light
+                Swap codes in person with <strong>{activeBooking.partnerName}</strong> to start Safe check-in
               </p>
             </div>
 
@@ -319,8 +325,8 @@ export default function SeekerBlueLightTab({
                   tone="dark"
                 />
                 <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-[#FFC83D]">
-                    Verified Hangout Partner
+                  <p className="text-[11px] font-bold text-[#3BACFD]">
+                    Hangout Partner
                   </p>
                   <p className="font-display text-base font-extrabold text-white truncate">
                     {activeBooking.partnerName}

@@ -252,7 +252,7 @@ export default function ActiveHangoutPanel({
       if (res.bothConfirmed) {
         audio.playSuccess();
         setStatusMsg(
-          `Hangout Completed! Blue Light stopped and +${res.bluePointsAwarded} Blue Points awarded.`
+          `Hangout Completed! Safe check-in stopped and +${res.bluePointsAwarded} Blue Points awarded.`
         );
       } else {
         setStatusMsg(
@@ -279,7 +279,7 @@ export default function ActiveHangoutPanel({
       });
       audio.playSuccess();
       setStatusMsg(
-        `Hangout Completed! Blue Light stopped and +${res.bluePointsAwarded} Blue Points awarded.`
+        `Hangout Completed! Safe check-in stopped and +${res.bluePointsAwarded} Blue Points awarded.`
       );
     } catch (err: any) {
       setErrorMsg(err?.message || "Could not complete peer end confirmation.");
@@ -314,7 +314,7 @@ export default function ActiveHangoutPanel({
         setSosDetails("");
         setStatusMsg(
           res.guardiansNotifiedCount > 0
-            ? `SOS Alert sent! Your live location & contact details were shared with ${res.guardiansNotifiedCount} nearby Blue Light Guardians in ${res.city}, Safety Admins, and your hangout peer.`
+            ? `SOS Alert sent! Your live location & contact details were shared with ${res.guardiansNotifiedCount} nearby Safety responders [TO CONFIRM] in ${res.city}, Safety Admins, and your hangout peer.`
             : "SOS Alert sent with your location & contact details to Safety Admins and your hangout peer. Call 112 immediately if in immediate danger."
         );
       } catch (err: any) {
@@ -417,7 +417,7 @@ export default function ActiveHangoutPanel({
         </div>
       )}
 
-      {/* Open Review & 1-5 Blue Lights Feedback Section immediately when Hangout Ends */}
+      {/* Open Review & 1-5 Rating Feedback Section immediately when Hangout Ends */}
       {isCompleted && (
         <div
           ref={reviewSectionRef}
@@ -450,7 +450,7 @@ export default function ActiveHangoutPanel({
             compact
             onSubmitted={() =>
               setStatusMsg(
-                "1–5 Blue Lights feedback sent! Thank you for keeping Happy Hangouts glowing."
+                "1–5 Rating feedback sent! Thank you for keeping Happy Hangouts glowing."
               )
             }
             onDoneAction={onClose}
@@ -676,7 +676,7 @@ export default function ActiveHangoutPanel({
             <span>End Hangout Disputed · Admin Support Assigned</span>
           </p>
           <p className="text-amber-900">
-            Reason: {session.disputeReason || "Pending Admin review"}. Blue Light will close automatically once Admin resolves the dispute.
+            Reason: {session.disputeReason || "Pending Admin review"}. Safe check-in will close automatically once Admin resolves the dispute.
           </p>
         </div>
       ) : !isCancelled ? (
@@ -686,7 +686,7 @@ export default function ActiveHangoutPanel({
               <div className="flex items-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin text-amber-700 shrink-0" />
                 <span>
-                  Waiting for {peerName} to confirm ending. Your 1–5 Blue Lights review section will open automatically right after!
+                  Waiting for {peerName} to confirm ending. Your 1–5 Rating review section will open automatically right after!
                 </span>
               </div>
               {canSelfTest && (
@@ -694,7 +694,7 @@ export default function ActiveHangoutPanel({
                   type="button"
                   disabled={selfTestEndBusy}
                   onClick={handleSelfTestPeerEnd}
-                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   {selfTestEndBusy ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -783,7 +783,7 @@ export default function ActiveHangoutPanel({
                 <div className="flex items-center gap-2 font-extrabold text-rose-900">
                   <ShieldCheck className="w-4 h-4 text-rose-600" />
                   <span>
-                    Blue Light Guardians Alerted (
+                    Safety responders [TO CONFIRM] Alerted (
                     {
                       myGuardianDispatches.filter(
                         (d) => d.status === "ACTIVE" || d.status === "RESPONDING"
@@ -800,7 +800,7 @@ export default function ActiveHangoutPanel({
                     try {
                       await markGuardianSosResolvedByReporter(myGuardianDispatches);
                       setStatusMsg(
-                        "Marked your SOS alert safe for nearby Blue Light Guardians."
+                        "Marked your SOS alert safe for nearby Safety responders [TO CONFIRM]."
                       );
                     } finally {
                       setResolvingSosBusy(false);
@@ -812,7 +812,7 @@ export default function ActiveHangoutPanel({
                 </button>
               </div>
               <p className="text-[11px] text-rose-900">
-                Your live location, venue, and verified contact info are active with nearby Blue Light Guardians.
+                Your live location, venue, and verified contact info are active with nearby Safety responders [TO CONFIRM].
               </p>
               <div className="space-y-1.5">
                 {myGuardianDispatches
@@ -846,7 +846,7 @@ export default function ActiveHangoutPanel({
               className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs inline-flex items-center justify-center gap-2 shadow-sm cursor-pointer"
             >
               <ShieldAlert className="w-4 h-4" />
-              <span>SOS · Alert Nearby Blue Light Guardians</span>
+              <span>SOS · Alert Nearby Safety responders [TO CONFIRM]</span>
             </button>
           ) : (
             <form
@@ -869,7 +869,7 @@ export default function ActiveHangoutPanel({
 
               <div className="rounded-xl bg-white border border-rose-200 p-3 text-[11px] text-rose-950 space-y-1">
                 <p className="font-extrabold text-rose-900">
-                  Instantly notifies nearby Blue Light Guardians &amp; Safety Admins
+                  Instantly notifies nearby Safety responders [TO CONFIRM] &amp; Safety Admins
                 </p>
                 <p>
                   Clicking send shares your <strong>live GPS location</strong>,{" "}
@@ -878,7 +878,7 @@ export default function ActiveHangoutPanel({
                   {userProfile?.emergencyContact
                     ? `, and emergency contact (${userProfile.emergencyContact})`
                     : ""}
-                  {" "}with verified nearby Blue Light Guardians so local help can reach you fast.
+                  {" "}with verified nearby Safety responders [TO CONFIRM] so local help can reach you fast.
                 </p>
               </div>
 
@@ -915,7 +915,7 @@ export default function ActiveHangoutPanel({
               >
                 {sosBusy
                   ? "Sharing Location & Alerting Guardians..."
-                  : "Send SOS to Nearby Blue Light Guardians"}
+                  : "Send SOS to Nearby Safety responders [TO CONFIRM]"}
               </button>
             </form>
           )}

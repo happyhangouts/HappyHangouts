@@ -183,7 +183,7 @@ export default function SeekerBookingsTab({
               Your Bookings &amp; Hangout Passes
             </h1>
             <p className="text-xs sm:text-sm text-[#475569] max-w-md mx-auto">
-              Sign in to track upcoming hangouts, active Blue Light sessions, completed experiences, and receipts.
+              Sign in to track upcoming hangouts, active Safe check-in sessions, completed experiences, and receipts.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2.5 pt-1">
@@ -348,7 +348,7 @@ export default function SeekerBookingsTab({
                         <p className="text-xs text-[#475569] truncate">
                           with {partnerName}
                           {!photoUnlocked && req.status === "REQUESTED"
-                            ? " · Photo unlocks on accept"
+                            ? " · We hide photos so people choose by interest, not looks. You'll see it once your request is accepted."
                             : ""}
                         </p>
                       </div>
@@ -359,7 +359,7 @@ export default function SeekerBookingsTab({
                         ₹{finalPrice}
                       </span>
                       <span className="text-[10px] text-[#64748B] block">
-                        Companion time
+                        Hangout Partner time
                       </span>
                     </div>
                   </div>
@@ -410,8 +410,8 @@ export default function SeekerBookingsTab({
                     />
                     <span>
                       {bucket === "cancelled"
-                        ? "Blue Light inactive · Request closed"
-                        : "Blue Light activates in person once confirmed"}
+                        ? "Safe check-in inactive · Request closed"
+                        : "Safe check-in activates in person once confirmed"}
                     </span>
                   </div>
                 </div>
@@ -471,7 +471,7 @@ export default function SeekerBookingsTab({
                       <button
                         type="button"
                         onClick={() => onPayRequest(req)}
-                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <CreditCard className="w-3.5 h-3.5" />
                         <span>Pay ₹{finalPrice} &amp; Confirm</span>
@@ -507,13 +507,13 @@ export default function SeekerBookingsTab({
             const reviewed = reviewedBookingIds.has(b.bookingId);
 
             const blueLightLabel = isActive
-              ? "● Blue Light Active"
+              ? "● Safe check-in Active"
               : isCompleted
-              ? "Blue Light Completed ✓"
+              ? "Safe check-in Completed ✓"
               : isCancelled
-              ? "Blue Light Stopped"
+              ? "Safe check-in Stopped"
               : eligibleForBlueLight
-              ? "Blue Light Ready · Swap Codes"
+              ? "Safe check-in Ready · Swap Codes"
               : "Awaiting Confirmation";
 
             const photoUnlocked = isPartnerPhotoUnlocked(sess?.status || b.status);
@@ -555,7 +555,7 @@ export default function SeekerBookingsTab({
                         >
                           Partner: <strong>{b.partnerName}</strong>
                           {!photoUnlocked && (b.status === "pending" || b.status === "REQUESTED")
-                            ? " · Photo unlocks on accept"
+                            ? " · We hide photos so people choose by interest, not looks. You'll see it once your request is accepted."
                             : ""}
                         </p>
                       </div>
@@ -570,7 +570,7 @@ export default function SeekerBookingsTab({
                           isActive ? "text-white/70" : "text-[#64748B]"
                         }`}
                       >
-                        Companion time
+                        Hangout Partner time
                       </span>
                     </div>
                   </div>
@@ -722,7 +722,7 @@ export default function SeekerBookingsTab({
                           audio.playClick();
                           onAutoAcceptBooking(b);
                         }}
-                        className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         {busyId === b.bookingId ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -742,12 +742,12 @@ export default function SeekerBookingsTab({
                       }}
                       className={`flex-1 min-h-[42px] px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
                         isActive
-                          ? "bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230]"
+                          ? "bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5]"
                           : "bg-[#0A2EB8] hover:bg-[#011C92] text-white"
                       }`}
                     >
                       <Radio className="w-3.5 h-3.5" />
-                      <span>{isActive ? "Open Active Hangout" : "Open Blue Light"}</span>
+                      <span>{isActive ? "Open Active Hangout" : "Open Safe check-in"}</span>
                     </button>
                   )}
 
@@ -761,7 +761,7 @@ export default function SeekerBookingsTab({
                       className="flex-1 min-h-[42px] px-4 py-2 rounded-xl bg-gradient-to-r from-[#0A2EB8] to-[#3DAAFC] hover:from-[#011C92] hover:to-[#0A2EB8] text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <span className="w-2.5 h-2.5 rounded-full bg-white shadow-[0_0_6px_#fff]" />
-                      <span>1–5 Blue Lights</span>
+                      <span>1–5 Rating</span>
                     </button>
                   )}
                 </div>

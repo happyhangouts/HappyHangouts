@@ -173,7 +173,7 @@ export default function HangoutRequestDispatcher({
             className="py-3.5 flex items-baseline justify-between gap-4"
           >
             <dt className="text-xs font-medium text-[#64748B] shrink-0">
-              Companion Time
+              Hangout Partner Time
             </dt>
             <dd className="text-right">
               <span className="font-display font-extrabold text-[#0B1230] tabular-nums block">
@@ -235,7 +235,7 @@ export default function HangoutRequestDispatcher({
                 audio.playClick();
                 onClose();
               }}
-              className="w-full min-h-[48px] py-3 px-6 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer transition-colors shadow-[0_12px_26px_-10px_rgba(255,200,61,0.6)]"
+              className="w-full min-h-[48px] py-3 px-6 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-sm cursor-pointer transition-colors shadow-[0_12px_26px_-10px_rgba(255,200,61,0.6)]"
             >
               Done
             </motion.button>

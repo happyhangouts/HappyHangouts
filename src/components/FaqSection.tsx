@@ -1,14 +1,14 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import {
-  ChevronDown,
-  Search,
-  HelpCircle,
-  Check
-} from "lucide-react";
+import { ChevronDown, Search, HelpCircle } from "lucide-react";
 import { audio } from "../utils/audio";
 
-export type FaqCategory = "security" | "payment" | "cancellation";
+export type FaqCategory =
+  | "pricing"
+  | "safety"
+  | "cancellations"
+  | "payouts"
+  | "partner_rules";
 
 export interface FaqItem {
   id: string;
@@ -16,114 +16,90 @@ export interface FaqItem {
   categoryLabel: string;
   question: string;
   answer: string;
-  highlights: string[];
 }
 
 const FAQ_DATA: FaqItem[] = [
   {
-    id: "sec-id-verification",
-    category: "security",
-    categoryLabel: "Security & Privacy",
-    question: "How are Hangout Seekers and Hangout Partners verified before going live?",
+    id: "pricing-how-it-works",
+    category: "pricing",
+    categoryLabel: "Pricing",
+    question: "How is pricing calculated?",
     answer:
-      "Hangout Seekers get instant verified workspace access after email/phone & Govt-ID verification. Hangout Partner applications undergo Admin KYC verification before their public listing automatically activates in Search & Marketplace. All meetups happen in screened public places across Gurugram and Delhi.",
-    highlights: [
-      "Govt-ID verified accounts & Partners",
-      "Admin KYC approval for Partner listings",
-      "Public cafés, courts & parks only"
-    ]
+      "Each activity uses one rate per 30 minutes. Your total is shown before booking based on the number of 30-minute blocks you pick. Partner's time only. Tickets, food and court fees are paid separately. [TO CONFIRM]",
   },
   {
-    id: "sec-women-only",
-    category: "security",
-    categoryLabel: "Security & Privacy",
-    question: "Can women book any Hangout Partner, or is Women-Only mandatory?",
+    id: "pricing-gst",
+    category: "pricing",
+    categoryLabel: "Pricing",
+    question: "Do listed prices include GST?",
     answer:
-      "Women can freely book any verified Hangout Partner across all experiences—booking Women-Only is completely optional. Whenever preferred, female members can toggle on Women-Only Preference to match exclusively with a Female Hangout Partner.",
-    highlights: [
-      "Women can book any Hangout Partner",
-      "Women-Only preference is optional",
-      "Female Hangout Partners available"
-    ]
+      "Whether listed prices are inclusive of GST or GST is added at checkout is pending final tax confirmation. [TO CONFIRM]",
   },
   {
-    id: "sec-data-privacy",
-    category: "security",
-    categoryLabel: "Security & Privacy",
-    question: "Are my personal photos, phone number, and details kept private?",
+    id: "safety-public-places",
+    category: "safety",
+    categoryLabel: "Safety",
+    question: "How does Safe check-in work at the venue?",
     answer:
-      "Yes. Phone numbers, emails, and private KYC IDs never appear in public browsing. Happy Hangouts leads with verified public hubs and experiences; check-in coordination unlocks privately once your Hangout Partner accepts.",
-    highlights: [
-      "Private phone & KYC protection",
-      "Screened public cafés, parks & courts",
-      "Mutual two-way code check-in"
-    ]
+      "Both participants meet at a public place in Gurugram or Delhi and exchange private codes in person to start Safe check-in. What triggers an alert, who receives it, and what they do are being finalized. [TO CONFIRM]",
   },
   {
-    id: "sec-blue-light",
-    category: "security",
-    categoryLabel: "Security & Privacy",
-    question: "What is the Happy Hangouts Blue Light and how does it protect both people?",
+    id: "safety-verification",
+    category: "safety",
+    categoryLabel: "Safety",
+    question: "How are Hangout Partners verified?",
     answer:
-      "Every confirmed hangout issues separate 6-character meeting codes to the Hangout Seeker and Hangout Partner. When you meet at the public venue, each person enters the other's code. Only when both codes match does the live Blue Light turn on for both screens—logging official start time, enabling 1-tap SOS, and requiring mutual confirmation to end.",
-    highlights: [
-      "Visible to both Seeker & Partner",
-      "One person alone cannot start or end",
-      "Earns +100 Blue Points on completion"
-    ]
+      "Hangout Partners complete identity verification (KYC) and a short call with our team before going live. Exact verification steps and document retention rules are being finalized. [TO CONFIRM]",
   },
   {
-    id: "pay-free-launch",
-    category: "payment",
-    categoryLabel: "Payment",
-    question: "How does hangout pricing work across different interests & partners?",
+    id: "cancellations-seeker",
+    category: "cancellations",
+    categoryLabel: "Cancellations",
+    question: "What is the cancellation and refund policy?",
     answer:
-      "Every activity and verified Hangout Partner sets distinct rates starting from ₹199 for a 30-minute minimum hangout. Seekers can simply tap +30 min to extend duration in 30-minute steps, and both time and companion fees update live. No subscriptions or hidden platform fees, and personal café or court bills stay separate.",
-    highlights: [
-      "30 min minimum starting from ₹199",
-      "Tap +30 min to upgrade time & price live",
-      "Rates vary by interest & Hangout Partner"
-    ]
+      "Cancellation cut-off windows, fee deductions (if any), and refund timelines for Seekers and Hangout Partners are currently being finalized. [TO CONFIRM]",
   },
   {
-    id: "pay-advance-window",
-    category: "payment",
-    categoryLabel: "Payment",
-    question: "How does the automated booking & confirmation process work?",
+    id: "cancellations-no-show",
+    category: "cancellations",
+    categoryLabel: "Cancellations",
+    question: "What happens if a Hangout Partner cancels or does not show up?",
     answer:
-      "Pick a verified Hangout Partner and lock an open availability slot at least 2 hours before start time. Your request routes automatically to the Partner to accept or suggest an alternative time. Once you approve the final terms and verify payment, your booking is confirmed with a Happy Key check-in PIN.",
-    highlights: [
-      "Real-time slot locking (no double-booking)",
-      "Direct in-app Partner acceptance or proposal",
-      "Instant Seeker notifications & PIN check-in"
-    ]
+      "Exact refund amounts, rebooking options, and payout timelines for missed sessions are being finalized. [TO CONFIRM]",
   },
   {
-    id: "cancel-user-policy",
-    category: "cancellation",
-    categoryLabel: "Cancellation & Refund",
-    question: "Can I cancel in the last hour before my hangout?",
+    id: "payouts-schedule",
+    category: "payouts",
+    categoryLabel: "Payouts",
+    question: "How and when do Hangout Partners get paid?",
     answer:
-      "No—cancellations are locked within 1 hour of the hangout start time to respect your Hangout Partner's schedule. Cancel more than 1 hour ahead for a full refund or free reschedule.",
-    highlights: [
-      "You can't cancel in the last hour",
-      "Full refund if cancelled >1 hr prior",
-      "100% refund if partner cancels"
-    ]
+      "Hangout Partners keep 90% and are paid by UPI [within X days] after each completed hangout. Final payout settlement schedule, TDS deductions (if applicable), and minimum payout rules are to be confirmed. [TO CONFIRM]",
   },
   {
-    id: "cancel-refund-timeline",
-    category: "cancellation",
-    categoryLabel: "Cancellation & Refund",
-    question: "How quickly are eligible refunds processed?",
+    id: "partner-rules-allowed",
+    category: "partner_rules",
+    categoryLabel: "What partners can and can't do",
+    question: "What can Hangout Partners do?",
     answer:
-      "Eligible UPI refunds settle within 15–30 minutes (up to 24 hours max). Card refunds reflect in 3–5 business days with confirmation.",
-    highlights: [
-      "UPI refunds in minutes (max 24h)",
-      "Cards in 3–5 business days",
-      "Full partner no-show protection"
-    ]
-  }
+      "Partners can host shared activities such as badminton, running, photo walks, café chess or startup conversations in public places in Gurugram and Delhi, set their own rate per 30 minutes, choose their weekly slots, and decline any request. [TO CONFIRM]",
+  },
+  {
+    id: "partner-rules-not-allowed",
+    category: "partner_rules",
+    categoryLabel: "What partners can and can't do",
+    question: "What can't Hangout Partners do?",
+    answer:
+      "Partners cannot offer dating, romantic, or sexual services, meet in private residences, or move chats and payments off Happy Hangouts. Anyone who breaks these rules is removed. Additional policy details are being finalized. [TO CONFIRM]",
+  },
+];
+
+const CATEGORY_TABS: { id: "all" | FaqCategory; label: string }[] = [
+  { id: "all", label: "All Topics" },
+  { id: "pricing", label: "Pricing" },
+  { id: "safety", label: "Safety" },
+  { id: "cancellations", label: "Cancellations" },
+  { id: "payouts", label: "Payouts" },
+  { id: "partner_rules", label: "Partner rules" },
 ];
 
 interface FaqSectionProps {
@@ -131,7 +107,7 @@ interface FaqSectionProps {
 }
 
 export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
-  const [openId, setOpenId] = useState<string | null>("sec-id-verification");
+  const [openId, setOpenId] = useState<string | null>("pricing-how-it-works");
   const [activeCategory, setActiveCategory] = useState<"all" | FaqCategory>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -152,42 +128,36 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
   });
 
   return (
-    <section id="faq" className="py-16 sm:py-24 bg-[#F3F7FF]/65 border-t border-[#0B1230]/8 text-left">
-      <div className="wrap max-w-4xl space-y-8">
-        {/* Clean Editorial Header */}
+    <section
+      id="faq"
+      className="py-12 sm:py-16 bg-[#0021A5]/[0.03] border-t border-slate-200 text-left"
+    >
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="space-y-2 max-w-xl">
-            <p className="text-xs font-bold tracking-[0.14em] uppercase text-[#0A2EB8]">
+          <div className="space-y-1.5 max-w-xl">
+            <p className="text-[11px] font-extrabold tracking-[0.16em] uppercase text-[#0021A5]">
               Frequently Asked Questions
             </p>
-            <h2
-              className="font-display text-3xl sm:text-4xl font-bold text-[#0B1230] tracking-tight"
-              style={{ textWrap: "balance" }}
-            >
-              Security, payment &amp; refunds
+            <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-[#0021A5] tracking-tight">
+              Pricing, safety, cancellations, payouts &amp; rules
             </h2>
           </div>
 
-          <div className="relative w-full md:w-72 shrink-0">
+          <div className="relative w-full md:w-64 shrink-0">
             <input
               type="text"
               placeholder="Search questions..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#0B1230]/15 rounded-xl focus:outline-none focus:border-[#0A2EB8] text-[#0B1230] placeholder:text-[#475569]/70"
+              className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:border-[#0021A5] text-slate-900 placeholder:text-slate-400"
             />
-            <Search className="w-3.5 h-3.5 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           </div>
         </div>
 
-        {/* Category Filter Segmented Control */}
-        <div className="inline-flex items-center gap-1 p-1 bg-white border border-[#0B1230]/10 rounded-xl overflow-x-auto max-w-full scrollbar-none">
-          {[
-            { id: "all", label: "All Topics" },
-            { id: "security", label: "Security & Privacy" },
-            { id: "payment", label: "Payment & Pricing" },
-            { id: "cancellation", label: "Cancellation & Refund" }
-          ].map((tab) => {
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-1.5 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto scrollbar-none">
+          {CATEGORY_TABS.map((tab) => {
             const isActive = activeCategory === tab.id;
             return (
               <button
@@ -195,12 +165,12 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
                 type="button"
                 onClick={() => {
                   audio.playClick();
-                  setActiveCategory(tab.id as "all" | FaqCategory);
+                  setActiveCategory(tab.id);
                 }}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`px-3 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   isActive
-                    ? "bg-[#0B1230] text-white"
-                    : "text-[#475569] hover:text-[#0B1230] hover:bg-[#F3F7FF]/70"
+                    ? "bg-[#0021A5] text-white"
+                    : "text-slate-600 hover:text-[#0021A5] hover:bg-slate-50"
                 }`}
               >
                 {tab.label}
@@ -209,19 +179,19 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
           })}
         </div>
 
-        {/* Clean Accordion List */}
-        <div className="divide-y divide-[#0B1230]/8 bg-white border border-[#0B1230]/12 rounded-2xl overflow-hidden shadow-[0_8px_30px_-20px_rgba(11,18,48,0.12)]">
+        {/* Accordion */}
+        <div className="divide-y divide-slate-200 bg-white border border-slate-200 rounded-2xl overflow-hidden">
           {filteredFaqs.length === 0 ? (
-            <div className="text-center py-12 space-y-2.5">
-              <HelpCircle className="w-6 h-6 text-[#475569]/60 mx-auto" />
-              <p className="text-sm font-medium text-[#0B1230]">No matching questions</p>
+            <div className="text-center py-10 space-y-2">
+              <HelpCircle className="w-6 h-6 text-slate-400 mx-auto" />
+              <p className="text-sm font-semibold text-slate-800">No matching questions</p>
               <button
                 type="button"
                 onClick={() => {
                   setSearchQuery("");
                   setActiveCategory("all");
                 }}
-                className="text-xs font-semibold text-[#0A2EB8] hover:underline cursor-pointer"
+                className="text-xs font-bold text-[#0021A5] hover:underline cursor-pointer"
               >
                 Show all questions
               </button>
@@ -230,25 +200,25 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
             filteredFaqs.map((faq) => {
               const isOpen = openId === faq.id;
               return (
-                <div key={faq.id} className="transition-colors">
+                <div key={faq.id}>
                   <button
                     type="button"
                     onClick={() => toggleAccordion(faq.id)}
                     aria-expanded={isOpen}
-                    className="w-full px-5 py-4 sm:px-6 sm:py-5 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-[#F8FAFC] transition-colors"
+                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50 transition-colors"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <span className="text-[11px] font-semibold text-[#0A2EB8] block">
+                      <span className="text-[11px] font-bold text-[#0021A5] block">
                         {faq.categoryLabel}
                       </span>
-                      <h3 className="text-sm sm:text-base font-semibold text-[#0B1230] leading-snug">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-snug">
                         {faq.question}
                       </h3>
                     </div>
 
                     <ChevronDown
-                      className={`w-4 h-4 text-[#475569] shrink-0 transition-transform duration-200 ${
-                        isOpen ? "rotate-180 text-[#0A2EB8]" : ""
+                      className={`w-4 h-4 text-slate-500 shrink-0 transition-transform duration-200 ${
+                        isOpen ? "rotate-180 text-[#0021A5]" : ""
                       }`}
                     />
                   </button>
@@ -262,16 +232,8 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
                         transition={{ duration: 0.2, ease: "easeInOut" }}
                         className="overflow-hidden"
                       >
-                        <div className="px-5 pb-5 sm:px-6 sm:pb-6 pt-1 text-sm text-[#475569] leading-relaxed space-y-3">
+                        <div className="px-5 pb-5 pt-1 text-sm text-slate-700 leading-relaxed">
                           <p>{faq.answer}</p>
-                          <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1">
-                            {faq.highlights.map((item, idx) => (
-                              <span key={idx} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0B1230]">
-                                <Check className="w-3.5 h-3.5 text-[#19C37D] shrink-0" />
-                                <span>{item}</span>
-                              </span>
-                            ))}
-                          </div>
                         </div>
                       </motion.div>
                     )}
@@ -282,30 +244,39 @@ export default function FaqSection({ onJoinWaitlist }: FaqSectionProps) {
           )}
         </div>
 
-        {onJoinWaitlist && (
-          <div className="flex items-center justify-between flex-wrap gap-3 pt-2 text-xs text-[#475569]">
-            <span>
-              Need more help? WhatsApp{" "}
-              <a href="https://wa.me/917217813236" target="_blank" rel="noopener noreferrer" className="text-[#0A2EB8] font-semibold hover:underline">
-                +91 72178 13236
-              </a>{" "}
-              or email{" "}
-              <a href="mailto:happyhangouts.life@gmail.com" className="text-[#0A2EB8] font-semibold hover:underline">
-                happyhangouts.life@gmail.com
-              </a>.
-            </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+          <span>
+            Questions? WhatsApp{" "}
+            <a
+              href="https://wa.me/917217813236"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#0021A5] font-bold hover:underline"
+            >
+              +91 72178 13236
+            </a>{" "}
+            or email{" "}
+            <a
+              href="mailto:happyhangouts.life@gmail.com"
+              className="text-[#0021A5] font-bold hover:underline"
+            >
+              happyhangouts.life@gmail.com
+            </a>
+            .
+          </span>
+          {onJoinWaitlist && (
             <button
               type="button"
               onClick={() => {
                 audio.playClick();
                 onJoinWaitlist();
               }}
-              className="font-semibold text-[#0A2EB8] hover:underline cursor-pointer"
+              className="font-bold text-[#0021A5] hover:underline cursor-pointer"
             >
-              Get your Hangout Pass →
+              Join the waitlist →
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </section>
   );

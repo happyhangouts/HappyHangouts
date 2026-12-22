@@ -26,6 +26,7 @@ import {
 } from "../contexts/AuthContext";
 import { formatGoogleAuthError } from "../lib/firebase";
 import { audio } from "../utils/audio";
+import { analytics } from "../utils/analytics";
 import type { CompanionProfile } from "../App";
 import type { PartnerProfileRecord } from "../lib/partners";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
@@ -49,7 +50,6 @@ const ACTIVITIES_LIST: { id: ActivityCategoryId; label: string; slot: string }[]
   { id: "hike", label: "Weekend hike", slot: "Saturday morning" },
   { id: "games_cafe", label: "Chess or board games at a café", slot: "Saturday evening" },
   { id: "photowalk", label: "Photo walk", slot: "Sunday morning" },
-  { id: "events_plusone", label: "Festive & gala plus-one", slot: "Saturday evening" },
   { id: "founder_jam", label: "Venture jam & idea lab", slot: "Weekday evenings" },
 ];
 
@@ -127,7 +127,7 @@ export default function AuthBookingGateModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
-  const [gender, setGender] = useState<UserGender>("female");
+  const [gender, setGender] = useState<UserGender | "">("");
   const [city, setCity] = useState<"Gurugram" | "Delhi">("Gurugram");
   const [preferredHub, setPreferredHub] = useState("Sector 29 Courts");
   const [interests, setInterests] = useState<string[]>([
@@ -327,6 +327,10 @@ export default function AuthBookingGateModal({
       setErrorMsg("Please enter a valid 10-digit WhatsApp number.");
       return;
     }
+    if (!gender) {
+      setErrorMsg("Please select your gender.");
+      return;
+    }
     if (!firebaseUser) {
       if (!email.trim() || !email.includes("@")) {
         setErrorMsg("Please enter a valid email address or sign in with Google above.");
@@ -339,6 +343,7 @@ export default function AuthBookingGateModal({
     }
 
     audio.playClick();
+    analytics.trackSignUpStarted(firebaseUser ? "google" : "email");
     setStep("vibe");
   };
 
@@ -387,6 +392,13 @@ export default function AuthBookingGateModal({
         return;
       }
 
+      if (!gender) {
+        setErrorMsg("Please select your gender.");
+        setStep("basics");
+        setBusy(false);
+        return;
+      }
+
       const submission: ProfileFormSubmission = {
         role,
         name: name.trim(),
@@ -403,7 +415,7 @@ export default function AuthBookingGateModal({
                 experienceTitle: partnerExpTitle.trim(),
                 bio:
                   partnerBio.trim() ||
-                  "Verified Delhi NCR Hangout Partner hosting structured public experiences.",
+                  "Verified Gurugram and Delhi Hangout Partner hosting structured public experiences.",
                 upiHandleMasked: partnerUpi.trim(),
                 availableSlots:
                   partnerSlots.length > 0 ? partnerSlots : ["Weekday evenings"],
@@ -413,6 +425,10 @@ export default function AuthBookingGateModal({
       };
 
       await saveProfileAfterAuth(activeUser, submission);
+      analytics.trackSignUpCompleted(role, activeUser.providerData[0]?.providerId || "email");
+      if (role === "partner") {
+        analytics.trackPartnerApplicationCompleted(city);
+      }
 
       fetch("/api/submit-lead", {
         method: "POST",
@@ -547,7 +563,7 @@ export default function AuthBookingGateModal({
                     {pendingExperience ? ` · ${pendingExperience.experienceTitle}` : ""}
                   </p>
                   <p className="text-xs text-[#475569] truncate">
-                    {pendingPartner.city} · {pendingPartner.hubs.slice(0, 2).join(", ")} · Photo unlocks on accept
+                    {pendingPartner.city} · {pendingPartner.hubs.slice(0, 2).join(", ")} · We hide photos so people choose by interest, not looks. You&apos;ll see it once your request is accepted.
                   </p>
                 </div>
               </>
@@ -567,7 +583,7 @@ export default function AuthBookingGateModal({
                     {pendingExperience.experienceTitle}
                   </p>
                   <p className="text-xs text-[#475569] truncate">
-                    {pendingExperience.location} · Photo unlocks on accept
+                    {pendingExperience.location} · We hide photos so people choose by interest, not looks. You&apos;ll see it once your request is accepted.
                   </p>
                 </div>
               </>
@@ -1005,10 +1021,12 @@ export default function AuthBookingGateModal({
                       Gender *
                     </label>
                     <select
+                      required
                       value={gender}
-                      onChange={(e) => setGender(e.target.value as UserGender)}
+                      onChange={(e) => setGender(e.target.value as UserGender | "")}
                       className="w-full"
                     >
+                      <option value="">Select gender</option>
                       <option value="female">Female</option>
                       <option value="male">Male</option>
                       <option value="other">Other / Non-Binary</option>
@@ -1017,7 +1035,7 @@ export default function AuthBookingGateModal({
 
                   <div>
                     <label className="block text-xs font-semibold text-[#0B1230] mb-1">
-                      NCR City *
+                      City (Gurugram / Delhi) *
                     </label>
                     <select
                       value={city}

@@ -91,7 +91,7 @@ export default function ActiveHangoutModal({
             <div className="min-w-0">
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#3DAAFC] block">
                 {isCompleted
-                  ? "Hangout Completed · Blue Light Off"
+                  ? "Hangout Completed · Safe check-in Off"
                   : isDisputed
                   ? "Disputed · Under Admin Review"
                   : isEndRequested

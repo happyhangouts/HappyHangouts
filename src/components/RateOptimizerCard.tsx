@@ -205,7 +205,7 @@ export default function RateOptimizerCard({
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-[#0A2EB8] shrink-0" />
             <h4 className="font-display text-base sm:text-lg font-extrabold text-[#0B1230]">
-              Smart Rate Optimizer
+              Rate suggestions
             </h4>
           </div>
           <p className="text-xs text-[#475569]">
@@ -341,7 +341,7 @@ export default function RateOptimizerCard({
           <div className="lg:col-span-7 bg-[#F9FBFF] border border-[#0A2EB8]/12 rounded-2xl p-4 flex flex-col justify-between gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-[#0B1230]">
-                Suggested Companion Time Rates
+                Suggested Hangout Partner Rates (Coming soon)
               </span>
               <span className="text-[11px] font-semibold text-[#108A54] tabular-nums">
                 90% net payout via UPI
@@ -429,7 +429,7 @@ export default function RateOptimizerCard({
                     audio.playClick();
                     onOpenStudio?.();
                   }}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer"
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs cursor-pointer"
                 >
                   Open Host Studio to Set Rates
                 </button>
@@ -441,7 +441,7 @@ export default function RateOptimizerCard({
                   className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl font-extrabold text-xs cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-default ${
                     isAlreadyApplied
                       ? "bg-[#19C37D] text-[#0B1230]"
-                      : "bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230]"
+                      : "bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5]"
                   }`}
                 >
                   {savingLive

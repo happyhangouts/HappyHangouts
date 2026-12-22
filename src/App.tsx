@@ -38,11 +38,14 @@ import {
   subscribeSeekerBookings,
   updateBookingStatus,
 } from "./lib/bookings";
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import HangoutRequestDispatcher from "./components/HangoutRequestDispatcher";
 import FaqSection from "./components/FaqSection";
 import AuthBookingGateModal from "./components/AuthBookingGateModal";
 import AdminPortal from "./components/AdminPortal";
+import { SafeCheckInPage } from "./pages/SafeCheckInPage";
+import { ActivityDetailPage, PartnerPublicProfilePage } from "./pages/PublicSharePages";
+import { FEATURED_PROFILES } from "./data/featuredProfiles";
 import PartnerPortal from "./components/PartnerPortal";
 import SeekerBookingsModal from "./components/SeekerBookingsModal";
 import ReportExperienceModal from "./components/ReportExperienceModal";
@@ -121,6 +124,17 @@ import AuthPage from "./pages/AuthPage";
 import SeekerWorkspacePage from "./pages/SeekerWorkspacePage";
 import PartnerWorkspacePage from "./pages/PartnerWorkspacePage";
 import AdminWorkspacePage from "./pages/AdminWorkspacePage";
+import { PartnerInfoPage } from "./pages/PartnerInfoPage";
+import {
+  AboutPage,
+  CommunityGuidelinesPage,
+  ContactPage,
+  PrivacyPolicyPage,
+  RefundPolicyPage,
+  SafetyPage,
+  TermsPage,
+} from "./pages/LegalPages";
+import { SiteFooter } from "./components/SiteFooter";
 
 import interestBadmintonCourtImg from "./assets/images/interest_badminton_rackets_1794904217019.jpg";
 import interestPickleballCourtImg from "./assets/images/interest_pickleball_court_1794650754588.jpg";
@@ -153,7 +167,6 @@ export type FoundingActivityId =
   | "hike"
   | "games_cafe"
   | "photowalk"
-  | "events_plusone"
   | "founder_jam";
 export type FoundingSlotKey = "weekday_mornings" | "weekday_evenings" | "saturday_morning" | "saturday_evening" | "sunday_morning";
 
@@ -185,358 +198,83 @@ export interface CompanionProfile {
 
 export type HangoutDurationKey = DurationKey;
 
-export const COMPANIONS: CompanionProfile[] = [
+// No sample Hangout Partners are listed until real partners complete onboarding.
+export const COMPANIONS: CompanionProfile[] = [];
+
+const ACTIVITY_FALLBACK_META: Record<
+  FoundingActivityId,
   {
-    id: "p-gala-1",
-    name: "Raghavendra Singh",
-    womenCaptainName: "Shruti Aggarwal",
-    experienceTitle: "Shaadi, Sangeet & Reception Plus-One",
-    experienceDuration: "90 min",
-    emoji: "🎊",
-    act: "events_plusone",
-    categoryLabel: "Festive & gala plus-one",
-    slotKey: "saturday_evening",
-    slotLabel: "Saturday evening",
-    rating: 4.9,
-    city: "Delhi",
-    location: "Khan Market & South Delhi Venues, Delhi",
-    vibeText: "Polished, warm wedding & reception plus-one — sharp conversation at family tables and festive sangeet energy.",
-    goals: "Show up to weddings, receptions & cultural galas with genuine, stress-free company.",
-    hobbies: ["Wedding & sangeet plus-one", "Festive etiquette", "Event banter"],
-    interestPhoto: interestGalaPlusOneImg,
-    interestPhotoAlt: "Golden fairy lights, marigold garlands, brass lanterns and courtyard reception table",
-    partnerPhoto: partnerAaravImg,
-    partnerPhotoAlt: "Verified Hangout Partner Raghavendra Singh at a sunny courtyard venue",
-    bgColor: "#ffd6a5",
-    badge: "Events & Galas",
-    rates: { pricing30mInr: 449, pricing1hInr: 799, pricing2hInr: 1449, pricing3hInr: 1999 }
-  },
-  {
-    id: "p-founder-1",
-    name: "Aaryan Gupta",
-    womenCaptainName: "Nandini Sharma",
-    experienceTitle: "Venture Jam & Pitch Soundboard",
-    experienceDuration: "60 min",
-    emoji: "💡",
-    act: "founder_jam",
-    categoryLabel: "Venture jam & idea lab",
-    slotKey: "weekday_evenings",
-    slotLabel: "Weekday evenings",
-    rating: 5.0,
-    city: "Gurugram",
-    location: "DLF CyberHub & 32nd Avenue, Gurugram",
-    vibeText: "Live notebook whiteboarding, honest product critique & GTM strategy over specialty coffee.",
-    goals: "Stress-test early startup concepts, pitch narratives, and weekend builds without investor stiffness.",
-    hobbies: ["Pitch deck critique", "GTM & user loops", "Whiteboard ideation"],
-    interestPhoto: interestFounderBrainstormImg,
-    interestPhotoAlt: "Sunlit courtyard cafe table with two iced coffees and an open product wireframe notebook",
-    partnerPhoto: partnerKabirImg,
-    partnerPhotoAlt: "Verified Hangout Partner Aaryan Gupta outdoors in afternoon sunlight",
-    bgColor: "#c7d2fe",
-    badge: "Idea Lab",
-    rates: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 }
-  },
-  {
-    id: "p-7",
-    name: "Dev Malhotra",
-    womenCaptainName: "Riya Verma",
-    experienceTitle: "Sunrise 5K Track Pacing & Stretch",
-    experienceDuration: "60 min",
-    emoji: "🏃",
-    act: "running",
-    categoryLabel: "Running buddy",
-    slotKey: "weekday_mornings",
-    slotLabel: "Weekday mornings",
-    rating: 4.8,
-    city: "Gurugram",
-    location: "Tau Devi Lal Park & Sector 52, Gurugram",
-    vibeText: "Guided dawn 5K park loops, steady pacing & cooldown stretch.",
-    goals: "Consistent weekday morning 5K runs before work with zero flakes.",
-    hobbies: ["5K track pacing", "Dawn park loops", "Endurance cooldown"],
-    interestPhoto: interestRunningTrackImg,
-    interestPhotoAlt: "Running shoes and track setup at sunrise",
-    partnerPhoto: partnerDevImg,
-    partnerPhotoAlt: "Verified Hangout Partner Dev Malhotra after a morning park run",
-    bgColor: "#a8f0c6",
-    badge: "Weekday AM",
-    rates: { pricing30mInr: 199, pricing1hInr: 349, pricing2hInr: 649, pricing3hInr: 899 }
-  },
-  {
-    id: "p-falguni",
-    name: "Falguni Baddi",
-    womenCaptainName: "Falguni Baddi",
-    experienceTitle: "Lodhi Garden 6:30 AM Jog & Loop",
-    experienceDuration: "60 min",
-    emoji: "🏃",
-    act: "running",
-    categoryLabel: "Running buddy",
-    slotKey: "weekday_mornings",
-    slotLabel: "Weekday mornings",
-    rating: 4.9,
-    city: "Delhi",
-    location: "Lodhi Garden Jogging Track, Delhi",
-    vibeText: "Easy 6:30 AM conversational jogs, mobility drills & post-run chai.",
-    goals: "A refreshing weekday morning jogging ritual under Lodhi Garden trees.",
-    hobbies: ["Conversational 5K jog", "Mobility warm-ups", "Post-run chai"],
-    interestPhoto: interestLodhiJogImg,
-    interestPhotoAlt: "Dawn running gear on a sunlit New Delhi jogging path",
-    partnerPhoto: partnerFalguniImg,
-    partnerPhotoAlt: "Verified Hangout Partner Falguni Baddi in morning sunlight",
-    bgColor: "#a8f0c6",
-    badge: "Weekday AM",
-    rates: { pricing30mInr: 219, pricing1hInr: 379, pricing2hInr: 699, pricing3hInr: 969 }
-  },
-  {
-    id: "p-ujjwal",
-    name: "Ujjwal Poonia",
-    womenCaptainName: "Neha Singh",
-    experienceTitle: "After-Work Doubles Badminton Smash",
-    experienceDuration: "60 min",
-    emoji: "🏸",
-    act: "rackets",
-    categoryLabel: "Pickleball or badminton",
-    slotKey: "weekday_evenings",
-    slotLabel: "Weekday evenings",
-    rating: 4.9,
-    city: "Gurugram",
-    location: "Sector 29 & DLF Phase 4, Gurugram",
-    vibeText: "Indoor badminton rallies, rotating doubles & net drills.",
-    goals: "Unplug after work with competitive indoor court sets and steady rallies.",
-    hobbies: ["Badminton doubles", "Footwork drills", "Evening rallies"],
-    interestPhoto: interestBadmintonCourtImg,
-    interestPhotoAlt: "Two badminton rackets and shuttlecocks on an indoor wooden court",
-    partnerPhoto: partnerUjjwalImg,
-    partnerPhotoAlt: "Verified Hangout Partner Ujjwal Poonia at an indoor court lounge",
-    bgColor: "#7cc4ff",
-    badge: "Weekday PM",
-    rates: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 }
-  },
-  {
-    id: "p-1",
-    name: "Aarav Mehta",
-    womenCaptainName: "Pooja Nair",
-    experienceTitle: "Floodlit Pickleball & Court Rally Hour",
-    experienceDuration: "60 min",
-    emoji: "🏓",
-    act: "rackets",
-    categoryLabel: "Pickleball or badminton",
-    slotKey: "weekday_evenings",
-    slotLabel: "Weekday evenings",
-    rating: 4.9,
-    city: "Delhi",
-    location: "Siri Fort & South Delhi Courts, Delhi",
-    vibeText: "Floodlit evening pickleball dinks, fast rallies & beginner-friendly play.",
-    goals: "Fast, social evening pickleball or badminton sets across South Delhi courts.",
-    hobbies: ["Pickleball matches", "Badminton rallies", "Court drills"],
-    interestPhoto: interestPickleballCourtImg,
-    interestPhotoAlt: "Pickleball paddles and ball beside a net under evening floodlights",
-    partnerPhoto: partnerAaravImg,
-    partnerPhotoAlt: "Verified Hangout Partner Aarav Mehta outdoors by green courts",
-    bgColor: "#7cc4ff",
-    badge: "Fast Confirm",
-    rates: { pricing30mInr: 319, pricing1hInr: 579, pricing2hInr: 1049, pricing3hInr: 1449 }
-  },
-  {
-    id: "p-3",
-    name: "Kabir Sen",
-    womenCaptainName: "Aditi Rao",
-    experienceTitle: "Aravalli Sunrise Ridge Hike & Chai",
-    experienceDuration: "90 min",
-    emoji: "🥾",
-    act: "hike",
-    categoryLabel: "Weekend hike",
-    slotKey: "saturday_morning",
-    slotLabel: "Saturday morning",
-    rating: 4.9,
-    city: "Gurugram",
-    location: "Aravalli Biodiversity Ridge, Gurugram",
-    vibeText: "Guided Saturday sunrise ridge hike, scenic viewpoints & hot chai.",
-    goals: "Step away from screens for an energizing Saturday dawn trail walk.",
-    hobbies: ["Ridge hiking", "Scenic viewpoints", "Sunrise chai"],
-    interestPhoto: interestAravalliTrekImg,
-    interestPhotoAlt: "Trail gear and compass overlooking sunlit Aravalli ridge hills",
-    partnerPhoto: partnerKabirImg,
-    partnerPhotoAlt: "Verified Hangout Partner Kabir Sen on a golden sunrise trail",
-    bgColor: "#ff6b4a",
-    badge: "Saturday AM",
-    rates: { pricing30mInr: 349, pricing1hInr: 599, pricing2hInr: 1099, pricing3hInr: 1499 }
-  },
-  {
-    id: "p-sonika",
-    name: "Sonika Sharma",
-    womenCaptainName: "Sonika Sharma",
-    experienceTitle: "Sanjay Van Forest Trail & Reset",
-    experienceDuration: "90 min",
-    emoji: "🥾",
-    act: "hike",
-    categoryLabel: "Weekend hike",
-    slotKey: "saturday_morning",
-    slotLabel: "Saturday morning",
-    rating: 4.9,
-    city: "Delhi",
-    location: "Sanjay Van & Mangar Bani Trail, Delhi NCR",
-    vibeText: "Refreshing Saturday morning forest trail hike & unhurried conversation.",
-    goals: "Kick off the weekend outdoors with 10K forest steps and great company.",
-    hobbies: ["Forest trail hikes", "Trail stretching", "Morning chai"],
-    interestPhoto: interestWeekendHikeImg,
-    interestPhotoAlt: "Hiking pack and flask overlooking green Aravalli forest trails",
-    partnerPhoto: partnerSonikaImg,
-    partnerPhotoAlt: "Verified Hangout Partner Sonika Sharma in morning sunlight",
-    bgColor: "#ffc933",
-    badge: "Saturday AM",
-    rates: { pricing30mInr: 329, pricing1hInr: 579, pricing2hInr: 1049, pricing3hInr: 1449 }
-  },
-  {
-    id: "p-5",
-    name: "Rohan Verma",
-    womenCaptainName: "Kriti Malhotra",
-    experienceTitle: "32nd Ave Board Games & Courtyard Chai",
-    experienceDuration: "90 min",
-    emoji: "🎲",
-    act: "games_cafe",
-    categoryLabel: "Chess or board games at a café",
-    slotKey: "saturday_evening",
-    slotLabel: "Saturday evening",
-    rating: 4.8,
-    city: "Gurugram",
-    location: "32nd Avenue Courtyard Cafés, Gurugram",
-    vibeText: "Screen-free Saturday evening Catan, Splendor & sunlit café banter.",
-    goals: "Unwind over tactile strategy board games and chai in a sunlit courtyard.",
-    hobbies: ["Catan & strategy", "Café chess", "Courtyard chai"],
-    interestPhoto: interestBoardgamesChaiImg,
-    interestPhotoAlt: "Strategy board game tiles, dice, and terracotta chai cups on wood table",
-    partnerPhoto: partnerRohanImg,
-    partnerPhotoAlt: "Verified Hangout Partner Rohan Verma at an outdoor café table",
-    bgColor: "#7cc4ff",
-    badge: "Saturday PM",
-    rates: { pricing30mInr: 229, pricing1hInr: 399, pricing2hInr: 729, pricing3hInr: 999 }
-  },
-  {
-    id: "p-2",
-    name: "Meera Reddy",
-    womenCaptainName: "Meera Reddy",
-    experienceTitle: "Khan Market Café Chess & Lattes",
-    experienceDuration: "75 min",
-    emoji: "♟️",
-    act: "games_cafe",
-    categoryLabel: "Chess or board games at a café",
-    slotKey: "saturday_evening",
-    slotLabel: "Saturday evening",
-    rating: 4.9,
-    city: "Delhi",
-    location: "Khan Market & CyberHub Cafés, Delhi NCR",
-    vibeText: "Casual over-the-board rapid chess, iced pour-overs & weekend talks.",
-    goals: "Three relaxed over-the-board chess games at a cozy café table.",
-    hobbies: ["Rapid café chess", "Board games", "Pour-over coffee"],
-    interestPhoto: interestChessCafeImg,
-    interestPhotoAlt: "Classic wooden chess board beside two iced lattes on a café table",
-    partnerPhoto: partnerMeeraImg,
-    partnerPhotoAlt: "Verified Hangout Partner Meera Reddy beside a sunny café window",
-    bgColor: "#ffc933",
-    badge: "Saturday PM",
-    rates: { pricing30mInr: 249, pricing1hInr: 429, pricing2hInr: 779, pricing3hInr: 1079 }
-  },
-  {
-    id: "p-jyoti",
-    name: "Jyoti Nandal",
-    womenCaptainName: "Jyoti Nandal",
-    experienceTitle: "Sunder Nursery Heritage Photo Walk",
-    experienceDuration: "90 min",
-    emoji: "📸",
-    act: "photowalk",
-    categoryLabel: "Photo walk",
-    slotKey: "sunday_morning",
-    slotLabel: "Sunday morning",
-    rating: 5.0,
-    city: "Delhi",
-    location: "Sunder Nursery & Humayun Trail, Delhi",
-    vibeText: "Sunday sunrise heritage arches, natural light framing & chai stop.",
-    goals: "Capture calm Mughal architecture on any phone or camera.",
-    hobbies: ["35mm & phone framing", "Heritage walks", "Morning chai"],
-    interestPhoto: interestSunderTrailImg,
-    interestPhotoAlt: "Vintage camera, tote bag, and chai along a heritage garden cobblestone path",
-    partnerPhoto: partnerJyotiImg,
-    partnerPhotoAlt: "Verified Hangout Partner Jyoti Nandal in leafy morning sunlight",
-    bgColor: "#a8f0c6",
-    badge: "Sunday AM",
-    rates: { pricing30mInr: 259, pricing1hInr: 449, pricing2hInr: 829, pricing3hInr: 1149 }
-  },
-  {
-    id: "p-11",
-    name: "Ananya Kapoor",
-    womenCaptainName: "Ananya Kapoor",
-    experienceTitle: "Lodhi Murals & Street Frame Photo Walk",
-    experienceDuration: "90 min",
-    emoji: "📸",
-    act: "photowalk",
-    categoryLabel: "Photo walk",
-    slotKey: "sunday_morning",
-    slotLabel: "Sunday morning",
-    rating: 4.8,
-    city: "Delhi",
-    location: "Lodhi Art District & Mehrauli, Delhi",
-    vibeText: "Street mural compositions, morning shadow play & coffee debrief.",
-    goals: "Sunday morning street photography walk across Lodhi Art District.",
-    hobbies: ["Street photography", "Mobile & camera", "Art district walk"],
-    interestPhoto: interestSundayPhotowalkImg,
-    interestPhotoAlt: "Classic silver camera and lens near sunlit New Delhi garden arches",
-    partnerPhoto: partnerAnanyaImg,
-    partnerPhotoAlt: "Verified Hangout Partner Ananya Kapoor outside a sunlit café",
-    bgColor: "#ffc933",
-    badge: "Sunday AM",
-    rates: { pricing30mInr: 249, pricing1hInr: 429, pricing2hInr: 779, pricing3hInr: 1079 }
-  },
-  {
-    id: "p-gala-2",
-    name: "Shruti Aggarwal",
-    womenCaptainName: "Shruti Aggarwal",
-    experienceTitle: "Live Concert, Art Gala & Soirée Plus-One",
-    experienceDuration: "90 min",
-    emoji: "🎟️",
-    act: "events_plusone",
-    categoryLabel: "Festive & gala plus-one",
-    slotKey: "saturday_evening",
-    slotLabel: "Saturday evening",
-    rating: 4.9,
-    city: "Gurugram",
-    location: "32nd Avenue & DLF CyberHub, Gurugram",
-    vibeText: "Upbeat plus-one for live indie concerts, comedy nights, brand soirées & gallery previews.",
-    goals: "Never miss a concert, art opening, or social evening just because friends cancelled.",
-    hobbies: ["Live concerts & gigs", "Art gala openings", "Social host etiquette"],
-    interestPhoto: interestAcousticGuitarImg,
-    interestPhotoAlt: "Warm acoustic concert instruments and evening stage ambience",
-    partnerPhoto: partnerSonikaImg,
-    partnerPhotoAlt: "Verified Hangout Partner Shruti Aggarwal in warm evening light",
-    bgColor: "#fbcfe8",
-    badge: "Saturday PM",
-    rates: { pricing30mInr: 399, pricing1hInr: 699, pricing2hInr: 1299, pricing3hInr: 1799 }
-  },
-  {
-    id: "p-founder-2",
-    name: "Vikram Sen",
-    womenCaptainName: "Kavya Nair",
-    experienceTitle: "Product Brainstorm & Creator Coffee",
-    experienceDuration: "60 min",
-    emoji: "☕",
-    act: "founder_jam",
-    categoryLabel: "Venture jam & idea lab",
-    slotKey: "weekday_mornings",
-    slotLabel: "Weekday mornings",
-    rating: 4.9,
-    city: "Delhi",
-    location: "Khan Market Cafés & Connaught Place, Delhi",
-    vibeText: "Zero-fluff MVP scoping, tech idea validation & creative founder sparring over cold brew.",
-    goals: "Turn scattered startup or side-project notes into a sharp weekend launch roadmap.",
-    hobbies: ["MVP & product critique", "Creator strategy", "Zero-fluff sparring"],
-    interestPhoto: cyberhubTerraceCoffeeImg,
-    interestPhotoAlt: "Specialty coffee cups on an outdoor sunlit urban cafe terrace",
-    partnerPhoto: partnerMeeraImg,
-    partnerPhotoAlt: "Verified Hangout Partner Vikram Sen outdoors by a cafe courtyard",
-    bgColor: "#dbeafe",
-    badge: "Weekday AM",
-    rates: { pricing30mInr: 279, pricing1hInr: 499, pricing2hInr: 899, pricing3hInr: 1249 }
+    title: string;
+    categoryLabel: string;
+    emoji: string;
+    goals: string;
+    photo: string;
+    photoAlt: string;
+    bgColor: string;
   }
-];
+> = {
+  running: {
+    title: "Morning Run",
+    categoryLabel: "Running buddy",
+    emoji: "🏃",
+    goals: "Shared morning run in a public park.",
+    photo: interestRunningTrackImg,
+    photoAlt: "Morning running track setup",
+    bgColor: "#dbeafe",
+  },
+  rackets: {
+    title: "Badminton & Pickleball",
+    categoryLabel: "Badminton & Pickleball",
+    emoji: "🏸",
+    goals: "Shared court session at a public venue.",
+    photo: interestBadmintonCourtImg,
+    photoAlt: "Badminton rackets on an indoor court",
+    bgColor: "#dbeafe",
+  },
+  hike: {
+    title: "Weekend Hike",
+    categoryLabel: "Weekend hike",
+    emoji: "🥾",
+    goals: "Shared outdoor trail walk in a public area.",
+    photo: interestAravalliTrekImg,
+    photoAlt: "Trail gear overlooking green hills",
+    bgColor: "#e0f2fe",
+  },
+  games_cafe: {
+    title: "Chess & Board Games",
+    categoryLabel: "Chess or board games at a café",
+    emoji: "♟️",
+    goals: "Shared board game or chess session at a public café.",
+    photo: interestChessCafeImg,
+    photoAlt: "Wooden chess board on a café table",
+    bgColor: "#e0f2fe",
+  },
+  photowalk: {
+    title: "Photo Walk",
+    categoryLabel: "Photo walk",
+    emoji: "📷",
+    goals: "Shared photo walk in a public neighborhood or park.",
+    photo: interestSundayPhotowalkImg,
+    photoAlt: "Camera near sunlit garden arches",
+    bgColor: "#dbeafe",
+  },
+  founder_jam: {
+    title: "Startup Idea Chat",
+    categoryLabel: "Venture jam & idea lab",
+    emoji: "💡",
+    goals: "Shared startup brainstorming session at a public café.",
+    photo: interestFounderBrainstormImg,
+    photoAlt: "Notebook and coffee on an outdoor café table",
+    bgColor: "#dbeafe",
+  },
+};
+
+function getActivityFallbackMeta(act?: string) {
+  return (
+    ACTIVITY_FALLBACK_META[act as FoundingActivityId] ||
+    ACTIVITY_FALLBACK_META.running
+  );
+}
 
 export const FORM_INTERESTS_OPTIONS = [
   { id: "running", label: "Running buddy", desc: "Weekday mornings · 5K/10K pacing" },
@@ -544,7 +282,6 @@ export const FORM_INTERESTS_OPTIONS = [
   { id: "hike", label: "Weekend hike", desc: "Saturday morning · Aravalli & trails" },
   { id: "games_cafe", label: "Chess or board games at a café", desc: "Saturday evening · Courtyard banter" },
   { id: "photowalk", label: "Photo walk", desc: "Sunday morning · Heritage & street frames" },
-  { id: "events_plusone", label: "Festive & gala plus-one", desc: "Evenings · Weddings, galas & concerts" },
   { id: "founder_jam", label: "Venture jam & idea lab", desc: "Cafés · Startup pitches & brainstorming" }
 ];
 
@@ -591,6 +328,7 @@ function getInitialEntryMode(): AppEntryMode {
 
 function MarketplaceHome() {
   const { firebaseUser, userProfile, isAdmin, logout } = useAuth();
+  const navigate = useNavigate();
 
   // Entry Role Gateway vs Isolated Seeker / Partner Interfaces
   const [activeMode, setActiveMode] = useState<AppEntryMode>(getInitialEntryMode);
@@ -832,6 +570,7 @@ function MarketplaceHome() {
     if (!selectedLivePartner) return null;
     return (
       approvedPartners.find((p) => p.partnerId === selectedLivePartner.partnerId) ||
+      FEATURED_PROFILES.find((p) => p.partnerId === selectedLivePartner.partnerId) ||
       selectedLivePartner
     );
   }, [approvedPartners, selectedLivePartner]);
@@ -970,7 +709,13 @@ function MarketplaceHome() {
   const unifiedPartners: UnifiedPartnerCardItem[] = useMemo(() => {
     const discoveryCoreCats = getDiscoveryCoreCategories(discoveryCategory);
 
-    const liveItems: UnifiedPartnerCardItem[] = approvedPartners
+    const liveIds = new Set(approvedPartners.map((p) => p.partnerId));
+    const mergedPartners: PartnerProfileRecord[] = [
+      ...approvedPartners,
+      ...FEATURED_PROFILES.filter((fp) => !liveIds.has(fp.partnerId)),
+    ];
+
+    const liveItems: UnifiedPartnerCardItem[] = mergedPartners
       .filter((p) => {
         if (selectedCity !== "all" && p.city !== selectedCity) return false;
         if (womenOnlyFilter && !p.womenOnlyEligible) return false;
@@ -986,21 +731,22 @@ function MarketplaceHome() {
           p.categoryIds?.[0] ||
           "running"
         ) as FoundingActivityId;
+        const fallbackMeta = getActivityFallbackMeta(matchedAct);
         const templateExp =
           COMPANIONS.find((c) => c.act === matchedAct && c.city === p.city) ||
           COMPANIONS.find((c) => c.act === matchedAct) ||
           COMPANIONS[0];
         const partnerSlots = slotsByPartnerMap[p.partnerId] || [];
         const openCount = partnerSlots.length;
-        const matchingSlotKeys = Array.from(
-          new Set(
+        const matchingSlotKeys: SeekerTimeSlotFilter[] = Array.from(
+          new Set<SeekerTimeSlotFilter>(
             partnerSlots.flatMap((s) => inferSlotKeysFromTime(s.startTime, s.dayOfWeek))
           )
         );
         const expTitle =
           p.activities.length > 0
             ? p.activities.slice(0, 2).join(" & ")
-            : templateExp.experienceTitle;
+            : templateExp?.experienceTitle || fallbackMeta.title;
 
         const rateRange = getPartnerRateRange(p);
         const specificRates = matchedDiscoveryCat
@@ -1024,7 +770,10 @@ function MarketplaceHome() {
           key: `live:${p.partnerId}`,
           name: p.displayName,
           experienceTitle: expTitle,
-          subtitle: templateExp.categoryLabel || p.activities[0] || "Verified Experience",
+          subtitle:
+            templateExp?.categoryLabel ||
+            p.activities[0] ||
+            fallbackMeta.categoryLabel,
           city: p.city,
           hub: p.hubs[0] || p.city,
           hubs: p.hubs,
@@ -1032,16 +781,11 @@ function MarketplaceHome() {
           matchingSlotKeys,
           slotLabel:
             openCount > 0 ? `${openCount} live slot(s) open` : "Flexible public meetup",
-          rating: p.ratingAvg || 5.0,
+          rating: (p.reviewCount || reviewsCountByPartner[p.partnerId] || 0) > 0 ? p.ratingAvg : 0,
           reviewCount: p.reviewCount || reviewsCountByPartner[p.partnerId] || 0,
           completedCount: p.completedCount || 0,
-          bio:
-            p.bio ||
-            "Structured public-venue experience led by a Govt-ID verified hangout host.",
-          goals:
-            p.bio ||
-            templateExp.goals ||
-            "Goal-oriented public meetup matched on shared interests & hobbies.",
+          bio: p.bio || fallbackMeta.goals,
+          goals: p.bio || templateExp?.goals || fallbackMeta.goals,
           skills: p.skills?.length ? p.skills : p.activities,
           openSlots: openCount,
           priceInr: displayPrice,
@@ -1052,7 +796,7 @@ function MarketplaceHome() {
             label: entry.label,
             hourlyInr: entry.rates.pricing1hInr,
           })),
-          experiencePhotoUrl: templateExp.interestPhoto,
+          experiencePhotoUrl: templateExp?.interestPhoto || fallbackMeta.photo,
           womenOnlyEligible: p.womenOnlyEligible,
           act: matchedAct,
           partnerRecord: p,
@@ -1172,21 +916,34 @@ function MarketplaceHome() {
     audio.playClick();
     if (item.kind === "live") {
       const matchedAct = item.act || "running";
+      const fallbackMeta = getActivityFallbackMeta(matchedAct);
       const templateExp =
         COMPANIONS.find((c) => c.act === matchedAct && c.city === item.city) ||
         COMPANIONS.find((c) => c.act === matchedAct) ||
         COMPANIONS[0];
       setPickerExperience({
-        ...templateExp,
         id: `live_exp_${item.partnerRecord.partnerId}`,
+        name: item.name,
+        womenCaptainName: item.name,
         experienceTitle: item.experienceTitle,
-        categoryLabel: item.subtitle,
+        experienceDuration: templateExp?.experienceDuration || "60 min",
+        emoji: templateExp?.emoji || fallbackMeta.emoji,
+        act: matchedAct,
+        categoryLabel: item.subtitle || fallbackMeta.categoryLabel,
+        slotKey: item.slotKey && item.slotKey !== "all" ? item.slotKey : "weekday_evenings",
+        slotLabel: item.slotLabel,
+        rating: item.rating,
         city: item.city,
         location: `${item.hub}, ${item.city}`,
-        goals: item.goals,
-        hobbies: item.skills.length > 0 ? item.skills : templateExp.hobbies,
         vibeText: item.bio,
-        slotLabel: item.slotLabel,
+        goals: item.goals,
+        hobbies: item.skills.length > 0 ? item.skills : templateExp?.hobbies || [],
+        interestPhoto: item.experiencePhotoUrl || fallbackMeta.photo,
+        interestPhotoAlt: templateExp?.interestPhotoAlt || fallbackMeta.photoAlt,
+        partnerPhoto: "",
+        partnerPhotoAlt: item.name,
+        bgColor: templateExp?.bgColor || fallbackMeta.bgColor,
+        rates: item.rates,
       });
       return;
     }
@@ -1377,7 +1134,7 @@ function MarketplaceHome() {
       audio.playSuccess();
       setDetailsBooking(null);
       setPassNotice(
-        `Booking accepted! Open Blue Light below to reveal your Happy Key code.`
+        `Booking accepted! Open Safe check-in below to reveal your check-in code.`
       );
       switchSeekerTab("bluelight", b.bookingId);
     } catch (err: any) {
@@ -1400,7 +1157,7 @@ function MarketplaceHome() {
       });
       audio.playSuccess();
       setPassNotice(
-        `Request confirmed & Happy Key session initialized! Enter the peer code on Blue Light.`
+        `Request confirmed & check-in initialized! Enter the peer code on Safe check-in.`
       );
       switchSeekerTab("bluelight", bookingId);
     } catch (err: any) {
@@ -1552,7 +1309,7 @@ function MarketplaceHome() {
       scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
       statusLabel:
         b.status === "checked_in"
-          ? "Blue Light Active · Live Chat"
+          ? "Safe check-in Active · Live Chat"
           : `Accepted & Confirmed · Chat & Plan`,
       viewerRole: "seeker",
       actorName: userProfile?.name || b.seekerName || "Seeker",
@@ -1643,7 +1400,7 @@ function MarketplaceHome() {
           b.status === "COMPLETED" || b.status === "completed"
             ? "Completed"
             : b.status === "checked_in"
-            ? "Blue Light Active"
+            ? "Safe check-in Active"
             : "Accepted & Confirmed",
         lastMessage: thread?.lastMessage,
         lastSenderName: thread?.lastSenderName,
@@ -1816,35 +1573,7 @@ function MarketplaceHome() {
     [guardianDispatches]
   );
 
-  const guardianSosBanner =
-    activeGuardianSos.length > 0 ? (
-      <div className="bg-rose-600 text-white border-b border-rose-500">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-            <ShieldAlert className="w-5 h-5 text-white animate-pulse shrink-0 mt-0.5 sm:mt-0" />
-            <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-extrabold truncate">
-                Blue Light Guardian SOS Nearby ({activeGuardianSos.length} active) ·{" "}
-                {activeGuardianSos[0].reporterName}
-              </p>
-              <p className="text-[11px] text-rose-100 truncate">
-                {activeGuardianSos[0].venue} ({activeGuardianSos[0].city}) — Live location &amp; contact shared
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              audio.playBeacon();
-              switchMode("partner");
-            }}
-            className="min-h-[36px] px-4 py-1.5 rounded-full bg-white hover:bg-rose-50 text-rose-700 text-xs font-extrabold cursor-pointer shrink-0"
-          >
-            Open Guardians Radar →
-          </button>
-        </div>
-      </div>
-    ) : null;
+  const guardianSosBanner = null;
 
   return (
     <>
@@ -1863,14 +1592,13 @@ function MarketplaceHome() {
               isAdmin={isAdmin}
               userProfile={userProfile}
               onSelectSeeker={() => switchMode("seeker")}
-              onSelectPartner={() => switchMode("partner")}
+              onSelectPartner={() => navigate("/become-a-partner")}
               onOpenSignIn={() => {
                 setPendingBookingCompanion(null);
                 setPendingBookingPartner(null);
                 setAuthInitialMode("signin");
                 setAuthModalOpen(true);
               }}
-              onOpenAdmin={() => setAdminOpen(true)}
             />
           </motion.div>
         ) : activeMode === "partner" ? (
@@ -1886,7 +1614,6 @@ function MarketplaceHome() {
               embedded={true}
               backLabel="Switch Role"
               onClose={() => switchMode("gateway")}
-              onOpenAdmin={isAdmin ? () => setAdminOpen(true) : undefined}
               onOpenAuth={() => {
                 setPendingBookingCompanion(null);
                 setPendingBookingPartner(null);
@@ -1940,7 +1667,7 @@ function MarketplaceHome() {
                 <motion.span
                   layoutId="seekerDesktopTabIndicator"
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FFC83D]"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#3BACFD]"
                 />
               )}
             </button>
@@ -1955,7 +1682,7 @@ function MarketplaceHome() {
               <CalendarCheck className="w-3.5 h-3.5" />
               <span>Your Bookings</span>
               {activeBookingsAndReqsCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#FFC83D] text-[#0B1230] text-[10px] font-extrabold tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-[#3BACFD] text-[#0021A5] text-[10px] font-extrabold tabular-nums">
                   {activeBookingsAndReqsCount}
                 </span>
               )}
@@ -1963,7 +1690,7 @@ function MarketplaceHome() {
                 <motion.span
                   layoutId="seekerDesktopTabIndicator"
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FFC83D]"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#3BACFD]"
                 />
               )}
             </button>
@@ -1976,7 +1703,7 @@ function MarketplaceHome() {
               }`}
             >
               <Radio className="w-3.5 h-3.5 text-[#3DAAFC]" />
-              <span>Blue Light</span>
+              <span>Safe check-in</span>
               {liveSessions.length > 0 && (
                 <span className="w-2 h-2 rounded-full bg-[#3DAAFC] animate-pulse" />
               )}
@@ -2019,7 +1746,7 @@ function MarketplaceHome() {
                 <motion.span
                   layoutId="seekerDesktopTabIndicator"
                   transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#FFC83D]"
+                  className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-[#3BACFD]"
                 />
               )}
             </button>
@@ -2052,20 +1779,6 @@ function MarketplaceHome() {
                     {seekerMessageThreads.length}
                   </span>
                 )}
-              </button>
-            )}
-
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  audio.playClick();
-                  setAdminOpen(true);
-                }}
-                className="inline-flex min-h-[38px] sm:min-h-[36px] px-3 py-1.5 rounded-full bg-[#FFC83D] text-[#0B1230] text-xs font-extrabold cursor-pointer whitespace-nowrap items-center gap-1"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5 sm:hidden" />
-                <span>Admin</span>
               </button>
             )}
 
@@ -2137,16 +1850,6 @@ function MarketplaceHome() {
                       <Briefcase className="w-3.5 h-3.5 text-[#0A2EB8]" />
                       <span>Switch Role (Seeker / Partner)</span>
                     </button>
-                    {isAdmin && (
-                      <Link
-                        to="/admin"
-                        onClick={() => setAccountMenuOpen(false)}
-                        className="w-full text-left px-3 py-2 rounded-xl hover:bg-[#F3F7FF] font-semibold text-[#0A2EB8] flex items-center gap-2"
-                      >
-                        <LayoutDashboard className="w-3.5 h-3.5" />
-                        <span>Admin Console</span>
-                      </Link>
-                    )}
                     <button
                       type="button"
                       onClick={async () => {
@@ -2172,7 +1875,7 @@ function MarketplaceHome() {
         <div className="bg-emerald-600 text-white border-b border-emerald-500">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <MessageCircle className="w-5 h-5 text-[#FFC83D] shrink-0 mt-0.5 sm:mt-0" />
+              <MessageCircle className="w-5 h-5 text-[#3BACFD] shrink-0 mt-0.5 sm:mt-0" />
               <div className="min-w-0">
                 <p className="text-xs sm:text-sm font-extrabold truncate">
                   {acceptedChatBanner.title}
@@ -2191,7 +1894,7 @@ function MarketplaceHome() {
                   setAcceptedChatBanner(null);
                   setActiveChat(ctx);
                 }}
-                className="min-h-[36px] px-4 py-1.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold cursor-pointer"
+                className="min-h-[36px] px-4 py-1.5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] text-xs font-extrabold cursor-pointer"
               >
                 Open Chat &amp; Plan
               </button>
@@ -2358,10 +2061,9 @@ function MarketplaceHome() {
                 setAuthDefaultRole(role || "seeker");
                 setAuthModalOpen(true);
               }}
-              onOpenPartnerPortal={() => switchMode("partner")}
+              onOpenPartnerPortal={() => navigate("/become-a-partner")}
               onSwitchRole={() => switchMode("gateway")}
               isolatedSeekerMode={true}
-              onOpenAdminPortal={isAdmin ? () => setAdminOpen(true) : undefined}
             />
 
             <div className="max-w-4xl mx-auto px-5 sm:px-8">
@@ -2383,51 +2085,8 @@ function MarketplaceHome() {
         </AnimatePresence>
       </main>
 
-      {/* 3. QUIET FOOTER (DESKTOP) */}
-      <footer className="hidden md:block bg-[#011C92] text-white/85 py-6 border-t border-white/10 mt-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5">
-            <img
-              src="/assets/aistudio/Happy_Hangouts_Logo_1d102f6e.jpg"
-              alt="Happy Hangouts"
-              className="w-6 h-6 rounded object-cover"
-            />
-            <span className="font-display font-bold text-white">Happy Hangouts</span>
-            <span className="text-white/60">· Akele Kyun? Happy Hangouts Hai Na!</span>
-          </div>
-          <div className="flex items-center gap-5 text-white/80">
-            <button
-              type="button"
-              onClick={() => switchSeekerTab("bookings")}
-              className="hover:text-white cursor-pointer"
-            >
-              Your Bookings
-            </button>
-            <button
-              type="button"
-              onClick={() => switchSeekerTab("bluelight")}
-              className="hover:text-white cursor-pointer"
-            >
-              Blue Light
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode("gateway")}
-              className="hover:text-white cursor-pointer"
-            >
-              Switch Role
-            </button>
-            <a
-              href="https://wa.me/917217813236"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-[#FFC83D] hover:underline"
-            >
-              WhatsApp Support
-            </a>
-          </div>
-        </div>
-      </footer>
+      {/* 3. ALWAYS-VISIBLE FOOTER (DESKTOP & MOBILE) */}
+      <SiteFooter padBottomForMobileNav={true} variant="dark" className="mt-10" />
 
       {/* 4. MOBILE BOTTOM TAB BAR (4 HANGOUT SEEKER TABS) */}
       <nav
@@ -2448,7 +2107,7 @@ function MarketplaceHome() {
               <motion.span
                 layoutId="seekerMobileTabBar"
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#FFC83D]"
+                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#3BACFD]"
               />
             )}
           </button>
@@ -2463,7 +2122,7 @@ function MarketplaceHome() {
             <CalendarCheck className="w-4 h-4" />
             <span>Bookings</span>
             {activeBookingsAndReqsCount > 0 && (
-              <span className="absolute top-1.5 right-4 min-w-[16px] h-[16px] px-1 rounded-full bg-[#FFC83D] text-[#0B1230] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+              <span className="absolute top-1.5 right-4 min-w-[16px] h-[16px] px-1 rounded-full bg-[#3BACFD] text-[#0021A5] text-[9px] font-extrabold flex items-center justify-center tabular-nums">
                 {activeBookingsAndReqsCount}
               </span>
             )}
@@ -2471,7 +2130,7 @@ function MarketplaceHome() {
               <motion.span
                 layoutId="seekerMobileTabBar"
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#FFC83D]"
+                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#3BACFD]"
               />
             )}
           </button>
@@ -2484,7 +2143,7 @@ function MarketplaceHome() {
             }`}
           >
             <Radio className="w-4 h-4 text-[#3DAAFC]" />
-            <span>Blue Light</span>
+            <span>Check-in</span>
             {liveSessions.length > 0 && (
               <span className="absolute top-1.5 right-4 w-2 h-2 rounded-full bg-[#3DAAFC] animate-pulse" />
             )}
@@ -2510,7 +2169,7 @@ function MarketplaceHome() {
               <motion.span
                 layoutId="seekerMobileTabBar"
                 transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#FFC83D]"
+                className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-[#3BACFD]"
               />
             )}
           </button>
@@ -2652,7 +2311,7 @@ function MarketplaceHome() {
                           ? bookingCompanion.womenCaptainName
                           : bookingCompanion.name}
                       </strong>{" "}
-                      accepts your request. Protected by <strong>Blue Light</strong> code swap at the venue.
+                      accepts your request. Protected by <strong>Safe check-in</strong> code swap at the public venue.
                     </span>
                   </div>
 
@@ -2690,7 +2349,7 @@ function MarketplaceHome() {
                       }`}
                     >
                       <span className="block text-xs font-bold">Women-Only Preference</span>
-                      <span className={`block text-[10px] ${bookingWomenOnly ? "text-[#FFC83D]" : "text-[#475569]"}`}>
+                      <span className={`block text-[10px] ${bookingWomenOnly ? "text-[#3BACFD]" : "text-[#475569]"}`}>
                         Optional · Female partner
                       </span>
                     </button>
@@ -2776,14 +2435,14 @@ function MarketplaceHome() {
                   <div className="p-3.5 bg-[#F8FAFC] border border-[#0B1230]/10 rounded-xl space-y-1 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-[#475569]">
-                        Companion Time Rate ({activeModalPricing.durationLabel})
+                        Hangout Partner Time Rate ({activeModalPricing.durationLabel})
                       </span>
                       <span className="font-display text-base font-extrabold text-[#0B1230] tabular-nums">
                         ₹{activeModalPricing.chargedPriceInr}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#475569]">
-                      Covers your companion&apos;s time only. Court bookings, venue entry tickets &amp; food bills are separate at the spot.
+                      Partner&apos;s time only. Tickets, food and court fees are paid separately.
                     </p>
                   </div>
 
@@ -2910,7 +2569,7 @@ function MarketplaceHome() {
         onClose={() => setCheckoutRequest(null)}
         onConfirmed={({ happyKeyPin }) => {
           setPassNotice(
-            `Payment verified! Your pass is CONFIRMED (Happy Key ${happyKeyPin}). Swap meeting codes at the venue to light up the Blue Light.`
+            `Payment verified! Your booking is CONFIRMED (Check-in PIN ${happyKeyPin}). Swap meeting codes at the public venue to start Safe check-in.`
           );
         }}
       />
@@ -3012,6 +2671,17 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<MarketplaceHome />} />
+      <Route path="/become-a-partner" element={<PartnerInfoPage />} />
+      <Route path="/activities/:slug" element={<ActivityDetailPage />} />
+      <Route path="/partners/:partnerId" element={<PartnerPublicProfilePage />} />
+      <Route path="/safe-check-in" element={<SafeCheckInPage />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPolicyPage />} />
+      <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
+      <Route path="/safety" element={<SafetyPage />} />
+      <Route path="/refund-policy" element={<RefundPolicyPage />} />
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/contact" element={<ContactPage />} />
       <Route path="/auth" element={<AuthPage />} />
       <Route path="/login" element={<AuthPage />} />
       <Route path="/signup" element={<AuthPage />} />
@@ -3032,8 +2702,9 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      {/* Unlisted internal operations console route — not linked publicly */}
       <Route
-        path="/admin"
+        path="/hh-ops-console"
         element={
           <ProtectedRoute allowedRoles={["admin"]}>
             <AdminWorkspacePage />

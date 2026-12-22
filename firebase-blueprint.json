@@ -1097,6 +1097,22 @@
     "/hangout_feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/HangoutFeedback" },
       "description": "Post-completion 1-to-5 Blue Lights feedback & comments submitted for completed hangouts."
+    },
+    "/waitlist/{entryId}": {
+      "schema": {
+        "title": "WaitlistEntry",
+        "type": "object",
+        "properties": {
+          "entryId": { "type": "string" },
+          "name": { "type": "string" },
+          "whatsappNumber": { "type": "string" },
+          "city": { "type": "string", "enum": ["Gurugram", "Delhi"] },
+          "activities": { "type": "array", "items": { "type": "string" } },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["entryId", "name", "whatsappNumber", "city", "activities", "createdAt"]
+      },
+      "description": "Public waitlist submissions for Gurugram and Delhi Hangout Partner launch notifications; reads restricted to Admin."
     }
   }
 }

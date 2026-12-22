@@ -2107,5 +2107,33 @@ service cloud.firestore {
 
       allow delete: if isValidId(dispatchId) && isAdmin();
     }
+
+    // --- 20. WAITLIST (Public Create, Strictly Admin-Only Reads/Updates/Deletes) ---
+    function isValidWaitlistEntry(data) {
+      return data.keys().hasAll(['entryId', 'name', 'whatsappNumber', 'city', 'activities', 'createdAt'])
+        && data.keys().hasOnly(['entryId', 'name', 'whatsappNumber', 'city', 'activities', 'createdAt'])
+        && data.entryId is string
+        && isValidId(data.entryId)
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 80
+        && data.whatsappNumber is string
+        && data.whatsappNumber.matches('^[0-9]{10,15}$')
+        && data.city in ['Gurugram', 'Delhi']
+        && data.activities is list
+        && data.activities.size() >= 1
+        && data.activities.size() <= 10
+        && data.activities[0] is string
+        && data.activities[0].size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    match /waitlist/{entryId} {
+      allow get, list, update, delete: if isValidId(entryId) && isAdmin();
+      allow create: if isValidId(entryId)
+        && isValidWaitlistEntry(incoming())
+        && incoming().entryId == entryId
+        && incoming().createdAt == request.time;
+    }
   }
 }

@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { GovtIdType, useAuth } from "../contexts/AuthContext";
+import { SiteFooter } from "../components/SiteFooter";
 import { uploadKycDocument } from "../lib/storage";
 import {
   BookingRecord,
@@ -492,14 +493,6 @@ export default function SeekerWorkspacePage() {
             >
               Switch Role
             </Link>
-            {isAdmin && (
-              <Link
-                to="/admin"
-                className="hidden sm:inline-flex px-3.5 py-2 rounded-full bg-[#011C92] hover:bg-[#0A2EB8] text-white text-xs font-semibold whitespace-nowrap transition-colors"
-              >
-                Admin
-              </Link>
-            )}
             <button
               type="button"
               onClick={() => logout()}
@@ -647,10 +640,10 @@ export default function SeekerWorkspacePage() {
                     </h2>
                     <p className="text-[11px] text-[#475569]">
                       {userProfile.kycVerified
-                        ? "KYC Synced Internally ✓ (Covers Seeker & Partner)"
+                        ? "ID verified ✓"
                         : userProfile.govtIdLast4
-                        ? "Submitted · Pending Review (Syncs both roles)"
-                        : "One KYC check unlocks both Seeker & Partner modes"}
+                        ? "Submitted · Pending review"
+                        : "Submit a government ID for verification"}
                     </p>
                   </div>
                 </div>
@@ -766,7 +759,7 @@ export default function SeekerWorkspacePage() {
             </div>
           )}
 
-          {/* Live Blue Light Trust Card for Seekers */}
+          {/* Live Safe check-in Card for Seekers */}
           <BlueLightTrustStrip audience="seeker" compact />
 
           {/* Automated Booking Requests Pipeline */}
@@ -837,7 +830,7 @@ export default function SeekerWorkspacePage() {
             </div>
           )}
 
-          {/* Live Blue Light Active Banner when a hangout is currently in progress */}
+          {/* Live Safe check-in Active Banner when a hangout is currently in progress */}
           {hangoutSessions
             .filter(
               (s) =>
@@ -859,7 +852,7 @@ export default function SeekerWorkspacePage() {
                     <BlueLightBeacon state="active" size="md" />
                     <div className="min-w-0">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#3DAAFC] block">
-                        Blue Light Active · Your Hangout Has Officially Started!
+                        Safe check-in Active · Your Hangout Has Officially Started!
                       </span>
                       <p className="font-display text-lg font-extrabold truncate">
                         {liveSession.activityTitle} with {liveSession.partnerName}
@@ -883,7 +876,7 @@ export default function SeekerWorkspacePage() {
                         session: liveSession,
                       })
                     }
-                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <Radio className="w-4 h-4" />
                     <span>Open Active Hangout</span>
@@ -900,7 +893,7 @@ export default function SeekerWorkspacePage() {
                   My Hangout Passes ({bookings.length})
                 </h2>
                 <p className="text-xs text-[#475569]">
-                  Swap 6-character meeting codes in person to turn on the Blue Light.
+                  Swap 6-character meeting codes in person to start Safe check-in.
                 </p>
               </div>
               {bookingRequests.length === 0 && (
@@ -1091,7 +1084,7 @@ export default function SeekerWorkspacePage() {
                   onChange={(e) => setCityFilter(e.target.value as any)}
                   className="min-h-[42px] px-3 rounded-xl text-xs font-semibold shrink-0 bg-white"
                 >
-                  <option value="all">All NCR Cities</option>
+                  <option value="all">Gurugram and Delhi</option>
                   <option value="Gurugram">Gurugram</option>
                   <option value="Delhi">Delhi</option>
                 </select>
@@ -1210,7 +1203,7 @@ export default function SeekerWorkspacePage() {
                           audio.playClick();
                           setSelectedPartner(partner);
                         }}
-                        className="w-full py-2.5 px-4 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs cursor-pointer"
+                        className="w-full py-2.5 px-4 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs cursor-pointer"
                       >
                         Choose Host &amp; Request
                       </button>
@@ -1286,6 +1279,8 @@ export default function SeekerWorkspacePage() {
         currentUid={firebaseUser?.uid || ""}
         onClose={() => setActiveChat(null)}
       />
+
+      <SiteFooter variant="dark" className="mt-10" />
     </div>
   );
 }

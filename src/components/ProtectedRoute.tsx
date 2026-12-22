@@ -174,11 +174,11 @@ export default function ProtectedRoute({
           </div>
           <h1 className="font-display text-xl font-bold">Account Suspended</h1>
           <p className="text-sm text-[#475569]">
-            Your account access has been paused by Trust &amp; Safety. Contact{" "}
-            <a href="mailto:happyhangouts.life@gmail.com" className="text-[#0A2EB8] font-semibold underline">
-              happyhangouts.life@gmail.com
-            </a>{" "}
-            for support.
+            Your account access has been paused by Trust &amp; Safety. Please visit{" "}
+            <Link to="/contact" className="text-[#0A2EB8] font-semibold underline">
+              Contact Support
+            </Link>{" "}
+            for help.
           </p>
           <button
             type="button"
@@ -222,10 +222,10 @@ export default function ProtectedRoute({
 
           <div className="space-y-1.5">
             <h1 className="font-display text-2xl font-bold text-[#0B1230]">
-              Admin Access Restricted
+              Access Restricted
             </h1>
             <p className="text-sm text-[#475569] leading-relaxed">
-              Signed in as <strong className="text-[#0B1230]">{firebaseUser.email}</strong>. Public registration cannot grant Admin access. Enter a server-issued Admin invitation code if you were invited.
+              Authorised team members only.
             </p>
           </div>
 

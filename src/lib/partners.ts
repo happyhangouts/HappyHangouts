@@ -80,7 +80,6 @@ export const DEFAULT_CATEGORY_RATES: Record<string, CategoryRateTier> = {
   founder_jam: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 },
   rackets: { pricing30mInr: 299, pricing1hInr: 549, pricing2hInr: 999, pricing3hInr: 1399 },
   hike: { pricing30mInr: 349, pricing1hInr: 599, pricing2hInr: 1099, pricing3hInr: 1499 },
-  events_plusone: { pricing30mInr: 399, pricing1hInr: 699, pricing2hInr: 1299, pricing3hInr: 1799 },
 };
 
 export const CATEGORY_SHORT_LABELS: Record<string, string> = {
@@ -89,7 +88,6 @@ export const CATEGORY_SHORT_LABELS: Record<string, string> = {
   hike: "Weekend Hike",
   games_cafe: "Chess & Café",
   photowalk: "Photo Walk",
-  events_plusone: "Festive & Gala Plus-One",
   founder_jam: "Venture Jam & Ideas",
 };
 
@@ -101,10 +99,6 @@ const CATEGORY_ALIAS_MAP: Record<string, string> = {
   business: "founder_jam",
   startup: "founder_jam",
   ideas: "founder_jam",
-  music: "events_plusone",
-  events: "events_plusone",
-  wedding: "events_plusone",
-  festive: "events_plusone",
   art: "photowalk",
   travel: "hike",
   walks: "hike",
@@ -125,23 +119,6 @@ export function resolveCategoryFromText(
   const lower = (text || "").toLowerCase();
   if (!lower) return candidateCategories?.[0];
   const rules: { id: string; keywords: string[] }[] = [
-    {
-      id: "events_plusone",
-      keywords: [
-        "wedding",
-        "shaadi",
-        "sangeet",
-        "reception",
-        "gala",
-        "plus-one",
-        "plus one",
-        "soirée",
-        "soiree",
-        "concert",
-        "festive",
-        "event companion",
-      ],
-    },
     {
       id: "founder_jam",
       keywords: [
@@ -245,22 +222,9 @@ export function getTierPriceForMinutes(
   minutes: number
 ): number {
   const safeMins = clampDurationMinutes(minutes);
-  const p30 = Math.max(99, Math.round(Number(tier.pricing30mInr) || 199));
-  const p60 = Math.max(p30, Math.round(Number(tier.pricing1hInr) || Math.round(p30 * 1.75)));
-  const p120 = Math.max(p60, Math.round(Number(tier.pricing2hInr) || Math.round(p60 * 1.85)));
-  const fallback180 = p120 + Math.max(99, Math.round((p120 - p60) / 2));
-  const p180 = Math.max(p120, Math.round(Number(tier.pricing3hInr ?? fallback180) || fallback180));
-
-  if (safeMins === 30) return p30;
-  if (safeMins === 60) return p60;
-  if (safeMins === 90) return Math.round((p60 + p120) / 2);
-  if (safeMins === 120) return p120;
-  if (safeMins === 150) return Math.round((p120 + p180) / 2);
-  if (safeMins === 180) return p180;
-
-  const extraBlocks = Math.round((safeMins - 180) / 30);
-  const step30 = Math.max(99, Math.round((p180 - p120) / 2) || Math.round(p30 * 0.75));
-  return p180 + extraBlocks * step30;
+  const ratePer30m = Math.max(99, Math.round(Number(tier.pricing30mInr) || 199));
+  const halfHourBlocks = Math.max(1, Math.round(safeMins / 30));
+  return ratePer30m * halfHourBlocks;
 }
 
 export function getPartnerPriceForMinutes(
@@ -398,7 +362,6 @@ function mapLegacyActivityCategory(categoryIds: string[]): ActivityCategoryId {
     "hike",
     "games_cafe",
     "photowalk",
-    "events_plusone",
     "founder_jam",
   ];
   const matched = categoryIds.find((c) => allowed.includes(c as ActivityCategoryId));

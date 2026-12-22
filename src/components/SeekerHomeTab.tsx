@@ -46,6 +46,7 @@ import DurationUpgradeStepper from "./DurationUpgradeStepper";
 import NotificationsCenter from "./NotificationsCenter";
 import PartnerPhotoBadge from "./PartnerPhotoBadge";
 import VenueLocationMap from "./VenueLocationMap";
+import { WaitlistModal } from "./WaitlistModal";
 import { audio } from "../utils/audio";
 
 interface SeekerHomeTabProps {
@@ -121,6 +122,7 @@ export default function SeekerHomeTab({
   onGoToProfile,
   onOpenSignIn,
 }: SeekerHomeTabProps) {
+  const [waitlistOpen, setWaitlistOpen] = useState(false);
   const [showNotifs, setShowNotifs] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [failedImgs, setFailedImgs] = useState<Record<string, boolean>>({});
@@ -169,8 +171,7 @@ export default function SeekerHomeTab({
     const sourceRates = sourceList
       .map((item) => getTierPriceForMinutes(item.rates, selectedDurationMinutes))
       .filter((v) => Number.isFinite(v) && v > 0);
-    const fallbackRate =
-      199 + Math.round((selectedDurationMinutes - 30) / 30) * 150;
+    const fallbackRate = 199 * Math.max(1, Math.round(selectedDurationMinutes / 30));
     const minRate = sourceRates.length > 0 ? Math.min(...sourceRates) : fallbackRate;
     const maxRate = sourceRates.length > 0 ? Math.max(...sourceRates) : fallbackRate;
     return {
@@ -227,7 +228,7 @@ export default function SeekerHomeTab({
                     className="w-full h-full object-cover"
                   />
                 ) : (
-                  <span className="font-display text-sm font-extrabold text-[#FFC83D]">
+                  <span className="font-display text-sm font-extrabold text-[#3BACFD]">
                     {isSignedIn ? firstName[0] : "HH"}
                   </span>
                 )}
@@ -254,7 +255,7 @@ export default function SeekerHomeTab({
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#FFC83D]" />
+                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#3BACFD]" />
               )}
             </motion.button>
           </motion.div>
@@ -323,11 +324,11 @@ export default function SeekerHomeTab({
                     }}
                     className={`min-h-[40px] px-3.5 rounded-full text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
                       active
-                        ? "bg-[#FFC83D] text-[#0B1230]"
+                        ? "bg-[#3BACFD] text-[#0021A5]"
                         : "bg-white/12 hover:bg-white/22 text-white border border-white/15"
                     }`}
                   >
-                    {cityVal === "all" ? "All NCR" : cityVal}
+                    {cityVal === "all" ? "Gurugram and Delhi" : cityVal}
                   </button>
                 );
               })}
@@ -436,7 +437,7 @@ export default function SeekerHomeTab({
 
                   <div className="flex items-center justify-between gap-3 pt-1">
                     <p className="text-[11px] text-[#475569]">
-                      Rates cover <strong>companion time only</strong> (court/venue charges separate).
+                      <strong>Partner&apos;s time only.</strong> Tickets, food and court fees are paid separately.
                     </p>
                     <motion.button
                       type="button"
@@ -495,7 +496,7 @@ export default function SeekerHomeTab({
                       }`}
                     >
                       {isUpcomingActiveBlueLight
-                        ? "Blue Light Active"
+                        ? "Safe check-in Active"
                         : `${upcomingBooking.dayLabel} · ${upcomingBooking.startHour}`}
                     </p>
                     <h2 className="font-display text-lg font-extrabold truncate">
@@ -542,7 +543,7 @@ export default function SeekerHomeTab({
                     onClick={() => onGoToBlueLight(upcomingBooking.bookingId)}
                     className={`min-h-[42px] px-5 py-2 rounded-full font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer ${
                       isUpcomingActiveBlueLight
-                        ? "bg-[#FFC83D] text-[#0B1230]"
+                        ? "bg-[#3BACFD] text-[#0021A5]"
                         : "bg-[#0A2EB8] hover:bg-[#011C92] text-white"
                     }`}
                   >
@@ -612,7 +613,7 @@ export default function SeekerHomeTab({
                     <button
                       type="button"
                       onClick={onGoToBookings}
-                      className="min-h-[42px] px-5 py-2 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-bold cursor-pointer shrink-0"
+                      className="min-h-[42px] px-5 py-2 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] text-xs font-bold cursor-pointer shrink-0"
                     >
                       {reqUnlocked ? "Approve & Pay →" : "View Bookings →"}
                     </button>
@@ -666,13 +667,10 @@ export default function SeekerHomeTab({
                 Matching Experiences
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                From ₹199 for 30 min · Swipe horizontally or tap <strong>+30m</strong> to update time &amp; prices.
+                One rate per 30 min · Total shown before booking · GST inclusion: [TO CONFIRM]
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-semibold text-[#475569] tabular-nums">
-                {filteredPartners.length} available
-              </span>
               {recommendedPartners.length > 1 && (
                 <div className="hidden sm:inline-flex items-center gap-1.5">
                   <motion.button
@@ -702,25 +700,49 @@ export default function SeekerHomeTab({
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-white border border-[#0B1230]/10 rounded-3xl p-10 text-center space-y-3"
+              className="bg-white border border-[#0021A5]/15 rounded-3xl p-8 sm:p-12 text-center space-y-4 shadow-xs"
             >
-              <Sparkles className="w-6 h-6 text-[#0A2EB8] mx-auto" />
-              <p className="font-display text-base font-bold text-[#0B1230]">
-                No experiences match &ldquo;{searchQuery || activeCategoryObj.label}&rdquo; with those location/slot filters.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  onSearchQueryChange("");
-                  onDiscoveryCategoryChange("all");
-                  onCityChange("all");
-                  onHubChange("all");
-                  onTimeSlotChange("all");
-                }}
-                className="btn text-xs"
-              >
-                Reset filters
-              </button>
+              <div className="mx-auto w-12 h-12 rounded-2xl bg-[#3BACFD]/15 text-[#0021A5] flex items-center justify-center">
+                <Sparkles className="w-6 h-6" />
+              </div>
+              <div className="space-y-2 max-w-lg mx-auto">
+                <h3 className="font-display text-xl sm:text-2xl font-extrabold text-[#0021A5]">
+                  Our first Hangout Partners are joining now
+                </h3>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  We&apos;re verifying partners in Gurugram and Delhi this month. Tell us what
+                  you&apos;d like to do and we&apos;ll WhatsApp you when someone who matches is
+                  live.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.playClick();
+                    setWaitlistOpen(true);
+                  }}
+                  className="min-h-[44px] px-6 rounded-full bg-[#0021A5] hover:bg-[#001980] text-white text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                >
+                  <span>Join the waitlist</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+                {(searchQuery || discoveryCategory !== "all" || selectedCity !== "all" || selectedHub !== "all" || selectedTimeSlot !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSearchQueryChange("");
+                      onDiscoveryCategoryChange("all");
+                      onCityChange("all");
+                      onHubChange("all");
+                      onTimeSlotChange("all");
+                    }}
+                    className="min-h-[44px] px-4 rounded-full border border-slate-300 bg-white text-slate-700 hover:text-[#0021A5] text-xs font-bold cursor-pointer"
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </div>
             </motion.div>
           ) : (
             <div
@@ -827,10 +849,16 @@ export default function SeekerHomeTab({
                         </button>
 
                         <div className="flex items-center gap-2 text-xs text-[#475569] tabular-nums">
-                          <span className="inline-flex items-center gap-1 font-semibold text-[#0B1230]">
-                            <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
-                            {p.rating.toFixed(1)} ({p.reviewCount})
-                          </span>
+                          {p.reviewCount > 0 ? (
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#0B1230]">
+                              <Star className="w-3 h-3 fill-[#3BACFD] text-[#0021A5]" />
+                              {p.rating.toFixed(1)} ({p.reviewCount})
+                            </span>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-[#64748B]">
+                              No reviews yet
+                            </span>
+                          )}
                           {p.kind === "curated" && (
                             <button
                               type="button"
@@ -868,10 +896,10 @@ export default function SeekerHomeTab({
             <BlueLightBeacon state="active" size="md" />
             <div className="space-y-1">
               <h2 className="font-display text-lg sm:text-xl font-extrabold text-white">
-                Meet in person. Light up the Blue Light.
+                Meet in person. Check in together.
               </h2>
               <p className="text-xs sm:text-sm text-white/75">
-                Both participants swap private codes at the venue to start.
+                Both participants swap private codes at the public venue to start Safe check-in.
               </p>
             </div>
           </div>
@@ -884,10 +912,10 @@ export default function SeekerHomeTab({
               audio.playClick();
               onGoToBlueLight();
             }}
-            className="relative z-10 min-h-[44px] px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-[0_6px_20px_-6px_rgba(255,200,61,0.65)]"
+            className="relative z-10 min-h-[44px] px-5 py-2.5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
             <Radio className="w-4 h-4" />
-            <span>Blue Light</span>
+            <span>Safe check-in</span>
           </motion.button>
         </motion.section>
 
@@ -935,10 +963,10 @@ export default function SeekerHomeTab({
             <div className="pt-3 border-t border-[#0B1230]/6 text-[11px] text-[#64748B] flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="w-3 h-3 text-[#0A2EB8]" />
-                Companion time only (tickets &amp; bills separate)
+                Partner&apos;s time only. Tickets, food and court fees are paid separately.
               </span>
               <span className="font-semibold text-[#0A2EB8]">
-                30 min min from ₹199 · {activeDurationShortLabel} view
+                Single 30-min rate · GST [TO CONFIRM]
               </span>
             </div>
           </div>
@@ -956,6 +984,12 @@ export default function SeekerHomeTab({
           </div>
         </section>
       </div>
+
+      <WaitlistModal
+        isOpen={waitlistOpen}
+        onClose={() => setWaitlistOpen(false)}
+        defaultCity={selectedCity === "Delhi" ? "Delhi" : "Gurugram"}
+      />
     </div>
   );
 }

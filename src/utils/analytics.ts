@@ -11,7 +11,7 @@ declare global {
 }
 
 const GA_MEASUREMENT_ID = (
-  import.meta.env.VITE_GA_MEASUREMENT_ID || ""
+  import.meta.env.VITE_GA_MEASUREMENT_ID || "[GA4 ID]"
 ).trim();
 const HAS_REAL_GA_ID =
   /^G-[A-Z0-9]+$/i.test(GA_MEASUREMENT_ID) &&
@@ -159,5 +159,18 @@ export const analytics = {
   // Audio mute/unmute
   trackAudioToggle: (isMuted: boolean) => {
     trackEvent("sound_toggle", "interaction", isMuted ? "muted" : "unmuted");
+  },
+
+  // Required GA4 conversion funnel events
+  trackSignUpStarted: (method: string = "email") => {
+    trackEvent("sign_up_started", "auth", method, 1, { method });
+  },
+
+  trackSignUpCompleted: (role: string = "seeker", method: string = "email") => {
+    trackEvent("sign_up_completed", "auth", `${role}:${method}`, 1, { role, method });
+  },
+
+  trackPartnerApplicationCompleted: (city: string = "Gurugram") => {
+    trackEvent("partner_application_completed", "partner", city, 1, { city });
   }
 };

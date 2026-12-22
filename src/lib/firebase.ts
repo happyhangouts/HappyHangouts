@@ -269,6 +269,8 @@ export function formatDurationCompact(durationKeyOrMinutes: DurationKey | number
   return rem === 0 ? `${hrs}h` : `${hrs}h ${rem}m`;
 }
 
+export const GST_PRICING_NOTE = "Prices shown per 30 min · GST inclusion: [TO CONFIRM]";
+
 export function getPricingBreakdown(
   durationKeyOrMinutes: DurationKey | number,
   _isTrialEligible: boolean = false,
@@ -277,17 +279,22 @@ export function getPricingBreakdown(
   const mins = durationKeyToMinutes(durationKeyOrMinutes);
   const durationKey = minutesToDurationKey(mins);
   const durationLabel = formatDurationLabel(mins);
-  const defaultPrice = 199 + Math.round((mins - 30) / 30) * 150;
+  const halfHourBlocks = Math.max(1, Math.round(mins / 30));
+  const defaultPrice = 199 * halfHourBlocks;
   const resolvedPrice =
     typeof customPriceInr === "number" && Number.isFinite(customPriceInr) && customPriceInr >= 0
       ? Math.round(customPriceInr)
       : defaultPrice;
+  const ratePer30m = Math.round(resolvedPrice / halfHourBlocks);
   const platformFee = Math.round(resolvedPrice * 0.1);
   const partnerShare = resolvedPrice - platformFee;
   return {
     durationMinutes: mins,
     durationKey,
     durationLabel,
+    ratePer30mInr: ratePer30m,
+    halfHourBlocks,
+    gstNote: GST_PRICING_NOTE,
     standardPriceInr: resolvedPrice,
     isFirstFreeApplied: false,
     chargedPriceInr: resolvedPrice,

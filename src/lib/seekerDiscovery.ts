@@ -17,18 +17,9 @@ export const POPULAR_HANGOUT_CATEGORIES: PopularCategoryItem[] = [
     label: "All Experiences",
     shortLabel: "All",
     emoji: "✨",
-    matchingActs: ["running", "rackets", "hike", "games_cafe", "photowalk", "events_plusone", "founder_jam"],
+    matchingActs: ["running", "rackets", "hike", "games_cafe", "photowalk", "founder_jam"],
     keywords: [],
-    description: "Every verified experience & partner across NCR",
-  },
-  {
-    id: "events",
-    label: "Weddings, Galas & Event Plus-One",
-    shortLabel: "Galas & Plus-One",
-    emoji: "🎊",
-    matchingActs: ["events_plusone"],
-    keywords: ["wedding", "shaadi", "sangeet", "reception", "gala", "event", "plus-one", "soirée", "concert"],
-    description: "Polished plus-one hosts for shaadis, receptions, art galas & concerts",
+    description: "Shared activities in public places across Gurugram and Delhi",
   },
   {
     id: "business",
@@ -71,7 +62,7 @@ export const POPULAR_HANGOUT_CATEGORIES: PopularCategoryItem[] = [
     label: "Music & entertainment",
     shortLabel: "Music & Culture",
     emoji: "🎵",
-    matchingActs: ["events_plusone", "photowalk", "games_cafe"],
+    matchingActs: ["photowalk", "games_cafe"],
     keywords: ["music", "jam", "acoustic", "art", "district", "mural", "concert", "comedy"],
     description: "Acoustic concerts, comedy nights, art openings & cultural evenings",
   },
@@ -326,231 +317,10 @@ export interface CompanionReviewItem {
   comment: string;
 }
 
-const CURATED_REVIEWS_BY_COMPANION: Record<string, CompanionReviewItem[]> = {
-  "p-7": [
-    {
-      reviewId: "cr-p7-1",
-      seekerName: "Siddharth K.",
-      rating: 4.9,
-      dateLabel: "Last week · Tau Devi Lal Park",
-      comment: "Right on dot at 6:30 AM. Kept an effortless 6:10/km pace so we actually talked through the whole 5K.",
-    },
-    {
-      reviewId: "cr-p7-2",
-      seekerName: "Nikhil B.",
-      rating: 4.8,
-      dateLabel: "2 weeks ago · Sector 52 Track",
-      comment: "Great warm-up drills and zero awkwardness. Happy Key verification worked cleanly at the main gate.",
-    },
-  ],
-  "p-falguni": [
-    {
-      reviewId: "cr-pfal-1",
-      seekerName: "Ankita R.",
-      rating: 5.0,
-      dateLabel: "4 days ago · Lodhi Garden",
-      comment: "Warm, punctual, and deeply respectful of pace. Loved the post-jog chai by the heritage tomb!",
-    },
-    {
-      reviewId: "cr-pfal-2",
-      seekerName: "Tanvi S.",
-      rating: 4.8,
-      dateLabel: "2 weeks ago · Lodhi Track",
-      comment: "Booked a women-only morning jog and felt completely safe and energized before my workday.",
-    },
-  ],
-  "p-ujjwal": [
-    {
-      reviewId: "cr-puj-1",
-      seekerName: "Pranav G.",
-      rating: 4.9,
-      dateLabel: "5 days ago · Sector 29 Courts",
-      comment: "Top-notch rally rhythm! Adjusted court intensity to match my intermediate level immediately.",
-    },
-    {
-      reviewId: "cr-puj-2",
-      seekerName: "Shreya M.",
-      rating: 4.9,
-      dateLabel: "3 weeks ago · DLF Phase 4",
-      comment: "Arrived 10 mins early with extra shuttles ready. Easily one of the cleanest sports sessions I've booked.",
-    },
-  ],
-  "p-1": [
-    {
-      reviewId: "cr-p1-1",
-      seekerName: "Vikramaditya P.",
-      rating: 5.0,
-      dateLabel: "3 days ago · Siri Fort",
-      comment: "Super patient teaching pickleball scoring & dink rallies after work. Worth every rupee.",
-    },
-    {
-      reviewId: "cr-p1-2",
-      seekerName: "Rhea D.",
-      rating: 4.8,
-      dateLabel: "2 weeks ago · South Delhi Courts",
-      comment: "Clear communication on venue gate and fast confirmation once I set the evening slot.",
-    },
-  ],
-  "p-3": [
-    {
-      reviewId: "cr-p3-1",
-      seekerName: "Harshvardhan T.",
-      rating: 4.9,
-      dateLabel: "Last Saturday · Aravalli Ridge",
-      comment: "Knows every quiet sunrise viewpoint on the ridge trail. Hot masala chai stop at the top was a highlight.",
-    },
-    {
-      reviewId: "cr-p3-2",
-      seekerName: "Megha V.",
-      rating: 4.9,
-      dateLabel: "Last month · Gurugram Ridge",
-      comment: "Safe trail pacing and thoughtful check-ins throughout the 90-minute walk.",
-    },
-  ],
-  "p-sonika": [
-    {
-      reviewId: "cr-pson-1",
-      seekerName: "Kavya N.",
-      rating: 5.0,
-      dateLabel: "Last Saturday · Sanjay Van",
-      comment: "Refreshingly screen-free forest walk. Sonika made the Saturday morning feel effortless.",
-    },
-    {
-      reviewId: "cr-pson-2",
-      seekerName: "Divya A.",
-      rating: 4.8,
-      dateLabel: "3 weeks ago · Mangar Bani",
-      comment: "Respectful, upbeat, and completely reliable on timing and public meetup spot.",
-    },
-  ],
-  "p-5": [
-    {
-      reviewId: "cr-p5-1",
-      seekerName: "Karan J.",
-      rating: 4.8,
-      dateLabel: "Last weekend · 32nd Avenue",
-      comment: "Brought Catan and Splendor in top condition and taught the rules clearly over courtyard coffee.",
-    },
-    {
-      reviewId: "cr-p5-2",
-      seekerName: "Pallavi C.",
-      rating: 4.8,
-      dateLabel: "2 weeks ago · 32nd Avenue",
-      comment: "Easy conversation, fun competitive games, zero awkward silence.",
-    },
-  ],
-  "p-2": [
-    {
-      reviewId: "cr-p2-1",
-      seekerName: "Arjun S.",
-      rating: 4.9,
-      dateLabel: "Last Saturday · Khan Market",
-      comment: "Played three rapid games and reviewed key blunders calmly over iced lattes. Great chess partner!",
-    },
-    {
-      reviewId: "cr-p2-2",
-      seekerName: "Ishita L.",
-      rating: 4.9,
-      dateLabel: "3 weeks ago · CyberHub Café",
-      comment: "Very welcoming for casual players and punctual right at the café table I picked.",
-    },
-  ],
-  "p-jyoti": [
-    {
-      reviewId: "cr-pjy-1",
-      seekerName: "Raghav M.",
-      rating: 5.0,
-      dateLabel: "Last Sunday · Sunder Nursery",
-      comment: "Picked up framing tips for my phone camera in 20 minutes flat. Golden hour arches looked unreal.",
-    },
-    {
-      reviewId: "cr-pjy-2",
-      seekerName: "Sana H.",
-      rating: 5.0,
-      dateLabel: "2 weeks ago · Humayun Trail",
-      comment: "Calm, creative eye and super considerate of meetup timing & public routes.",
-    },
-  ],
-  "p-11": [
-    {
-      reviewId: "cr-p11-1",
-      seekerName: "Devansh P.",
-      rating: 4.8,
-      dateLabel: "Last Sunday · Lodhi Art District",
-      comment: "Guided us through hidden mural alleys at 7:30 AM before the crowds arrived. Awesome Sunday reset.",
-    },
-    {
-      reviewId: "cr-p11-2",
-      seekerName: "Nandini K.",
-      rating: 4.8,
-      dateLabel: "3 weeks ago · Mehrauli",
-      comment: "Super encouraging even if you only shoot on a smartphone. Loved the coffee wrap-up.",
-    },
-  ],
-  "p-gala-1": [
-    {
-      reviewId: "cr-pg1-1",
-      seekerName: "Ishaan T.",
-      rating: 5.0,
-      dateLabel: "Last Saturday · Chattarpur Farmhouse",
-      comment: "Arrived sharp on time in crisp ethnic wear, mingled effortlessly at the family dinner table, and made the sangeet evening genuinely fun.",
-    },
-    {
-      reviewId: "cr-pg1-2",
-      seekerName: "Mehek K.",
-      rating: 4.9,
-      dateLabel: "2 weeks ago · South Delhi",
-      comment: "Booked as a wedding reception plus-one after moving to Delhi — respectful, great banter, zero awkwardness.",
-    },
-  ],
-  "p-gala-2": [
-    {
-      reviewId: "cr-pg2-1",
-      seekerName: "Yash R.",
-      rating: 4.9,
-      dateLabel: "Last weekend · CyberHub Arena",
-      comment: "Finally didn't have to skip a live indie concert just because friends backed out last minute. Amazing concert energy!",
-    },
-  ],
-  "p-founder-1": [
-    {
-      reviewId: "cr-pf1-1",
-      seekerName: "Kunal M.",
-      rating: 5.0,
-      dateLabel: "4 days ago · DLF CyberHub",
-      comment: "Whiteboarded my SaaS pricing & first-10-customer wedge over cold brew. Walked out with crisp next steps I hadn't spotted solo.",
-    },
-    {
-      reviewId: "cr-pf1-2",
-      seekerName: "Rhea B.",
-      rating: 4.9,
-      dateLabel: "2 weeks ago · 32nd Avenue",
-      comment: "Best non-investor pitch practice session. Honest product critique and zero jargon.",
-    },
-  ],
-  "p-founder-2": [
-    {
-      reviewId: "cr-pf2-1",
-      seekerName: "Aman G.",
-      rating: 4.9,
-      dateLabel: "Last week · Khan Market",
-      comment: "Helped me cut my creator-tech MVP scope in half and ship within 7 days. Super grounded strategist.",
-    },
-  ],
-};
+const CURATED_REVIEWS_BY_COMPANION: Record<string, CompanionReviewItem[]> = {};
 
-export function getCuratedPartnerReviews(companionId: string): CompanionReviewItem[] {
-  return (
-    CURATED_REVIEWS_BY_COMPANION[companionId] || [
-      {
-        reviewId: `cr-${companionId}-default`,
-        seekerName: "Verified NCR Seeker",
-        rating: 4.9,
-        dateLabel: "Recent hangout",
-        comment: "Punctual at the chosen public spot, smooth Blue Light code exchange, and great hangout energy.",
-      },
-    ]
-  );
+export function getCuratedPartnerReviews(_companionId: string): CompanionReviewItem[] {
+  return CURATED_REVIEWS_BY_COMPANION[_companionId] || [];
 }
 
 

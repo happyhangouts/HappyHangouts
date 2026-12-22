@@ -21,9 +21,11 @@ import {
   UserRole,
   useAuth,
 } from "../contexts/AuthContext";
-import { ADMIN_EMAILS, formatGoogleAuthError } from "../lib/firebase";
+import { formatGoogleAuthError } from "../lib/firebase";
 import HappyHangoutsLogo from "../components/HappyHangoutsLogo";
+import { SiteFooter } from "../components/SiteFooter";
 import { audio } from "../utils/audio";
+import { analytics } from "../utils/analytics";
 
 const ACTIVITIES_LIST: { id: ActivityCategoryId; label: string; slot: string }[] = [
   { id: "running", label: "Running buddy", slot: "Weekday mornings" },
@@ -31,7 +33,6 @@ const ACTIVITIES_LIST: { id: ActivityCategoryId; label: string; slot: string }[]
   { id: "hike", label: "Weekend hike", slot: "Saturday morning" },
   { id: "games_cafe", label: "Chess or board games at a café", slot: "Saturday evening" },
   { id: "photowalk", label: "Photo walk", slot: "Sunday morning" },
-  { id: "events_plusone", label: "Festive & gala plus-one", slot: "Saturday evening" },
   { id: "founder_jam", label: "Venture jam & idea lab", slot: "Weekday evenings" },
 ];
 
@@ -104,7 +105,7 @@ export default function AuthPage() {
   );
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [gender, setGender] = useState<UserGender>("female");
+  const [gender, setGender] = useState<UserGender | "">("");
   const [city, setCity] = useState<"Gurugram" | "Delhi">("Gurugram");
   const [preferredHub, setPreferredHub] = useState("Sector 29 Courts");
   const [interests, setInterests] = useState<string[]>([
@@ -155,10 +156,8 @@ export default function AuthPage() {
       navigate(targetOverride);
       return;
     }
-    const normalizedEmail = (emailOverride || firebaseUser?.email || "").toLowerCase();
-    const resolvedAdmin = isAdmin || (normalizedEmail ? ADMIN_EMAILS.includes(normalizedEmail) : false);
-    if (resolvedAdmin) {
-      navigate("/admin");
+    if (isAdmin) {
+      navigate("/hh-ops-console");
     } else if (profileOverride?.role === "partner" || role === "partner" || effectiveRole === "partner") {
       navigate("/partner");
     } else {
@@ -238,6 +237,7 @@ export default function AuthPage() {
     setError(null);
     setNotice(null);
     audio.playClick();
+    analytics.trackSignUpStarted("email");
     try {
       await registerWithEmail({
         email: authEmail,
@@ -288,7 +288,7 @@ export default function AuthPage() {
     try {
       await verifyAdminInviteCode(inviteCode);
       audio.playSuccess();
-      navigate("/admin");
+      navigate("/hh-ops-console");
     } catch (err: any) {
       setError(err?.message || "Invalid invitation code.");
     } finally {
@@ -305,6 +305,7 @@ export default function AuthPage() {
     const cleanPhone = phone.replace(/\D/g, "");
     if (fullName.trim().length < 2) return setError("Please enter your full name.");
     if (cleanPhone.length < 10) return setError("Please enter a valid 10-digit WhatsApp number.");
+    if (!gender) return setError("Please select your gender.");
     if (role === "partner" && (!partnerUpi.includes("@") || partnerExpTitle.trim().length < 4)) {
       return setError("Partners must provide an experience title and valid UPI ID.");
     }
@@ -325,7 +326,7 @@ export default function AuthPage() {
               partnerExtra: {
                 activityCategory: partnerCategory,
                 experienceTitle: partnerExpTitle.trim(),
-                bio: partnerBio.trim() || "Verified Delhi NCR Hangout Partner hosting structured public experiences.",
+                bio: partnerBio.trim() || "Verified Gurugram and Delhi Hangout Partner hosting structured public experiences.",
                 upiHandleMasked: partnerUpi.trim(),
                 availableSlots: partnerSlots.length > 0 ? partnerSlots : ["Weekday evenings"],
               },
@@ -333,6 +334,10 @@ export default function AuthPage() {
           : {}),
       };
       await saveProfileAfterAuth(firebaseUser, submission);
+      analytics.trackSignUpCompleted(role, firebaseUser.providerData[0]?.providerId || "email");
+      if (role === "partner") {
+        analytics.trackPartnerApplicationCompleted(city);
+      }
       audio.playSuccess();
       navigatePostAuth(redirectTo || (role === "partner" ? "/partner" : "/seeker"));
     } catch (err: any) {
@@ -456,7 +461,7 @@ export default function AuthPage() {
                         setError("Still awaiting verification click in your inbox.");
                       }
                     }}
-                    className="py-3 px-4 rounded-full bg-[#FFC83D] text-[#0B1230] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    className="py-3 px-4 rounded-full bg-[#3BACFD] text-[#0021A5] font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <RefreshCw className={`w-4 h-4 ${busy ? "animate-spin" : ""}`} />
                     <span>I Verified My Email</span>
@@ -552,17 +557,19 @@ export default function AuthPage() {
                   <label className="block">
                     <span className="text-xs font-semibold block mb-1">Gender *</span>
                     <select
+                      required
                       value={gender}
-                      onChange={(e) => setGender(e.target.value as UserGender)}
+                      onChange={(e) => setGender(e.target.value as UserGender | "")}
                       className="w-full"
                     >
+                      <option value="">Select gender</option>
                       <option value="female">Female</option>
                       <option value="male">Male</option>
                       <option value="other">Other / Non-binary</option>
                     </select>
                   </label>
                   <label className="block">
-                    <span className="text-xs font-semibold block mb-1">NCR City *</span>
+                    <span className="text-xs font-semibold block mb-1">City (Gurugram / Delhi) *</span>
                     <select
                       value={city}
                       onChange={(e) => {
@@ -729,7 +736,7 @@ export default function AuthPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <Link
                     to="/seeker"
-                    className="py-3 px-4 rounded-full bg-[#FFC83D] text-[#0B1230] font-bold text-sm text-center"
+                    className="py-3 px-4 rounded-full bg-[#3BACFD] text-[#0021A5] font-bold text-sm text-center"
                   >
                     Seeker Workspace
                   </Link>
@@ -739,24 +746,9 @@ export default function AuthPage() {
                   >
                     Partner Workspace
                   </Link>
-                  {isAdmin && (
-                    <Link
-                      to="/admin"
-                      className="sm:col-span-2 py-3 px-4 rounded-full bg-[#011C92] text-white font-bold text-sm text-center"
-                    >
-                      Open Admin Command Center
-                    </Link>
-                  )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-[#0B1230]/10 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setTab("admin_invite")}
-                    className="font-semibold text-[#0A2EB8] hover:underline cursor-pointer"
-                  >
-                    Redeem Admin Invite
-                  </button>
+                <div className="flex items-center justify-end pt-2 border-t border-[#0B1230]/10 text-xs">
                   <button
                     type="button"
                     onClick={() => logout()}
@@ -978,6 +970,26 @@ export default function AuthPage() {
                     >
                       {busy ? "Creating Account..." : "Create Verified Account"}
                     </button>
+
+                    <p className="text-[11px] text-slate-600 leading-relaxed text-center pt-1">
+                      By creating an account you agree to our{" "}
+                      <Link to="/terms" className="text-[#0021A5] font-semibold underline">
+                        Terms
+                      </Link>{" "}
+                      and{" "}
+                      <Link
+                        to="/community-guidelines"
+                        className="text-[#0021A5] font-semibold underline"
+                      >
+                        Community Guidelines
+                      </Link>{" "}
+                      and confirm you are 18 or older. We use your details to verify you and run
+                      bookings, as explained in our{" "}
+                      <Link to="/privacy" className="text-[#0021A5] font-semibold underline">
+                        Privacy Policy
+                      </Link>
+                      .
+                    </p>
                   </form>
                 )}
 
@@ -1008,20 +1020,18 @@ export default function AuthPage() {
                   </form>
                 )}
 
-                <div className="pt-2 border-t border-[#0B1230]/8 flex items-center justify-between text-[11px] text-[#475569]">
+                <div className="pt-2 border-t border-[#0B1230]/8 flex items-center justify-center text-[11px] text-[#475569]">
                   <span className="inline-flex items-center gap-1">
                     <Lock className="w-3 h-3 text-[#0A2EB8]" />
-                    Firebase Auth Session Security
+                    Secure account sign-in
                   </span>
-                  <Link to="/admin" className="text-[#0A2EB8] font-semibold hover:underline">
-                    Admin Sign In (Invite-Only)
-                  </Link>
                 </div>
               </div>
             )}
           </div>
         </div>
       </main>
+      <SiteFooter variant="dark" />
     </div>
   );
 }

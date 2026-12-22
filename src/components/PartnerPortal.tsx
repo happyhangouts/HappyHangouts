@@ -20,6 +20,7 @@ import {
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { OperationType, db, handleFirestoreError } from "../lib/firebase";
 import { useAuth } from "../contexts/AuthContext";
+import { SiteFooter } from "./SiteFooter";
 import {
   BookingRecord,
   PartnerRecord,
@@ -452,7 +453,7 @@ export default function PartnerPortal({
         activityTitle: b.experienceTitle,
         scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
         venue: b.venue,
-        statusLabel: b.status === "checked_in" ? "Blue Light Active" : "Confirmed Hangout",
+        statusLabel: b.status === "checked_in" ? "Safe check-in Active" : "Confirmed Hangout",
         lastMessage: thread?.lastMessage,
         lastSenderName: thread?.lastSenderName,
         lastTimestampMs: ts,
@@ -465,7 +466,7 @@ export default function PartnerPortal({
           activityTitle: b.experienceTitle,
           venue: b.venue,
           scheduleLabel: `${b.dayLabel} · ${b.startHour}`,
-          statusLabel: b.status === "checked_in" ? "Blue Light Active" : "Confirmed Hangout",
+          statusLabel: b.status === "checked_in" ? "Safe check-in Active" : "Confirmed Hangout",
           viewerRole: "partner",
           actorName: partnerActorName || b.partnerName,
         },
@@ -526,7 +527,7 @@ export default function PartnerPortal({
         {/* Top Partner Bar */}
         <header className="hh-dark-grid text-white border-b border-white/10 px-4 sm:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#FFC83D] text-[#0B1230] flex items-center justify-center shrink-0 overflow-hidden">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#3BACFD] text-[#0021A5] flex items-center justify-center shrink-0 overflow-hidden">
               {partnerProfile?.avatarUrl ? (
                 <img
                   src={partnerProfile.avatarUrl}
@@ -554,19 +555,6 @@ export default function PartnerPortal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {isAdmin && onOpenAdmin && (
-              <button
-                type="button"
-                onClick={() => {
-                  audio.playClick();
-                  onOpenAdmin();
-                }}
-                className="min-h-[38px] sm:min-h-[40px] px-3.5 py-1.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5" />
-                <span>Admin</span>
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -588,7 +576,7 @@ export default function PartnerPortal({
                 Sign In or Apply as a Hangout Partner
               </h3>
               <p className="text-sm text-[#475569] leading-relaxed">
-                Sign in with your verified account to launch your host card, sync KYC across roles, set companion rates, and earn 90% UPI payouts.
+                Sign in with your account to create your activity listing, set your rate, add your weekly slots, and receive 90% UPI payouts.
               </p>
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
                 <button
@@ -597,7 +585,7 @@ export default function PartnerPortal({
                     if (!embedded) onClose();
                     onOpenAuth();
                   }}
-                  className="flex-1 py-3 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-sm cursor-pointer"
+                  className="flex-1 py-3 px-5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-sm cursor-pointer"
                 >
                   Sign Up / Sign In
                 </button>
@@ -671,7 +659,7 @@ export default function PartnerPortal({
               </div>
             )}
 
-            {/* Live Blue Light Active Banner */}
+            {/* Live Safe check-in Active Banner */}
             {hangoutSessions
               .filter(
                 (s) =>
@@ -693,7 +681,7 @@ export default function PartnerPortal({
                       <BlueLightBeacon state="active" size="md" />
                       <div className="min-w-0">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#3DAAFC] block">
-                          Blue Light Active · Your Hangout Has Officially Started!
+                          Safe check-in Active · Your Hangout Has Officially Started!
                         </span>
                         <p className="font-display text-base sm:text-lg font-extrabold truncate">
                           {liveSession.activityTitle} with {liveSession.seekerName}
@@ -717,7 +705,7 @@ export default function PartnerPortal({
                           session: liveSession,
                         })
                       }
-                      className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] text-[#0B1230] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                      className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] font-extrabold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                     >
                       <Radio className="w-4 h-4" />
                       <span>Open Active Hangout</span>
@@ -873,7 +861,7 @@ export default function PartnerPortal({
                     label:
                       urgentGuardiansCount > 0
                         ? `Guardians SOS (${urgentGuardiansCount})`
-                        : `Blue Light Guardians (${guardianDispatches.length})`,
+                        : `Safety responders [TO CONFIRM] (${guardianDispatches.length})`,
                     urgent: urgentGuardiansCount > 0,
                   },
                   {
@@ -1129,12 +1117,12 @@ export default function PartnerPortal({
                       My Hangout Passes ({metrics.activeRoster.length})
                     </h4>
                     <span className="text-xs font-semibold text-[#475569]">
-                      Swap 6-character codes at the venue to start the Blue Light
+                      Swap 6-character codes at the venue to start Safe check-in
                     </span>
                   </div>
                   {metrics.activeRoster.length === 0 ? (
                     <p className="text-xs text-[#475569]">
-                      No upcoming accepted hangouts right now. Accept an incoming request to unlock seeker WhatsApp &amp; two-way Blue Light verification.
+                      No upcoming accepted hangouts right now. Accept an incoming request to unlock seeker WhatsApp &amp; two-way Safe check-in verification.
                     </p>
                   ) : (
                     <div className="space-y-4">
@@ -1196,10 +1184,10 @@ export default function PartnerPortal({
                   <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <h4 className="font-display text-lg font-bold text-[#0B1230]">
-                        Completed Hangouts · 1–5 Blue Lights ({metrics.completed.length})
+                        Completed Hangouts · 1–5 Rating ({metrics.completed.length})
                       </h4>
                       <span className="text-xs font-semibold text-[#475569]">
-                        Share quick Blue Light feedback on completed sessions
+                        Share quick check-in feedback on completed sessions
                       </span>
                     </div>
                     <div className="space-y-4">
@@ -1395,7 +1383,7 @@ export default function PartnerPortal({
                                     }}
                                     className="w-full min-h-[40px] px-3 py-1.5 rounded-xl bg-[#0A2EB8] hover:bg-[#011C92] text-white font-bold text-xs cursor-pointer"
                                   >
-                                    Give 1–5 Blue Lights Feedback
+                                    Give 1–5 Rating Feedback
                                   </button>
                                 )}
                               </div>
@@ -1412,7 +1400,7 @@ export default function PartnerPortal({
                               <th className="py-3 px-4">Seeker</th>
                               <th className="py-3 px-4">Duration</th>
                               <th className="py-3 px-4">Your Payout</th>
-                              <th className="py-3 px-4">Blue Light Feedback</th>
+                              <th className="py-3 px-4">Check-in Feedback</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -1444,7 +1432,7 @@ export default function PartnerPortal({
                                         }}
                                         className="px-3 py-1.5 rounded-lg bg-[#0A2EB8] hover:bg-[#011C92] text-white font-bold text-[11px] cursor-pointer"
                                       >
-                                        Give 1–5 Blue Lights
+                                        Give 1–5 Rating
                                       </button>
                                     )}
                                   </td>
@@ -1464,12 +1452,12 @@ export default function PartnerPortal({
                       Verified Seeker Reviews ({partnerReviews.length})
                     </h4>
                     <span className="text-xs font-bold text-[#0A2EB8]">
-                      Avg {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"} Blue Lights
+                      Avg {partnerProfile?.ratingAvg?.toFixed(1) || "5.0"} Rating
                     </span>
                   </div>
                   {partnerReviews.length === 0 ? (
                     <p className="text-xs text-[#475569]">
-                      Verified Seeker Blue Light reviews appear here after Seekers rate completed hangouts.
+                      Verified Seeker Safe check-in reviews appear here after Seekers rate completed hangouts.
                     </p>
                   ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1596,7 +1584,7 @@ export default function PartnerPortal({
                         className={`absolute left-2 right-2 bottom-0 h-[3px] rounded-full ${
                           item.urgent && item.badge > 0
                             ? "bg-rose-400"
-                            : "bg-[#FFC83D]"
+                            : "bg-[#3BACFD]"
                         }`}
                       />
                     )}
@@ -1611,7 +1599,7 @@ export default function PartnerPortal({
                         className={`absolute top-1 right-2.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-extrabold flex items-center justify-center tabular-nums ${
                           item.urgent
                             ? "bg-rose-500 text-white"
-                            : "bg-[#FFC83D] text-[#0B1230]"
+                            : "bg-[#3BACFD] text-[#0021A5]"
                         }`}
                       >
                         {item.badge}
@@ -1674,6 +1662,8 @@ export default function PartnerPortal({
         }
         onClose={() => setReviewBooking(null)}
       />
+
+      <SiteFooter variant="dark" className="mt-8" />
     </div>
   );
 }

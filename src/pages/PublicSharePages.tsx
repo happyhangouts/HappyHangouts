@@ -220,7 +220,7 @@ export const ActivityDetailPage: React.FC = () => {
                   ₹{activity.exampleRatePer30m} / 30 min
                 </p>
                 <p className="text-xs text-slate-600">
-                  One rate per 30 minutes · Total shown before booking · GST inclusion: [TO CONFIRM].
+                  One rate per 30 minutes · Partner keeps 100% · +10% platform fee &amp; 18% GST on fee added at checkout.
                 </p>
                 <p className="text-xs text-slate-600">
                   Partner&apos;s time only. Tickets, food and court fees are paid separately.
@@ -477,7 +477,7 @@ export const PartnerPublicProfilePage: React.FC = () => {
                 ₹{partner.pricing30mInr || 199} / 30 min
               </p>
               <p className="text-xs text-slate-600">
-                One rate per 30 min · Total shown before booking · GST inclusion: [TO CONFIRM].
+                One rate per 30 min · Partner keeps 100% · +10% platform fee &amp; 18% GST on fee added at checkout.
                 Partner&apos;s time only. Tickets, food and court fees are paid separately.
               </p>
             </div>

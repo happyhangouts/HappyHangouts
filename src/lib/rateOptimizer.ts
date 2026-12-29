@@ -356,7 +356,7 @@ export function analyzeAndOptimizeRates(input: RateOptimizerInput): RateOptimize
   const calcBlendedNet = (rates: { p30: number; p60: number; p120: number; p180: number }) => {
     const blendedGross =
       rates.p30 * 0.15 + rates.p60 * 0.4 + rates.p120 * 0.3 + rates.p180 * 0.15;
-    return blendedGross * 0.9;
+    return blendedGross;
   };
 
   const currentMonthlyNetInr = Math.round(

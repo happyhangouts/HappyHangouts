@@ -201,11 +201,20 @@ export default function ExperiencePartnerPickerModal({
         )
       : 0;
 
-  const sourceLivePartner = useMemo(() => {
+  const sourceLivePartnerId = useMemo(() => {
     if (!experience?.id.startsWith("live_exp_")) return null;
-    const id = experience.id.replace("live_exp_", "");
-    return approvedPartners.find((p) => p.partnerId === id) || null;
-  }, [experience, approvedPartners]);
+    const raw = experience.id.replace("live_exp_", "");
+    if (raw.startsWith("live:")) {
+      const parts = raw.split(":");
+      return parts[1] || null;
+    }
+    return raw;
+  }, [experience]);
+
+  const sourceLivePartner = useMemo(() => {
+    if (!sourceLivePartnerId) return null;
+    return approvedPartners.find((p) => p.partnerId === sourceLivePartnerId) || null;
+  }, [sourceLivePartnerId, approvedPartners]);
 
   const activeCityTarget =
     locationScope === "matching_city" ? experience?.city || "all" : locationScope;
@@ -235,7 +244,9 @@ export default function ExperiencePartnerPickerModal({
           !hubNeedle ||
           p.hubs.some((h) => h.toLowerCase().includes(hubNeedle)) ||
           p.city.toLowerCase().includes(hubNeedle);
-        const matchesRating = (p.ratingAvg || 5) >= minRatingFilter;
+        const matchesRating =
+          minRatingFilter === 0 ||
+          ((p.reviewCount || 0) > 0 && p.ratingAvg >= minRatingFilter);
         const matchesWomen = !womenOnlyFilter || p.womenOnlyEligible;
         const partnerSlots = slotsByPartner[p.partnerId] || [];
         const matchesAvail = !onlyWithOpenSlots || partnerSlots.length > 0;
@@ -246,9 +257,6 @@ export default function ExperiencePartnerPickerModal({
             inferSlotKeysFromTime(s.startTime, s.dayOfWeek).includes(timeSlotFilter)
           );
 
-        const sourceLivePartnerId = experience.id.startsWith("live_exp_")
-          ? experience.id.replace("live_exp_", "")
-          : null;
         const matchesCategory =
           (sourceLivePartnerId !== null && p.partnerId === sourceLivePartnerId) ||
           p.categoryIds.includes(experience.act) ||
@@ -275,9 +283,10 @@ export default function ExperiencePartnerPickerModal({
         const cityMatch = p.city === experience.city;
 
         const score =
+          (sourceLivePartnerId === p.partnerId ? 50 : 0) +
           (partnerSlots.length > 0 ? 40 + Math.min(partnerSlots.length, 5) * 4 : 0) +
           (hubMatch ? 25 : cityMatch ? 15 : 0) +
-          (p.ratingAvg || 4.8) * 6 +
+          ((p.reviewCount || partnerRevs.length) > 0 ? p.ratingAvg * 6 : 0) +
           Math.min(p.reviewCount || partnerRevs.length, 15);
 
         return {
@@ -307,6 +316,7 @@ export default function ExperiencePartnerPickerModal({
       });
   }, [
     experience,
+    sourceLivePartnerId,
     approvedPartners,
     activeCityTarget,
     hubFilter,
@@ -690,7 +700,7 @@ export default function ExperiencePartnerPickerModal({
                     : locationScope === "all"
                     ? "Gurugram and Delhi"
                     : locationScope}{" "}
-                  · {chosenDurationLabel} · Partner&apos;s time only. Tickets, food and court fees are paid separately. GST: [TO CONFIRM].
+                  · {chosenDurationLabel} · Partner&apos;s time only (+10% platform fee &amp; 18% GST on fee at checkout). Tickets, food and court fees are paid separately.
                 </p>
                 <button
                   type="button"
@@ -890,7 +900,7 @@ export default function ExperiencePartnerPickerModal({
             {rankedLivePartners.length > 0 && (
               <div className="space-y-4">
                 <h4 className="text-xs font-bold text-[#0A2EB8]">
-                  Live Verified Hosts ({rankedLivePartners.length})
+                  Hangout Partners ({rankedLivePartners.length})
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -919,28 +929,41 @@ export default function ExperiencePartnerPickerModal({
                                   <h5 className="font-display text-base font-bold text-[#0B1230] truncate">
                                     {partner.displayName}
                                   </h5>
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-[#19C37D] shrink-0" />
+                                  {!partner.uid.startsWith("featured_") &&
+                                    partner.verificationStatus === "approved" && (
+                                      <CheckCircle2 className="w-3.5 h-3.5 text-[#19C37D] shrink-0" />
+                                    )}
                                 </div>
                                 <div className="flex items-center gap-1.5 flex-wrap mt-0.5 text-xs text-[#475569]">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      audio.playClick();
-                                      setExpandedCardReviews((prev) => ({
-                                        ...prev,
-                                        [cardKey]: !prev[cardKey],
-                                      }));
-                                    }}
-                                    className="inline-flex items-center gap-1 font-bold text-[#0A2EB8] hover:underline cursor-pointer"
-                                  >
-                                    <Star className="w-3 h-3 fill-[#FFC83D] text-[#FFC83D]" />
-                                    <span>{partner.ratingAvg.toFixed(1)}</span>
-                                    <span className="font-semibold">
-                                      ({partner.reviewCount || reviews.length} reviews)
+                                  {(partner.reviewCount || reviews.length) > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        audio.playClick();
+                                        setExpandedCardReviews((prev) => ({
+                                          ...prev,
+                                          [cardKey]: !prev[cardKey],
+                                        }));
+                                      }}
+                                      className="inline-flex items-center gap-1 font-bold text-[#0A2EB8] hover:underline cursor-pointer"
+                                    >
+                                      <Star className="w-3 h-3 fill-[#3BACFD] text-[#0021A5]" />
+                                      <span>{partner.ratingAvg.toFixed(1)}</span>
+                                      <span className="font-semibold">
+                                        ({partner.reviewCount || reviews.length} reviews)
+                                      </span>
+                                    </button>
+                                  ) : (
+                                    <span className="font-semibold text-[#64748B]">
+                                      No reviews yet
                                     </span>
-                                  </button>
-                                  <span>·</span>
-                                  <span>{partner.completedCount} hangouts</span>
+                                  )}
+                                  {(partner.completedCount || 0) > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span>{partner.completedCount} hangouts</span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </div>

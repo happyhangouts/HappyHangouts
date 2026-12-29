@@ -229,7 +229,7 @@ export default function SeekerProfileTab({
                 Become a Verified Hangout Partner
               </h2>
               <p className="text-xs text-white/80">
-                Take home 90% per hangout — starting from ₹179 (30m min) to ₹584+ (2h upgrades) with Safe check-in protection.
+                Keep 100% of your rate (0% commission) — starting from ₹199 (30m min) to ₹796+ (2h upgrades) with Safe check-in protection.
               </p>
             </div>
             <button

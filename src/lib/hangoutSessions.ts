@@ -2154,7 +2154,7 @@ export async function selfTestAutoConfirmBookingRequest(input: {
     seekerProfile,
     gatewayOrderId: order.gatewayOrderId,
     orderNonce: order.orderNonce,
-    amountInr,
+    amountInr: order.amountInr,
   });
 
   const bkSnap = await getDoc(doc(db, "bookings", bookingId));

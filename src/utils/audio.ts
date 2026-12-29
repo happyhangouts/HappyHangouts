@@ -4,9 +4,13 @@
 class AudioEngine {
   private ctx: AudioContext | null = null;
   private ambientOscs: { osc: OscillatorNode; gain: GainNode }[] = [];
+  private ambientLfoNodes: OscillatorNode[] = [];
   private ambientGain: GainNode | null = null;
+  private ambientFilter: BiquadFilterNode | null = null;
+  private stopAmbientTimer: number | null = null;
   private isAmbientPlaying = false;
   private isMuted = false;
+  private hasUserInteracted = false;
   private typeNoteIndex = 0;
   private lastTypeTime = 0;
   private lastClickTime = 0;
@@ -75,9 +79,13 @@ class AudioEngine {
     if (typeof window !== "undefined") {
       localStorage.setItem("happy_hangouts_muted", String(this.isMuted));
     }
-    if (!this.isMuted) {
+    if (this.isMuted) {
+      this.stopAmbient();
+    } else {
+      this.hasUserInteracted = true;
       this.unlock();
       this.playUnlock();
+      this.toggleAmbient(true);
     }
     return this.isMuted;
   }
@@ -87,6 +95,28 @@ class AudioEngine {
     if (typeof window !== "undefined") {
       localStorage.setItem("happy_hangouts_muted", String(muted));
     }
+    if (muted) {
+      this.stopAmbient();
+    } else if (this.hasUserInteracted) {
+      this.unlock();
+      this.toggleAmbient(true);
+    }
+  }
+
+  public startAmbientIfEnabled() {
+    this.hasUserInteracted = true;
+    if (this.isMuted || this.isAmbientPlaying) return;
+    this.toggleAmbient(true);
+  }
+
+  public pauseAmbientForHiddenTab() {
+    if (!this.isAmbientPlaying) return;
+    this.stopAmbient();
+  }
+
+  public resumeAmbientIfVisible() {
+    if (this.isMuted || !this.hasUserInteracted || this.isAmbientPlaying) return;
+    this.toggleAmbient(true);
   }
 
   // =========================================================================
@@ -634,8 +664,12 @@ class AudioEngine {
     } catch (e) {}
   }
 
-  // Synthesize soft ambient background chords
-  public toggleAmbient(play: boolean, volume = 0.3) {
+  // Synthesize soft, warm low-pass filtered ambient background pad
+  public toggleAmbient(play: boolean, volume = 0.28) {
+    if (!play) {
+      this.stopAmbient();
+      return false;
+    }
     if (this.isMuted) return false;
     this.unlock();
 
@@ -643,27 +677,39 @@ class AudioEngine {
       this.init();
       if (!this.ctx) return false;
 
-      if (!play) {
-        this.stopAmbient();
-        return false;
-      }
-
-      if (this.isAmbientPlaying) {
-        if (this.ambientGain) {
-          this.ambientGain.gain.linearRampToValueAtTime(volume * 0.15, this.ctx.currentTime + 1.0);
-        }
-        return true;
+      if (this.stopAmbientTimer !== null) {
+        window.clearTimeout(this.stopAmbientTimer);
+        this.stopAmbientTimer = null;
       }
 
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
 
       const now = this.ctx.currentTime;
+      const targetGain = Math.max(0.02, Math.min(0.12, volume * 0.16));
+
+      if (this.isAmbientPlaying && this.ambientGain) {
+        this.ambientGain.gain.cancelScheduledValues(now);
+        this.ambientGain.gain.setValueAtTime(this.ambientGain.gain.value, now);
+        this.ambientGain.gain.linearRampToValueAtTime(targetGain, now + 0.9);
+        return true;
+      }
+
       this.ambientGain = this.ctx.createGain();
       this.ambientGain.gain.setValueAtTime(0, now);
-      this.ambientGain.gain.linearRampToValueAtTime(volume * 0.15, now + 2.0);
+      this.ambientGain.gain.linearRampToValueAtTime(targetGain, now + 2.2);
+
+      // Gentle low-pass filter keeps the background pad warm and airy
+      this.ambientFilter = this.ctx.createBiquadFilter();
+      this.ambientFilter.type = "lowpass";
+      this.ambientFilter.frequency.setValueAtTime(420, now);
+      this.ambientFilter.Q.setValueAtTime(0.6, now);
+
+      this.ambientFilter.connect(this.ambientGain);
       this.ambientGain.connect(this.ctx.destination);
 
-      const rootFreqs = [130.81, 196.00, 246.94, 293.66, 329.63];
+      // Warm Cmaj9 voicing
+      const rootFreqs = [130.81, 196.0, 246.94, 293.66, 329.63];
+      this.ambientLfoNodes = [];
 
       this.ambientOscs = rootFreqs.map((freq, index) => {
         const osc = this.ctx!.createOscillator();
@@ -672,24 +718,24 @@ class AudioEngine {
         osc.type = index % 2 === 0 ? "triangle" : "sine";
         osc.frequency.setValueAtTime(freq, now);
 
-        const modSpeed = 0.1 + index * 0.04;
-        const modDepth = 0.03 + index * 0.01;
-        
+        const baseLevel = 0.22 / rootFreqs.length;
+        gainNode.gain.setValueAtTime(baseLevel, now);
+
+        // Slow organic breathing LFO
         const lfo = this.ctx!.createOscillator();
         const lfoGain = this.ctx!.createGain();
-        lfo.frequency.value = modSpeed;
-        lfoGain.gain.value = modDepth;
+        lfo.frequency.value = 0.08 + index * 0.025;
+        lfoGain.gain.value = baseLevel * 0.35;
         lfo.connect(lfoGain);
-        
-        gainNode.gain.setValueAtTime(0.08 / rootFreqs.length, now);
         lfoGain.connect(gainNode.gain);
 
         osc.connect(gainNode);
-        gainNode.connect(this.ambientGain!);
+        gainNode.connect(this.ambientFilter!);
 
         lfo.start(now);
         osc.start(now);
 
+        this.ambientLfoNodes.push(lfo);
         return { osc, gain: gainNode };
       });
 
@@ -706,21 +752,47 @@ class AudioEngine {
       if (!this.ctx || !this.isAmbientPlaying) return;
       const now = this.ctx.currentTime;
 
+      if (this.stopAmbientTimer !== null) {
+        window.clearTimeout(this.stopAmbientTimer);
+        this.stopAmbientTimer = null;
+      }
+
       if (this.ambientGain) {
         this.ambientGain.gain.cancelScheduledValues(now);
         this.ambientGain.gain.setValueAtTime(this.ambientGain.gain.value, now);
-        this.ambientGain.gain.linearRampToValueAtTime(0, now + 1.5);
+        this.ambientGain.gain.linearRampToValueAtTime(0, now + 0.8);
       }
 
-      setTimeout(() => {
-        this.ambientOscs.forEach(({ osc }) => {
+      const oscsToStop = this.ambientOscs;
+      const lfosToStop = this.ambientLfoNodes;
+      const gainToDisconnect = this.ambientGain;
+      const filterToDisconnect = this.ambientFilter;
+
+      this.ambientOscs = [];
+      this.ambientLfoNodes = [];
+      this.ambientGain = null;
+      this.ambientFilter = null;
+      this.isAmbientPlaying = false;
+
+      this.stopAmbientTimer = window.setTimeout(() => {
+        oscsToStop.forEach(({ osc }) => {
           try {
             osc.stop();
-          } catch (e) {}
+            osc.disconnect();
+          } catch {}
         });
-        this.ambientOscs = [];
-        this.isAmbientPlaying = false;
-      }, 1600);
+        lfosToStop.forEach((lfo) => {
+          try {
+            lfo.stop();
+            lfo.disconnect();
+          } catch {}
+        });
+        try {
+          filterToDisconnect?.disconnect();
+          gainToDisconnect?.disconnect();
+        } catch {}
+        this.stopAmbientTimer = null;
+      }, 900);
     } catch (e) {
       console.warn("Stop ambient failed", e);
     }
@@ -740,13 +812,17 @@ export function setupGlobalAudioListeners(): () => void {
   if (typeof window === "undefined") return () => {};
 
   // 1. Mobile & Desktop Unlock Gesture (unlocks iOS / Android audio context on first touch)
-  const unlockAudioOnGesture = () => {
+  const unlockAudioOnGesture = (e: Event) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("[data-audio-toggle='true']")) return;
     audio.unlock();
+    audio.startAmbientIfEnabled();
   };
 
   // 2. Physical Keyboard Typing Listener (Desktop)
   const handleKeyDown = (e: KeyboardEvent) => {
     audio.unlock();
+    audio.startAmbientIfEnabled();
 
     // Ignore standalone modifier keys
     if (["Shift", "Control", "Alt", "Meta", "CapsLock", "Tab", "Escape"].includes(e.key)) {
@@ -756,9 +832,9 @@ export function setupGlobalAudioListeners(): () => void {
     const target = e.target as HTMLElement | null;
     if (!target) return;
 
-    const isInput = 
-      target.tagName === "INPUT" || 
-      target.tagName === "TEXTAREA" || 
+    const isInput =
+      target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
       target.isContentEditable ||
       target.getAttribute("role") === "textbox";
 
@@ -768,9 +844,9 @@ export function setupGlobalAudioListeners(): () => void {
   };
 
   // 3. Virtual Software Keyboard Typing Listener (CRITICAL FOR MOBILE PHONES)
-  // Mobile virtual keyboards (iOS Safari & Android Chrome) fire 'beforeinput' / 'input'
   const handleInputEvent = (e: Event) => {
     audio.unlock();
+    audio.startAmbientIfEnabled();
 
     const target = e.target as HTMLElement | null;
     if (!target) return;
@@ -786,15 +862,15 @@ export function setupGlobalAudioListeners(): () => void {
     }
 
     // Mobile Virtual Keyboard Typing Feedback
-    const isTextInput = 
-      (target.tagName === "INPUT" && (target as HTMLInputElement).type !== "range") || 
-      target.tagName === "TEXTAREA" || 
+    const isTextInput =
+      (target.tagName === "INPUT" && (target as HTMLInputElement).type !== "range") ||
+      target.tagName === "TEXTAREA" ||
       target.isContentEditable;
 
     if (isTextInput) {
       const inputEvent = e as InputEvent;
       const inputType = inputEvent.inputType;
-      
+
       if (inputType === "deleteContentBackward" || inputType === "deleteContentForward") {
         audio.playType("Backspace");
       } else if (inputType === "insertLineBreak") {
@@ -811,36 +887,49 @@ export function setupGlobalAudioListeners(): () => void {
 
   // 4. Delegated Click & Tap Listener (Desktop & Mobile Touch)
   const handleInteraction = (e: Event) => {
-    audio.unlock();
-
     const target = e.target as HTMLElement | null;
     if (!target) return;
+    if (target.closest("[data-audio-toggle='true']")) return;
+
+    audio.unlock();
+    audio.startAmbientIfEnabled();
 
     // Check if clicked/tapped element or its parent is interactive
-    const clickable = target.closest("button, a, [role='button'], input[type='checkbox'], input[type='radio'], select");
+    const clickable = target.closest(
+      "button, a, [role='button'], input[type='checkbox'], input[type='radio'], select"
+    );
     if (clickable) {
       audio.playClick();
     }
   };
 
-  // Attach touch and click unlock listeners to document
+  // 5. Pause softly when tab goes hidden, resume on return
+  const handleVisibilityChange = () => {
+    if (document.hidden) {
+      audio.pauseAmbientForHiddenTab();
+    } else {
+      audio.resumeAmbientIfVisible();
+    }
+  };
+
   window.addEventListener("touchstart", unlockAudioOnGesture, { passive: true, capture: true });
   window.addEventListener("touchend", unlockAudioOnGesture, { passive: true, capture: true });
   window.addEventListener("pointerdown", unlockAudioOnGesture, { passive: true, capture: true });
   window.addEventListener("mousedown", unlockAudioOnGesture, { passive: true, capture: true });
 
-  // Attach typing listeners
   window.addEventListener("keydown", handleKeyDown, { passive: true });
   window.addEventListener("input", handleInputEvent, { passive: true });
   window.addEventListener("click", handleInteraction, { passive: true });
+  document.addEventListener("visibilitychange", handleVisibilityChange);
 
   return () => {
-    window.removeEventListener("touchstart", unlockAudioOnGesture);
-    window.removeEventListener("touchend", unlockAudioOnGesture);
-    window.removeEventListener("pointerdown", unlockAudioOnGesture);
-    window.removeEventListener("mousedown", unlockAudioOnGesture);
+    window.removeEventListener("touchstart", unlockAudioOnGesture, { capture: true });
+    window.removeEventListener("touchend", unlockAudioOnGesture, { capture: true });
+    window.removeEventListener("pointerdown", unlockAudioOnGesture, { capture: true });
+    window.removeEventListener("mousedown", unlockAudioOnGesture, { capture: true });
     window.removeEventListener("keydown", handleKeyDown);
     window.removeEventListener("input", handleInputEvent);
     window.removeEventListener("click", handleInteraction);
+    document.removeEventListener("visibilitychange", handleVisibilityChange);
   };
 }

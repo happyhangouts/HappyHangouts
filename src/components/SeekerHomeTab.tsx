@@ -161,8 +161,11 @@ export default function SeekerHomeTab({
     });
   }, [partners, discoveryCategory, selectedHub, selectedTimeSlot, searchQuery]);
 
-  const recommendedPartners =
-    discoveryCategory === "all" ? filteredPartners : filteredPartners.slice(0, 12);
+  const recommendedPartners = filteredPartners;
+  const uniquePartnerCount = useMemo(
+    () => new Set(filteredPartners.map((p) => p.partnerRecord?.partnerId || p.name)).size,
+    [filteredPartners]
+  );
   const nearbyExperiences = filteredPartners.slice(0, 3);
 
   const selectedDurationMinutes = durationKeyToMinutes(selectedDuration);
@@ -675,7 +678,8 @@ export default function SeekerHomeTab({
                 Matching Experiences
               </h2>
               <p className="text-xs text-[#475569] mt-0.5">
-                {recommendedPartners.length > 0 ? `${recommendedPartners.length} experience${recommendedPartners.length === 1 ? "" : "s"} · ` : ""}One rate per 30 min · Total shown before booking · GST inclusion: [TO CONFIRM]
+                {uniquePartnerCount > 0 ? `${uniquePartnerCount} Hangout Partner${uniquePartnerCount === 1 ? "" : "s"} · ` : ""}
+                {recommendedPartners.length > 0 ? `${recommendedPartners.length} experience${recommendedPartners.length === 1 ? "" : "s"} · ` : ""}One rate per 30 min · +10% platform fee &amp; 18% GST on fee
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -974,7 +978,7 @@ export default function SeekerHomeTab({
                 Partner&apos;s time only. Tickets, food and court fees are paid separately.
               </span>
               <span className="font-semibold text-[#0A2EB8]">
-                Single 30-min rate · GST [TO CONFIRM]
+                +10% platform fee &amp; 18% GST on fee
               </span>
             </div>
           </div>

@@ -181,6 +181,9 @@ async function startServer() {
     seekerUid: string;
     partnerUid: string;
     partnerId: string;
+    baseAmountInr: number;
+    platformFeeBaseInr: number;
+    gstOnPlatformFeeInr: number;
     amountInr: number;
     platformFeeInr: number;
     partnerPayoutInr: number;
@@ -191,11 +194,21 @@ async function startServer() {
 
   const serverPaymentOrders = new Map<string, ServerPaymentOrder>();
 
-  function computeCommissionSplit(amountInr: number) {
-    const safeAmount = Math.max(0, Math.round(amountInr));
-    const platformFeeInr = Math.round(safeAmount * 0.1);
-    const partnerPayoutInr = safeAmount - platformFeeInr;
-    return { amountInr: safeAmount, platformFeeInr, partnerPayoutInr };
+  function computePlatformFeeSplit(baseRateInr: number) {
+    const baseAmountInr = Math.max(0, Math.round(baseRateInr));
+    const platformFeeBaseInr = Math.round(baseAmountInr * 0.1);
+    const gstOnPlatformFeeInr = Math.round(platformFeeBaseInr * 0.18);
+    const platformFeeInr = platformFeeBaseInr + gstOnPlatformFeeInr;
+    const partnerPayoutInr = baseAmountInr;
+    const amountInr = partnerPayoutInr + platformFeeInr;
+    return {
+      baseAmountInr,
+      platformFeeBaseInr,
+      gstOnPlatformFeeInr,
+      amountInr,
+      platformFeeInr,
+      partnerPayoutInr,
+    };
   }
 
   app.get("/api/payments/config", (_req: Request, res: Response) => {
@@ -266,7 +279,7 @@ async function startServer() {
           return res.status(400).json({ error: "Unsupported session duration." });
         }
 
-        const split = computeCommissionSplit(numericAmount);
+        const split = computePlatformFeeSplit(numericAmount);
         const orderNonce = crypto.randomBytes(16).toString("hex");
 
         const hasRazorpay = Boolean(
@@ -348,6 +361,9 @@ async function startServer() {
           seekerUid,
           partnerUid,
           partnerId,
+          baseAmountInr: split.baseAmountInr,
+          platformFeeBaseInr: split.platformFeeBaseInr,
+          gstOnPlatformFeeInr: split.gstOnPlatformFeeInr,
           amountInr: split.amountInr,
           platformFeeInr: split.platformFeeInr,
           partnerPayoutInr: split.partnerPayoutInr,
@@ -357,7 +373,7 @@ async function startServer() {
         };
         serverPaymentOrders.set(gatewayOrderId, record);
 
-        // Return checkout parameters to Seeker without exposing internal commission split breakdown
+        // Return checkout parameters including transparent platform fee + 18% GST on fee
         return res.json({
           gateway,
           mode,
@@ -365,6 +381,11 @@ async function startServer() {
           orderNonce,
           razorpayKeyId: mode === "razorpay_live" ? process.env.RAZORPAY_KEY_ID : undefined,
           stripeClientSecret,
+          baseAmountInr: split.baseAmountInr,
+          platformFeeBaseInr: split.platformFeeBaseInr,
+          gstOnPlatformFeeInr: split.gstOnPlatformFeeInr,
+          platformFeeInr: split.platformFeeInr,
+          partnerPayoutInr: split.partnerPayoutInr,
           amountInr: split.amountInr,
           currency: "INR",
         });
@@ -490,6 +511,9 @@ async function startServer() {
           gateway: order.gateway,
           gatewayOrderId: order.gatewayOrderId,
           gatewayPaymentId: resolvedPaymentId,
+          baseAmountInr: order.baseAmountInr,
+          platformFeeBaseInr: order.platformFeeBaseInr,
+          gstOnPlatformFeeInr: order.gstOnPlatformFeeInr,
           amountInr: order.amountInr,
           platformFeeInr: order.platformFeeInr,
           partnerPayoutInr: order.partnerPayoutInr,

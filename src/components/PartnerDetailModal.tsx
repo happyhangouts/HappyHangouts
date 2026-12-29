@@ -19,6 +19,7 @@ import { useAuth } from "../contexts/AuthContext";
 import {
   MAX_DURATION_MINUTES,
   clampDurationMinutes,
+  computePlatformFeeBreakdown,
 } from "../lib/firebase";
 import {
   PartnerAvailabilitySlotRecord,
@@ -197,6 +198,7 @@ export default function PartnerDetailModal({
   const activeTier = getPartnerRatesForCategory(partner, resolvedCategoryId);
 
   const selectedPrice = getTierPriceForMinutes(activeTier, durationMinutes);
+  const selectedFeeSplit = computePlatformFeeBreakdown(selectedPrice);
   const nextIncrementInr =
     durationMinutes < MAX_DURATION_MINUTES
       ? Math.max(0, getTierPriceForMinutes(activeTier, durationMinutes + 30) - selectedPrice)
@@ -566,15 +568,15 @@ export default function PartnerDetailModal({
                     Duration &amp; Live Partner Charges
                   </span>
                   <p className="text-[11px] text-[#475569] mb-2">
-                    One rate of ₹{activeTier.pricing30mInr} per 30 min set by {partner.displayName}. Partner&apos;s time only. Tickets, food and court fees are paid separately. GST inclusion: [TO CONFIRM].
+                    One rate of ₹{activeTier.pricing30mInr} per 30 min set by {partner.displayName}. Partner keeps 100%. 10% platform fee + 18% GST on fee applies at checkout. Partner&apos;s time only. Tickets, food and court fees are paid separately.
                   </p>
                   <DurationUpgradeStepper
                     variant="card"
                     durationMinutes={durationMinutes}
-                    priceInr={selectedPrice}
+                    priceInr={selectedFeeSplit.totalPayableInr}
                     nextIncrementInr={nextIncrementInr}
                     onChange={setDurationMinutes}
-                    subtitle={`₹${activeTier.pricing30mInr} per 30 min · Total: ₹${selectedPrice} · GST [TO CONFIRM]`}
+                    subtitle={`₹${activeTier.pricing30mInr}/30 min + 10% platform fee + 18% GST on fee`}
                   />
                 </div>
 
@@ -676,13 +678,25 @@ export default function PartnerDetailModal({
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-[#0021A5]/[0.04] border border-[#0021A5]/12 px-3.5 py-2.5 flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-700">
-                    Total before booking ({durationMinutes} min · ₹{activeTier.pricing30mInr}/30 min)
-                  </span>
-                  <span className="font-extrabold text-[#0021A5] tabular-nums">
-                    ₹{selectedPrice.toLocaleString("en-IN")} <span className="font-medium text-slate-500">· GST [TO CONFIRM]</span>
-                  </span>
+                <div className="rounded-xl bg-[#0021A5]/[0.04] border border-[#0021A5]/12 px-3.5 py-2.5 space-y-1 text-xs tabular-nums">
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Partner&apos;s time ({durationMinutes} min · ₹{activeTier.pricing30mInr}/30 min)</span>
+                    <span className="font-semibold text-slate-900">₹{selectedFeeSplit.partnerPayoutInr.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>Platform fee (10%)</span>
+                    <span className="font-semibold text-slate-900">₹{selectedFeeSplit.platformFeeBaseInr.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600">
+                    <span>GST on platform fee (18%)</span>
+                    <span className="font-semibold text-slate-900">₹{selectedFeeSplit.gstOnPlatformFeeInr.toLocaleString("en-IN")}</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 border-t border-[#0021A5]/12">
+                    <span className="font-bold text-slate-900">Total payable</span>
+                    <span className="font-extrabold text-[#0021A5]">
+                      ₹{selectedFeeSplit.totalPayableInr.toLocaleString("en-IN")}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="space-y-1.5">
@@ -694,8 +708,8 @@ export default function PartnerDetailModal({
                     {submitting
                       ? "Sending Request..."
                       : firebaseUser && userProfile
-                      ? `Request ${partner.displayName} · Total ₹${selectedPrice}`
-                      : `Continue · Total ₹${selectedPrice} →`}
+                      ? `Request ${partner.displayName} · Total ₹${selectedFeeSplit.totalPayableInr}`
+                      : `Continue · Total ₹${selectedFeeSplit.totalPayableInr} →`}
                   </button>
                   {(!firebaseUser || !userProfile) && (
                     <p className="text-[11px] text-center text-[#475569]">

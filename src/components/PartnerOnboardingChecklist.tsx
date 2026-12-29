@@ -139,14 +139,14 @@ export default function PartnerOnboardingChecklist({
     const kycSummary = kycApproved
       ? `Synced Govt ID (••••${
           privateDetails?.govtIdLast4 || userProfile?.govtIdLast4 || "ID"
-        }) and 90% UPI payout handle verified.`
+        }) and 100% UPI payout handle verified.`
       : kycRejected
       ? "Update your Govt ID details or contact support so Admins can re-verify your host account."
       : kycInReview
       ? hasKycDocs
         ? "Application and encrypted ID docs received. Admin approval activates your public listing automatically."
         : "ID metadata synced — upload a photo or PDF of your Govt ID for faster Admin approval."
-      : "Submit Govt ID last 4 digits, private WhatsApp number, and UPI handle for 90% payouts.";
+      : "Submit Govt ID last 4 digits, private WhatsApp number, and UPI handle for 100% payouts (0% commission).";
 
     // 2. Setting Up Availability
     const upcomingOpenSlots = availabilitySlots.filter(
@@ -205,12 +205,12 @@ export default function PartnerOnboardingChecklist({
       : "Not Created";
 
     const publishSummary = isLivePublished
-      ? `"${partnerProfile?.activities[0]}" in ${partnerProfile?.hubs[0]} (Starts from ₹${min30Rate} / 30 min) is live to NCR Seekers.`
+      ? `"${partnerProfile?.activities[0]}" in ${partnerProfile?.hubs[0]} (₹${min30Rate} / 30 min) is live in Gurugram & Delhi.`
       : kycApproved && hasExperienceDraft
-      ? `"${partnerProfile?.activities[0]}" is verified and ready. Publish it live with one tap so Seekers can book.`
+      ? `"${partnerProfile?.activities[0]}" is verified and ready. Publish it live with one tap so seekers can book.`
       : hasExperienceDraft
-      ? `"${partnerProfile?.activities[0]}" (Starts from ₹${min30Rate} / 30 min) is saved and goes live once KYC is approved.`
-      : "Choose your city hubs, craft your first hangout experience title, and set your 30-min starting fee.";
+      ? `"${partnerProfile?.activities[0]}" (₹${min30Rate} / 30 min) is saved and goes live once your ID is approved.`
+      : "Pick a vibe starter, your meetup spots, and one simple 30-min rate.";
 
     const milestones: MilestoneVisual[] = [
       {
@@ -222,7 +222,7 @@ export default function PartnerOnboardingChecklist({
         summary: kycSummary,
         subChecks: [
           { label: "Govt ID & encrypted doc", done: hasGovtId && (hasKycDocs || kycApproved) },
-          { label: "WhatsApp & 90% UPI handle", done: hasUpiAndPhone },
+          { label: "WhatsApp & 100% UPI handle", done: hasUpiAndPhone },
           { label: "Admin Safe check-in verification", done: kycApproved },
         ],
         actionLabel: kycApproved
@@ -422,22 +422,22 @@ export default function PartnerOnboardingChecklist({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="space-y-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0A2EB8]">
+            <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#0021A5]">
               Partner Launch Checklist
             </span>
             <span className="text-[#CBD5E1]" aria-hidden="true">
               ·
             </span>
             <span className="text-[11px] font-bold text-[#475569] tabular-nums">
-              {derived.completedCount} of 3 Milestones Complete
+              {derived.completedCount} of 3 done
             </span>
           </div>
           <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#0B1230] tracking-tight">
             {derived.allComplete
-              ? "You Are Live in the NCR Marketplace"
+              ? "You're live in Gurugram & Delhi"
               : derived.kycApproved && derived.hasExperienceDraft && !derived.isLivePublished
-              ? "Verified & Ready — Publish Your Experience Live"
-              : "Complete These 3 Steps to Start Hosting"}
+              ? "Verified & ready — publish live in one tap"
+              : "3 quick steps to start hosting"}
           </h3>
         </div>
 
@@ -446,7 +446,7 @@ export default function PartnerOnboardingChecklist({
             className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold tabular-nums inline-flex items-center gap-1.5 whitespace-nowrap ${
               derived.allComplete
                 ? "bg-[#19C37D]/15 text-[#108A54]"
-                : "bg-[#F3F7FF] text-[#011C92]"
+                : "bg-[#F3F7FF] text-[#0021A5]"
             }`}
           >
             {derived.allComplete ? (
@@ -456,7 +456,7 @@ export default function PartnerOnboardingChecklist({
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5 text-[#0A2EB8]" />
+                <Sparkles className="w-3.5 h-3.5 text-[#0021A5]" />
                 <span>{Math.round(derived.progressRatio * 100)}% Ready</span>
               </>
             )}
@@ -582,10 +582,10 @@ export default function PartnerOnboardingChecklist({
                         isComplete
                           ? "bg-[#19C37D] text-white"
                           : isFocused
-                          ? "bg-[#011C92] text-[#FFC83D]"
+                          ? "bg-[#0021A5] text-[#3BACFD]"
                           : isActionNeeded
                           ? "bg-[#3BACFD] text-[#0021A5]"
-                          : "bg-white border border-[#0A2EB8]/20 text-[#0A2EB8]"
+                          : "bg-white border border-[#0021A5]/20 text-[#0021A5]"
                       }`}
                     >
                       {isComplete ? (
@@ -648,15 +648,15 @@ export default function PartnerOnboardingChecklist({
                   whileTap={{ scale: 0.96 }}
                   disabled={publishing && m.key === "publish"}
                   onClick={() => handleMilestonePrimaryAction(m)}
-                  className={`flex-1 min-h-[42px] px-3.5 py-2 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-60 ${
+                  className={`flex-1 min-h-[44px] px-3.5 py-2 rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-60 ${
                     m.key === "publish" &&
                     derived.kycApproved &&
                     derived.hasExperienceDraft &&
                     !derived.isLivePublished
                       ? "bg-[#3BACFD] hover:bg-[#2998ea] text-[#0021A5] shadow-xs"
                       : isFocused
-                      ? "bg-[#0A2EB8] hover:bg-[#011C92] text-white shadow-xs"
-                      : "bg-white hover:bg-[#F3F7FF] text-[#0A2EB8] border border-[#0A2EB8]/20"
+                      ? "bg-[#0021A5] hover:bg-[#001a85] text-white shadow-xs"
+                      : "bg-white hover:bg-[#F3F7FF] text-[#0021A5] border border-[#0021A5]/20"
                   }`}
                 >
                   <span>
@@ -672,7 +672,7 @@ export default function PartnerOnboardingChecklist({
                     type="button"
                     disabled={publishing}
                     onClick={() => handleMilestoneSecondaryAction(m)}
-                    className="min-h-[42px] px-3 py-2 rounded-full border border-[#0B1230]/15 hover:bg-white text-[11px] font-bold text-[#475569] hover:text-[#0B1230] whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-60"
+                    className="min-h-[44px] px-3 py-2 rounded-full border border-[#0B1230]/15 hover:bg-white text-[11px] font-bold text-[#475569] hover:text-[#0B1230] whitespace-nowrap cursor-pointer shrink-0 disabled:opacity-60"
                   >
                     {m.secondaryLabel}
                   </button>

@@ -48,7 +48,7 @@ import {
   updateBookingStatus,
 } from "../lib/bookings";
 import { PartnerAvailabilitySlotRecord, PartnerProfileRecord } from "../lib/partners";
-import { GAURAV_SEHRAWAT_PROFILE } from "../data/featuredProfiles";
+import { FEATURED_PROFILES, GAURAV_SEHRAWAT_PROFILE } from "../data/featuredProfiles";
 import {
   ContentReportRecord,
   REPORT_REASON_LABELS,
@@ -634,6 +634,65 @@ export default function AdminPortal({
     }
   };
 
+  const handlePublishAllFeaturedProfiles = async () => {
+    if (!firebaseUser) return;
+    setPublishingPartner(true);
+    let savedCount = 0;
+    try {
+      for (const fp of FEATURED_PROFILES) {
+        const targetRef = doc(db, "partner_profiles", fp.partnerId);
+        const existingSnap = await getDoc(targetRef);
+        const baseFields = {
+          displayName: fp.displayName.slice(0, 100),
+          city: fp.city,
+          hubs: fp.hubs.slice(0, 8),
+          bio: (fp.bio || "").slice(0, 500),
+          categoryIds: fp.categoryIds.slice(0, 8),
+          activities: fp.activities.slice(0, 10),
+          skills: fp.skills.slice(0, 10),
+          pricing30mInr: fp.pricing30mInr,
+          pricing1hInr: fp.pricing1hInr,
+          pricing2hInr: fp.pricing2hInr,
+          pricing3hInr: fp.pricing3hInr ?? fp.pricing30mInr * 6,
+          womenOnlyEligible: fp.womenOnlyEligible,
+          verificationStatus: "approved" as const,
+          isActive: true,
+          updatedAt: serverTimestamp(),
+        };
+        if (existingSnap.exists()) {
+          await updateDoc(targetRef, baseFields);
+        } else {
+          await setDoc(targetRef, {
+            partnerId: fp.partnerId,
+            uid: firebaseUser.uid,
+            gender: fp.gender,
+            ratingAvg: 0,
+            reviewCount: 0,
+            completedCount: 0,
+            createdAt: serverTimestamp(),
+            ...baseFields,
+          });
+        }
+        savedCount += 1;
+      }
+
+      await logAdminAction({
+        action: "BULK_PUBLISH_FEATURED_PARTNERS",
+        targetCollection: "partner_profiles",
+        targetId: "featured_batch",
+        details: `Published ${savedCount} Hangout Partner profiles to Firestore with zero fake ratings.`,
+      });
+      audio.playSuccess();
+      setAdminNotice(
+        `Saved ${savedCount} Hangout Partner profiles to Firestore (partner_profiles).`
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, "partner_profiles");
+    } finally {
+      setPublishingPartner(false);
+    }
+  };
+
   const handleToggleUserKyc = async (u: UserProfile) => {
     audio.playClick();
     const nextVal = !u.kycVerified;
@@ -1111,7 +1170,7 @@ export default function AdminPortal({
 
               <div className="p-3.5 sm:p-5 bg-white">
                 <span className="text-[11px] sm:text-xs font-bold text-[#0B1230]/60 block">
-                  Volume / 10% Fee
+                  Volume / 10% Fee + 18% GST
                 </span>
                 <p className="font-display text-2xl sm:text-3xl font-extrabold text-[#0A2EB8] mt-1 tabular-nums">
                   ₹{metrics.grossRevenue.toLocaleString("en-IN")}
@@ -1995,7 +2054,7 @@ export default function AdminPortal({
               </div>
             )}
 
-            {/* TAB 2: PAYMENTS, 10% COMMISSION & REFUND QUEUE */}
+            {/* TAB 2: PAYMENTS, PLATFORM FEE (10% + 18% GST) & REFUND QUEUE */}
             {tab === "payments" && (
               <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl overflow-hidden">
                 <div className="p-5 border-b border-[#0A2EB8]/10 flex flex-wrap items-center justify-between gap-2">
@@ -2005,7 +2064,7 @@ export default function AdminPortal({
                       <span>Payments, Payout Settlements &amp; Refunds ({payments.length})</span>
                     </h3>
                     <p className="text-xs text-[#475569]">
-                      Internal 10% commission breakdown, Partner UPI settlement toggles, and refund approvals.
+                      100% partner payout (0% commission), 10% platform fee + 18% GST on fee, UPI settlement toggles, and refund approvals.
                     </p>
                   </div>
                 </div>
@@ -2020,7 +2079,7 @@ export default function AdminPortal({
                         <tr className="bg-[#F3F7FF] border-b border-[#0A2EB8]/15 font-bold">
                           <th className="py-3 px-4">Payment &amp; Booking</th>
                           <th className="py-3 px-4">Gateway</th>
-                          <th className="py-3 px-4">Total / Partner / 10% Fee</th>
+                          <th className="py-3 px-4">Total / Partner (100%) / Fee+GST</th>
                           <th className="py-3 px-4">Payment Status</th>
                           <th className="py-3 px-4">Payout</th>
                           <th className="py-3 px-4 text-right">Actions</th>
@@ -2112,22 +2171,40 @@ export default function AdminPortal({
                         Creates or updates <code>partner_profiles/{newPartnerSlug || "..."}</code> with zero fake ratings or reviews.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNewPartnerName(GAURAV_SEHRAWAT_PROFILE.displayName);
-                        setNewPartnerSlug(GAURAV_SEHRAWAT_PROFILE.partnerId);
-                        setNewPartnerGender("male");
-                        setNewPartnerCity(GAURAV_SEHRAWAT_PROFILE.city);
-                        setNewPartnerHubs(GAURAV_SEHRAWAT_PROFILE.hubs.join(", "));
-                        setNewPartnerInterests(GAURAV_SEHRAWAT_PROFILE.activities.join(", "));
-                        setNewPartnerBio(GAURAV_SEHRAWAT_PROFILE.bio || "");
-                        setNewPartnerRate30m(String(GAURAV_SEHRAWAT_PROFILE.pricing30mInr));
-                      }}
-                      className="px-3 py-1.5 rounded-full bg-[#3BACFD]/15 hover:bg-[#3BACFD]/25 text-[#0021A5] text-[11px] font-bold cursor-pointer"
-                    >
-                      Pre-fill Gaurav Sehrawat
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label="Pre-fill featured Hangout Partner profile"
+                        defaultValue=""
+                        onChange={(e) => {
+                          const chosen = FEATURED_PROFILES.find((p) => p.partnerId === e.target.value);
+                          if (!chosen) return;
+                          setNewPartnerName(chosen.displayName);
+                          setNewPartnerSlug(chosen.partnerId);
+                          setNewPartnerGender(chosen.gender);
+                          setNewPartnerCity(chosen.city);
+                          setNewPartnerHubs(chosen.hubs.join(", "));
+                          setNewPartnerInterests(chosen.activities.join(", "));
+                          setNewPartnerBio(chosen.bio || "");
+                          setNewPartnerRate30m(String(chosen.pricing30mInr));
+                        }}
+                        className="px-3 py-1.5 rounded-full bg-[#F3F7FF] border border-[#0021A5]/20 text-[#0021A5] text-[11px] font-bold cursor-pointer"
+                      >
+                        <option value="">Pre-fill profile ({FEATURED_PROFILES.length})</option>
+                        {FEATURED_PROFILES.map((fp) => (
+                          <option key={fp.partnerId} value={fp.partnerId}>
+                            {fp.displayName} ({fp.city})
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={publishingPartner}
+                        onClick={handlePublishAllFeaturedProfiles}
+                        className="px-3 py-1.5 rounded-full bg-[#0021A5] hover:bg-[#001980] disabled:opacity-60 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Publish all {FEATURED_PROFILES.length}
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
@@ -2927,24 +3004,24 @@ export default function AdminPortal({
                   <div className="bg-white border border-[#0A2EB8]/15 rounded-2xl p-6 space-y-3">
                     <div className="flex items-center gap-2 text-sm font-bold text-[#0A2EB8]">
                       <IndianRupee className="w-4 h-4" />
-                      <span>Dynamic 30-Min+ Pricing &amp; 10% Commission</span>
+                      <span>Pricing: 0% Commission · 10% Platform Fee + 18% GST on Fee</span>
                     </div>
                     <div className="space-y-2 text-xs tabular-nums">
                       <div className="flex justify-between py-2 border-b border-slate-100">
                         <span>30 Min Minimum (Starter)</span>
-                        <span className="font-bold">From ₹199 · Partner ₹179 · Fee ₹20 (10%)</span>
+                        <span className="font-bold">Partner ₹199 · Fee ₹20 · GST ₹4 · Total ₹223</span>
                       </div>
                       <div className="flex justify-between py-2 border-b border-slate-100">
                         <span>1 Hour (+30m Upgrade)</span>
-                        <span className="font-bold">From ₹349 · Partner ₹314 · Fee ₹35 (10%)</span>
+                        <span className="font-bold">Partner ₹398 · Fee ₹40 · GST ₹7 · Total ₹445</span>
                       </div>
                       <div className="flex justify-between py-2 border-b border-slate-100">
                         <span>2 Hours Hangout</span>
-                        <span className="font-bold">From ₹649 · Partner ₹584 · Fee ₹65 (10%)</span>
+                        <span className="font-bold">Partner ₹796 · Fee ₹80 · GST ₹14 · Total ₹890</span>
                       </div>
                       <div className="flex justify-between py-2">
                         <span>3 Hours+ Extended</span>
-                        <span className="font-bold">From ₹899 · Partner ₹809 · Fee ₹90 (10%)</span>
+                        <span className="font-bold">Partner ₹1,194 · Fee ₹119 · GST ₹21 · Total ₹1,334</span>
                       </div>
                     </div>
                   </div>

@@ -17,7 +17,7 @@ import {
   verifyAndConfirmBookingPayment,
 } from "../lib/payments";
 import { UserProfile } from "../contexts/AuthContext";
-import { normalizeDocId } from "../lib/firebase";
+import { computePlatformFeeBreakdown, normalizeDocId } from "../lib/firebase";
 import { audio } from "../utils/audio";
 
 interface PaymentCheckoutModalProps {
@@ -93,6 +93,7 @@ export default function PaymentCheckoutModal({
   const finalTime = request.proposedAltTime || request.requestedStartTime;
   const finalLocation = request.proposedAltLocation || request.location;
   const finalPrice = request.proposedAltPriceInr ?? request.proposedPriceInr;
+  const feeSplit = computePlatformFeeBreakdown(finalPrice);
 
   const handlePayNow = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -318,15 +319,27 @@ export default function PaymentCheckoutModal({
                 <p className="text-[#475569]">
                   {finalDate} at {finalTime} IST · {finalLocation}
                 </p>
-                <div className="pt-2 border-t border-[#0A2EB8]/15 space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#0B1230]">Companion Time Fee</span>
-                    <span className="font-display text-xl font-extrabold text-[#0A2EB8] tabular-nums">
-                      ₹{finalPrice}
+                <div className="pt-2 border-t border-[#0A2EB8]/15 space-y-1.5 tabular-nums">
+                  <div className="flex items-center justify-between text-[#475569]">
+                    <span>Hangout Partner&apos;s Time (100% to partner)</span>
+                    <span className="font-semibold text-[#0B1230]">₹{feeSplit.partnerPayoutInr}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#475569]">
+                    <span>Platform Fee (10%)</span>
+                    <span className="font-semibold text-[#0B1230]">₹{feeSplit.platformFeeBaseInr}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#475569]">
+                    <span>GST on Platform Fee (18%)</span>
+                    <span className="font-semibold text-[#0B1230]">₹{feeSplit.gstOnPlatformFeeInr}</span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1.5 border-t border-[#0A2EB8]/15">
+                    <span className="font-bold text-[#0B1230]">Total Payable</span>
+                    <span className="font-display text-xl font-extrabold text-[#0A2EB8]">
+                      ₹{feeSplit.totalPayableInr}
                     </span>
                   </div>
                   <p className="text-[11px] text-[#475569]">
-                    Covers your Partner&apos;s hangout time only. Court bookings, venue entry tickets &amp; café bills are not included and are paid separately at the venue.
+                    Partner&apos;s time only. Tickets, food and court fees are paid separately.
                   </p>
                 </div>
               </div>
@@ -399,13 +412,13 @@ export default function PaymentCheckoutModal({
                 whileHover={!processing ? { scale: 1.015 } : undefined}
                 whileTap={!processing ? { scale: 0.97 } : undefined}
                 disabled={processing}
-                className="w-full py-3.5 px-5 rounded-full bg-[#FFC83D] hover:bg-[#f5bc2c] disabled:opacity-60 text-[#0B1230] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-[0_12px_26px_-10px_rgba(255,200,61,0.55)]"
+                className="w-full py-3.5 px-5 rounded-full bg-[#3BACFD] hover:bg-[#2998ea] disabled:opacity-60 text-[#0021A5] font-extrabold text-sm inline-flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
               >
                 <Lock className="w-4 h-4" />
                 <span>
                   {processing
                     ? "Verifying Payment & Locking Slot..."
-                    : `Pay ₹${finalPrice} & Confirm Booking`}
+                    : `Pay ₹${feeSplit.totalPayableInr} & Confirm Booking`}
                 </span>
               </motion.button>
             </form>

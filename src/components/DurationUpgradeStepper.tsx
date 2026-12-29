@@ -129,7 +129,7 @@ export default function DurationUpgradeStepper({
             )}
           </div>
           <p className="text-[11px] text-[#475569] mt-0.5">
-            {subtitle || "One rate per 30 min · Total shown before booking · GST: [TO CONFIRM]"}
+            {subtitle || "One rate per 30 min · +10% platform fee & 18% GST on fee"}
           </p>
         </div>
 
@@ -147,7 +147,7 @@ export default function DurationUpgradeStepper({
             </motion.span>
           </AnimatePresence>
           <span className="text-[10px] font-semibold text-[#64748B]">
-            {blockCount} × 30 min · GST [TO CONFIRM]
+            {blockCount} × 30 min · incl. fee &amp; GST
           </span>
         </div>
       </div>

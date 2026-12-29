@@ -269,7 +269,28 @@ export function formatDurationCompact(durationKeyOrMinutes: DurationKey | number
   return rem === 0 ? `${hrs}h` : `${hrs}h ${rem}m`;
 }
 
-export const GST_PRICING_NOTE = "Prices shown per 30 min · GST inclusion: [TO CONFIRM]";
+export const PLATFORM_FEE_RATE = 0.1;
+export const GST_ON_PLATFORM_FEE_RATE = 0.18;
+
+export const GST_PRICING_NOTE =
+  "10% platform fee + 18% GST on platform fee added at checkout";
+
+export function computePlatformFeeBreakdown(baseRateInr: number) {
+  const safeBase = Math.max(0, Math.round(Number.isFinite(baseRateInr) ? baseRateInr : 0));
+  const platformFeeBaseInr = Math.round(safeBase * PLATFORM_FEE_RATE);
+  const gstOnPlatformFeeInr = Math.round(platformFeeBaseInr * GST_ON_PLATFORM_FEE_RATE);
+  const platformFeeInr = platformFeeBaseInr + gstOnPlatformFeeInr;
+  const partnerPayoutInr = safeBase;
+  const totalPayableInr = partnerPayoutInr + platformFeeInr;
+  return {
+    baseRateInr: safeBase,
+    partnerPayoutInr,
+    platformFeeBaseInr,
+    gstOnPlatformFeeInr,
+    platformFeeInr,
+    totalPayableInr,
+  };
+}
 
 export function getPricingBreakdown(
   durationKeyOrMinutes: DurationKey | number,
@@ -281,13 +302,12 @@ export function getPricingBreakdown(
   const durationLabel = formatDurationLabel(mins);
   const halfHourBlocks = Math.max(1, Math.round(mins / 30));
   const defaultPrice = 199 * halfHourBlocks;
-  const resolvedPrice =
+  const resolvedBaseRate =
     typeof customPriceInr === "number" && Number.isFinite(customPriceInr) && customPriceInr >= 0
       ? Math.round(customPriceInr)
       : defaultPrice;
-  const ratePer30m = Math.round(resolvedPrice / halfHourBlocks);
-  const platformFee = Math.round(resolvedPrice * 0.1);
-  const partnerShare = resolvedPrice - platformFee;
+  const ratePer30m = Math.round(resolvedBaseRate / halfHourBlocks);
+  const feeSplit = computePlatformFeeBreakdown(resolvedBaseRate);
   return {
     durationMinutes: mins,
     durationKey,
@@ -295,10 +315,12 @@ export function getPricingBreakdown(
     ratePer30mInr: ratePer30m,
     halfHourBlocks,
     gstNote: GST_PRICING_NOTE,
-    standardPriceInr: resolvedPrice,
+    standardPriceInr: feeSplit.baseRateInr,
     isFirstFreeApplied: false,
-    chargedPriceInr: resolvedPrice,
-    partnerPayoutInr: partnerShare,
-    platformFeeInr: platformFee,
+    chargedPriceInr: feeSplit.totalPayableInr,
+    partnerPayoutInr: feeSplit.partnerPayoutInr,
+    platformFeeBaseInr: feeSplit.platformFeeBaseInr,
+    gstOnPlatformFeeInr: feeSplit.gstOnPlatformFeeInr,
+    platformFeeInr: feeSplit.platformFeeInr,
   };
 }

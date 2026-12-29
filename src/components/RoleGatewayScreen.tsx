@@ -232,7 +232,7 @@ export default function RoleGatewayScreen({
                   <Briefcase className="w-4 h-4 sm:w-5 sm:h-5" />
                 </div>
                 <span className="text-[11px] sm:text-xs font-extrabold text-[#3BACFD] tabular-nums">
-                  Keep 90%
+                  Keep 100%
                 </span>
               </div>
 

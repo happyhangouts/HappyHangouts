@@ -76,6 +76,11 @@ export interface ServerOrderResponse {
   orderNonce: string;
   razorpayKeyId?: string;
   stripeClientSecret?: string;
+  baseAmountInr?: number;
+  platformFeeBaseInr?: number;
+  gstOnPlatformFeeInr?: number;
+  platformFeeInr?: number;
+  partnerPayoutInr?: number;
   amountInr: number;
   currency: "INR";
 }
@@ -85,6 +90,9 @@ export interface VerifiedPaymentResponse {
   gateway: "razorpay" | "stripe";
   gatewayOrderId: string;
   gatewayPaymentId: string;
+  baseAmountInr?: number;
+  platformFeeBaseInr?: number;
+  gstOnPlatformFeeInr?: number;
   amountInr: number;
   platformFeeInr: number;
   partnerPayoutInr: number;
@@ -150,7 +158,7 @@ function durationMinutesToMeta(mins: number): {
 
 /**
  * Steps 7–10 of Marketplace Booking Lifecycle:
- * 1. Verifies payment server-side via /api/payments/verify (returns gateway verification + 90/10 split).
+ * 1. Verifies payment server-side via /api/payments/verify (returns gateway verification + 100% partner / 10% platform fee + 18% GST on fee).
  * 2. Atomically inside Firestore runTransaction:
  *    - Upgrades booking_requests/{requestId} from PAYMENT_PENDING -> CONFIRMED
  *    - Transitions held partner_availability/{slotId} from HELD -> BOOKED (prevents double booking)
@@ -252,7 +260,7 @@ export async function verifyAndConfirmBookingPayment(input: {
     slotLabel: clampString(`${finalDate} ${finalTime} IST`, 60),
     durationKey,
     durationLabel,
-    standardPriceInr: verified.amountInr,
+    standardPriceInr: verified.baseAmountInr ?? verified.partnerPayoutInr,
     chargedPriceInr: verified.amountInr,
     isFirstFree: false,
     partnerPayoutInr: verified.partnerPayoutInr,

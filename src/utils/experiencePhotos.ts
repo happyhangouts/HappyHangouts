@@ -54,17 +54,38 @@ function pickPrimaryPhoto(title: string, categoryId?: string): string {
   if (lower.includes("long drive") || lower.includes("drive")) {
     return interestLongDriveImg;
   }
+  if (lower.includes("sunset park walk")) {
+    return interestSunderTrailImg;
+  }
   if (lower.includes("walk & talk") || lower.includes("walk and talk")) {
     return hangoutParkWalkImg;
+  }
+  if (lower.includes("product & startup")) {
+    return cyberhubTerraceCoffeeImg;
   }
   if (lower.includes("startup") || lower.includes("founder") || lower.includes("idea")) {
     return interestFounderBrainstormImg;
   }
+  if (lower.includes("board games & chai")) {
+    return interestBoardgamesChaiImg;
+  }
   if (lower.includes("chess") || lower.includes("board game") || lower.includes("catan")) {
     return interestChessCafeImg;
   }
+  if (lower.includes("language exchange") || lower.includes("language")) {
+    return interestLanguageBistroImg;
+  }
+  if (lower.includes("book & latte") || lower.includes("book") || lower.includes("read")) {
+    return interestBookLatteWindowImg;
+  }
+  if (lower.includes("music") || lower.includes("guitar") || lower.includes("jam")) {
+    return interestAcousticGuitarImg;
+  }
   if (lower.includes("coffee") || lower.includes("chai") || lower.includes("latte")) {
     return interestPouroverCoffeeImg;
+  }
+  if (lower.includes("badminton doubles")) {
+    return siriFortBadmintonImg;
   }
   if (lower.includes("pickleball") && !lower.includes("badminton")) {
     return interestPickleballCourtImg;
@@ -72,23 +93,20 @@ function pickPrimaryPhoto(title: string, categoryId?: string): string {
   if (lower.includes("badminton") || lower.includes("racket") || lower.includes("tennis")) {
     return interestBadmintonRacketsImg;
   }
+  if (lower.includes("5k jog") || lower.includes("lodhi jog")) {
+    return interestLodhiJogImg;
+  }
   if (lower.includes("morning run") || lower.includes("run") || lower.includes("jog") || lower.includes("5k")) {
     return interestRunningTrackImg;
+  }
+  if (lower.includes("aravalli trail")) {
+    return interestWeekendHikeImg;
   }
   if (lower.includes("park walk") || lower.includes("trail") || lower.includes("hike") || lower.includes("trek")) {
     return interestAravalliTrekImg;
   }
   if (lower.includes("photo")) {
     return interestSundayPhotowalkImg;
-  }
-  if (lower.includes("music") || lower.includes("guitar") || lower.includes("jam")) {
-    return interestAcousticGuitarImg;
-  }
-  if (lower.includes("book") || lower.includes("read")) {
-    return interestBookLatteWindowImg;
-  }
-  if (lower.includes("language")) {
-    return interestLanguageBistroImg;
   }
 
   switch ((categoryId || "").toLowerCase()) {

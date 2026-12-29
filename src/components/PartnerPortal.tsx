@@ -576,7 +576,7 @@ export default function PartnerPortal({
                 Sign In or Apply as a Hangout Partner
               </h3>
               <p className="text-sm text-[#475569] leading-relaxed">
-                Sign in with your account to create your activity listing, set your rate, add your weekly slots, and receive 90% UPI payouts.
+                Sign in with your account to create your activity listing, set your rate, add your weekly slots, and keep 100% via UPI payouts (0% commission).
               </p>
               <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
                 <button
@@ -601,15 +601,17 @@ export default function PartnerPortal({
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-4 sm:p-8 pb-[84px] md:pb-8 space-y-5 sm:space-y-6 max-w-6xl w-full mx-auto">
-            {/* Guided Partner Onboarding & Launch Checklist (KYC · Availability · Publish Experience) */}
-            {profileLoaded && (
+            {/* Guided Partner Onboarding & Launch Checklist (shown on workspace tabs so setup stays uncluttered) */}
+            {profileLoaded && tab !== "profile" && (
               <PartnerOnboardingChecklist
                 partnerProfile={partnerProfile}
                 privateDetails={privateDetails}
                 userProfile={userProfile}
                 availabilitySlots={availabilitySlots}
                 onNavigateWizardStep={(targetStep) => {
-                  setWizardStepNav({ step: targetStep, nonce: Date.now() });
+                  const mapped: 1 | 2 | 3 =
+                    targetStep >= 4 ? 3 : targetStep === 3 ? 2 : 1;
+                  setWizardStepNav({ step: mapped, nonce: Date.now() });
                   setTab("profile");
                 }}
                 onOpenAvailabilityTab={() => setTab("availability")}
@@ -810,7 +812,7 @@ export default function PartnerPortal({
               {[
                 { id: "schedule", label: `Check-In Passes (${metrics.activeRoster.length})` },
                 { id: "earnings", label: `Earnings & Reviews` },
-                { id: "profile", label: "Onboarding Studio & KYC" },
+                { id: "profile", label: "Quick Setup" },
               ].map((pill) => {
                 const isActive = tab === pill.id;
                 return (

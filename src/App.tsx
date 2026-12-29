@@ -13,6 +13,8 @@ import {
   Home,
   CalendarCheck,
   MessageCircle,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { collection, getDocs, query, where } from "firebase/firestore";
@@ -444,11 +446,6 @@ function MarketplaceHome() {
   const [showFaq, setShowFaq] = useState(false);
 
   useEffect(() => {
-    const cleanup = setupGlobalAudioListeners();
-    return cleanup;
-  }, []);
-
-  useEffect(() => {
     const unsubPartners = subscribeApprovedPartners(setApprovedPartners);
     const unsubSlots = subscribeAllOpenAvailabilitySlots(setOpenAvailabilitySlots);
     const unsubReviews = subscribePublishedReviews(setPublishedReviews);
@@ -733,8 +730,12 @@ function MarketplaceHome() {
         )
       );
       const rateRange = getPartnerRateRange(p);
-      const activitiesList =
+      const rawActivities =
         p.activities.length > 0 ? p.activities : ["Hangout Session"];
+      const activitiesList =
+        p.uid.startsWith("featured_") && p.partnerId !== "gaurav_sehrawat"
+          ? [rawActivities[0]]
+          : rawActivities;
 
       for (let idx = 0; idx < activitiesList.length; idx += 1) {
         const activityTitle = activitiesList[idx];
@@ -2667,51 +2668,81 @@ function MarketplaceHome() {
 }
 
 export default function App() {
+  const [isMuted, setIsMuted] = useState(() => audio.getIsMuted());
+
+  useEffect(() => {
+    const cleanup = setupGlobalAudioListeners();
+    return cleanup;
+  }, []);
+
+  const handleToggleSound = () => {
+    const nextMuted = audio.toggleMute();
+    setIsMuted(nextMuted);
+    analytics.trackAudioToggle(nextMuted);
+  };
+
   return (
-    <Routes>
-      <Route path="/" element={<MarketplaceHome />} />
-      <Route path="/become-a-partner" element={<PartnerInfoPage />} />
-      <Route path="/activities/:slug" element={<ActivityDetailPage />} />
-      <Route path="/partners/:partnerId" element={<PartnerPublicProfilePage />} />
-      <Route path="/safe-check-in" element={<SafeCheckInPage />} />
-      <Route path="/terms" element={<TermsPage />} />
-      <Route path="/privacy" element={<PrivacyPolicyPage />} />
-      <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
-      <Route path="/safety" element={<SafetyPage />} />
-      <Route path="/refund-policy" element={<RefundPolicyPage />} />
-      <Route path="/about" element={<AboutPage />} />
-      <Route path="/contact" element={<ContactPage />} />
-      <Route path="/auth" element={<AuthPage />} />
-      <Route path="/login" element={<AuthPage />} />
-      <Route path="/signup" element={<AuthPage />} />
-      <Route path="/reset-password" element={<AuthPage />} />
-      <Route
-        path="/seeker"
-        element={
-          <ProtectedRoute allowedRoles={["seeker", "partner", "admin"]}>
-            <SeekerWorkspacePage />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/partner"
-        element={
-          <ProtectedRoute allowedRoles={["seeker", "partner", "admin"]}>
-            <PartnerWorkspacePage />
-          </ProtectedRoute>
-        }
-      />
-      {/* Unlisted internal operations console route — not linked publicly */}
-      <Route
-        path="/hh-ops-console"
-        element={
-          <ProtectedRoute allowedRoles={["admin"]}>
-            <AdminWorkspacePage />
-          </ProtectedRoute>
-        }
-      />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/" element={<MarketplaceHome />} />
+        <Route path="/become-a-partner" element={<PartnerInfoPage />} />
+        <Route path="/activities/:slug" element={<ActivityDetailPage />} />
+        <Route path="/partners/:partnerId" element={<PartnerPublicProfilePage />} />
+        <Route path="/safe-check-in" element={<SafeCheckInPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
+        <Route path="/community-guidelines" element={<CommunityGuidelinesPage />} />
+        <Route path="/safety" element={<SafetyPage />} />
+        <Route path="/refund-policy" element={<RefundPolicyPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/auth" element={<AuthPage />} />
+        <Route path="/login" element={<AuthPage />} />
+        <Route path="/signup" element={<AuthPage />} />
+        <Route path="/reset-password" element={<AuthPage />} />
+        <Route
+          path="/seeker"
+          element={
+            <ProtectedRoute allowedRoles={["seeker", "partner", "admin"]}>
+              <SeekerWorkspacePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/partner"
+          element={
+            <ProtectedRoute allowedRoles={["seeker", "partner", "admin"]}>
+              <PartnerWorkspacePage />
+            </ProtectedRoute>
+          }
+        />
+        {/* Unlisted internal operations console route — not linked publicly */}
+        <Route
+          path="/hh-ops-console"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]}>
+              <AdminWorkspacePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+
+      <button
+        type="button"
+        data-audio-toggle="true"
+        onClick={handleToggleSound}
+        aria-label={isMuted ? "Unmute sound" : "Mute sound"}
+        title={isMuted ? "Enable sound" : "Mute sound"}
+        className={`fixed bottom-20 right-4 sm:bottom-5 sm:right-5 z-40 w-10 h-10 rounded-full border shadow-md flex items-center justify-center cursor-pointer transition-colors ${
+          isMuted
+            ? "bg-white text-slate-500 border-slate-300 hover:border-[#0021A5] hover:text-[#0021A5]"
+            : "bg-[#0021A5] text-white border-[#3BACFD]/60 hover:bg-[#001980]"
+        }`}
+      >
+        {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+      </button>
+    </>
   );
 }
 

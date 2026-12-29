@@ -344,7 +344,7 @@ export default function RateOptimizerCard({
                 Suggested Hangout Partner Rates (Coming soon)
               </span>
               <span className="text-[11px] font-semibold text-[#108A54] tabular-nums">
-                90% net payout via UPI
+                100% net payout via UPI (0% commission)
               </span>
             </div>
 
@@ -372,7 +372,7 @@ export default function RateOptimizerCard({
                       ₹{tier.price}
                     </span>
                     <span className="text-[10px] font-semibold text-[#108A54] block">
-                      Net ₹{Math.round(tier.price * 0.9)}
+                      Net ₹{Math.round(tier.price)}
                     </span>
                     {delta !== 0 && (
                       <span

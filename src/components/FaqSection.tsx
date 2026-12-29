@@ -25,15 +25,15 @@ const FAQ_DATA: FaqItem[] = [
     categoryLabel: "Pricing",
     question: "How is pricing calculated?",
     answer:
-      "Each activity uses one rate per 30 minutes. Your total is shown before booking based on the number of 30-minute blocks you pick. Partner's time only. Tickets, food and court fees are paid separately. [TO CONFIRM]",
+      "Each activity uses one rate per 30 minutes set by the Hangout Partner. There is 0% commission deducted from partners—seekers pay the partner's rate plus a 10% platform fee and 18% GST on the platform fee. Your total is shown before booking. Partner's time only. Tickets, food and court fees are paid separately.",
   },
   {
     id: "pricing-gst",
     category: "pricing",
     categoryLabel: "Pricing",
-    question: "Do listed prices include GST?",
+    question: "How is GST calculated?",
     answer:
-      "Whether listed prices are inclusive of GST or GST is added at checkout is pending final tax confirmation. [TO CONFIRM]",
+      "We charge a 10% platform fee on each booking instead of taking commission from Hangout Partners. 18% GST is applicable only on our 10% platform fee (for example, on a ₹200 hangout: ₹200 goes to the partner, ₹20 platform fee, ₹4 GST on the fee, total ₹224).",
   },
   {
     id: "safety-public-places",
@@ -73,7 +73,7 @@ const FAQ_DATA: FaqItem[] = [
     categoryLabel: "Payouts",
     question: "How and when do Hangout Partners get paid?",
     answer:
-      "Hangout Partners keep 90% and are paid by UPI [within X days] after each completed hangout. Final payout settlement schedule, TDS deductions (if applicable), and minimum payout rules are to be confirmed. [TO CONFIRM]",
+      "Hangout Partners keep 100% of their rate (zero commission deducted) and are paid by UPI [within X days] after each completed hangout. Seekers pay a 10% platform fee plus 18% GST on that fee. Final payout settlement schedule, TDS deductions (if applicable), and minimum payout rules are to be confirmed. [TO CONFIRM]",
   },
   {
     id: "partner-rules-allowed",

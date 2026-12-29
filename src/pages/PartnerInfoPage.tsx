@@ -76,7 +76,7 @@ export const PartnerInfoPage: React.FC = () => {
             </h1>
             <p className="mt-4 text-base sm:text-lg text-blue-100 leading-relaxed max-w-2xl">
               Play badminton, run, walk, love cafés or talk startups? Host short hangouts in
-              public places around Gurugram and Delhi, set your own rate and keep 90%.
+              public places around Gurugram and Delhi, set your own rate and keep 100% — seekers pay a 10% platform fee plus 18% GST on that fee.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <button

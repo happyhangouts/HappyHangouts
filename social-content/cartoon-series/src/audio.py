@@ -190,7 +190,7 @@ def clack():
 def write_wav(path, mono):
     peak = np.max(np.abs(mono)) or 1
     drive = 2.6                      # gentle soft-clip limiter for phone speakers
-    mono = np.tanh(mono / peak * drive) / np.tanh(drive) * 0.84
+    mono = np.tanh(mono / peak * drive) / np.tanh(drive) * 0.78
     data = (mono * 32767).astype(np.int16)
     st = np.column_stack([data, data]).ravel()
     with wave.open(path, "wb") as w:
@@ -198,3 +198,76 @@ def write_wav(path, mono):
         w.setsampwidth(2)
         w.setframerate(SR)
         w.writeframes(st.tobytes())
+
+
+# ---------------------------------------------------------------- cinematic -
+def lowpass(x, fc, order=4):
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    X *= 1 / (1 + (f / fc) ** order)
+    return np.fft.irfft(X, len(x))
+
+
+def highpass(x, fc, order=4):
+    return x - lowpass(x, fc, order)
+
+
+def pad(chord, dur, gain=1.0):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    s = np.zeros(n)
+    for nm in chord:
+        f = note(nm) / 2
+        for det in (-0.005, 0.0, 0.005):
+            s += 2 * ((f * (1 + det) * t) % 1) - 1
+    s = lowpass(s / (3 * len(chord)), 900)
+    e = np.minimum(1, t / 0.6) * np.minimum(1, (dur - t) / 0.7)
+    return s * np.clip(e, 0, 1) * gain
+
+
+def pad_track(total, changes):
+    """changes: list of (time, chord_name, dur)."""
+    buf = silence(total)
+    for t, ch, d in changes:
+        add(buf, pad(CHORDS[ch], d + 0.6), t, 1.0)
+    return buf
+
+
+def ambience(total):
+    n = int(total * SR)
+    s = lowpass(rng.normal(0, 1, n), 420) * 0.6 + highpass(lowpass(rng.normal(0, 1, n), 3000), 1200) * 0.05
+    return s
+
+
+def chirp(f0, f1, dur=0.09):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    f = f0 + (f1 - f0) * t / dur
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * t / dur) ** 2
+
+
+def birds(total, times):
+    buf = silence(total)
+    for t in times:
+        base = rng.uniform(2600, 4200)
+        for k in range(int(rng.integers(2, 5))):
+            add(buf, chirp(base, base * rng.uniform(1.2, 1.5)), t + k * 0.11, 0.5)
+    return buf
+
+
+def riser(dur=1.2):
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    noise = highpass(rng.normal(0, 1, n), 800) * 0.25
+    f = 180 + 900 * (t / dur) ** 2
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.3
+    return (noise + tone) * (t / dur) ** 2.2
+
+
+def boom():
+    n = int(1.6 * SR)
+    t = np.arange(n) / SR
+    f = 70 * np.exp(-t * 3) + 38
+    s = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 2.6)
+    s += lowpass(rng.normal(0, 1, n), 300) * np.exp(-t * 9) * 0.8
+    return s

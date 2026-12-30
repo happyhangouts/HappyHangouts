@@ -19,6 +19,8 @@
 
 Location: public park, stone chess table. People walking in the background.
 
+**Cinematic cut (v2):** Sunday 5 PM golden hour, with the sun setting between the two characters as a backlight. The virtual camera uses 8 shots: a slow push-in on Raj, a wide on the empty table, a punch-in with a shake on "Akele kyu...?", a reaction close-up, a two-shot with the phone, an insert on the chess move, and a pull-back for +1 FRIEND. Visual layers: parallax, depth-of-field blur, rim light, god rays, bokeh dust, colour grade, vignette and film grain. Audio adds a warm pad, park ambience with birds, a riser into a bass hit, and the ukulele groove.
+
 | Time | Visual | Dialogue box / on-screen | SFX |
 |---|---|---|---|
 | 0.0–2.6 | Raj alone at the park chess table, hand on chin, sad. Chip on top: "EP.1 • SUNDAY KA CHESS" | **RAJ:** Sunday hai... aur chess khelne wala koi nahi? | Soft sad plucks |

@@ -49,7 +49,21 @@ def blinking(t, phase=0.0):
 
 # ------------------------------------------------------------------ paste ---
 def paste(frame, img, x, y):
-    frame.paste(img, (int(round(x)), int(round(y))), img)
+    if frame.mode == "RGBA":
+        acomp(frame, img, x, y)
+    else:
+        frame.paste(img, (int(round(x)), int(round(y))), img)
+
+
+def acomp(canvas, img, x, y):
+    """Correct alpha compositing of img onto an RGBA canvas, clipped to bounds."""
+    x, y = int(round(x)), int(round(y))
+    l, t = max(0, -x), max(0, -y)
+    r, b = min(img.width, canvas.width - x), min(img.height, canvas.height - y)
+    if r <= l or b <= t:
+        return
+    src = img if (l, t, r, b) == (0, 0, img.width, img.height) else img.crop((l, t, r, b))
+    canvas.alpha_composite(src, (x + l, y + t))
 
 
 def place_char(frame, key, cx, feet_y, k=0.95, **kw):
@@ -160,9 +174,9 @@ def board_pt(u, v):
     return (top[0] + (bot[0] - top[0]) * v, top[1] + (bot[1] - top[1]) * v)
 
 
-@lru_cache(maxsize=2)
-def chess_table():
-    s = 2
+@lru_cache(maxsize=4)
+def chess_table(ws=1):
+    s = 2 if ws == 1 else 1.5 * ws
     p = Pen(FW, FH, s)
     stone, stone_d = (176, 182, 196), (140, 146, 162)
     p.rrect((500, 1088, 580, 1322), 10, stone_d)                       # pedestal
@@ -176,12 +190,12 @@ def chess_table():
                  board_pt((i + 1) / 8, (j + 1) / 8), board_pt(i / 8, (j + 1) / 8)]
             p.poly(q, (250, 240, 220) if (i + j) % 2 == 0 else (120, 80, 56), ow=0)
     p.poly(list(BOARD), None, ow=4)
-    return p.done(FW, FH)
+    return p.done(FW * ws, FH * ws)
 
 
-@lru_cache(maxsize=8)
-def piece(white, kind="pawn"):
-    s = 3
+@lru_cache(maxsize=16)
+def piece(white, kind="pawn", ws=1):
+    s = 3 * ws
     p = Pen(40, 60, s)
     col = (252, 250, 244) if white else (44, 44, 60)
     p.ell((6, 44, 34, 58), col, ow=3)
@@ -192,15 +206,15 @@ def piece(white, kind="pawn"):
         p.line([(14, 5), (26, 5)], 4)
     else:
         p.ell((10, 8, 30, 28), col, ow=3)
-    return p.done(40 * 0.9, 60 * 0.9)
+    return p.done(40 * 0.9 * ws, 60 * 0.9 * ws)
 
 
-def draw_pieces(frame, pieces):
+def draw_pieces(frame, pieces, ws=1):
     """pieces: list of (u, v, white, kind) with u,v square centres in board units."""
     for u, v, w, kind in sorted(pieces, key=lambda q: q[1]):
         x, y = board_pt(u, v)
-        im = piece(w, kind)
-        paste(frame, im, x - im.width / 2, y - im.height + 4)
+        im = piece(w, kind, ws)
+        paste(frame, im, x * ws - im.width / 2, y * ws - im.height + 4 * ws)
 
 
 # ------------------------------------------------------------------ text UI -
